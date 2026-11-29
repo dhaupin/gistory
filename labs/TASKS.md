@@ -1,5 +1,8 @@
 # TASKS — rolling work log
 
+**2026-11-03 - the npm parity gate earned its teeth.** The family law is "a new law ships with a test", but this gate had stopped biting: it passed if any one of several surfaces carried the npm link, so a deleted footer link went unnoticed (measured: docs layout link removed, old gate 3 pass / 0 fail). Rewritten as a predicate over an explicit REQUIRED surface list, resolving the literal URL, {{ site.npm_url }} and {{ site.title }} against docs/_config.yml, with two mutation tests proving a stripped surface and a wrong-package link are both refused. Verified both ways: clean tree green, deleted link red (2 fail). gistory publishes as `gistory-sync` while the docs title is `gistory`, so its footer must carry the literal; the resolver accepts that and would catch a templated link that resolved to the wrong name.
+
+
 Living file. Update it **before and after every pass** so a fresh session (or a crash) can see where we are.
 
 Conventions
@@ -13,6 +16,10 @@ Conventions
 ## Now
 
 **v1.0.0 release notes + announcements (2026-11-03)**: the release-post tree is complete for both lines - `docs/discussions/announcing-v0.9.0.md` and `docs/discussions/announcing-v1.0.0.md`, both named in the index. Version truth reconciled after the bump: `package-lock.json` re-derived (root version 0.9.0 -> 1.0.0, a version-only diff) and the AGENTS release prose made era-free (it still called 0.9.0 "current"). Tarball re-verified at 1.0.0: 23 files, `/packs` present (3 entries, 2 under `/packs/public`). Gates: `npm test` (31), `lint`, `lint:docs` (15 pages), `lint:version`, `lint:language` all green.
+
+**Public nav phone burger (2026-11-13)**: the lander + the five path pages each hand-rolled the same six-link header, which overflowed a 390px phone. One shared `SiteNav` (`src/components/SiteNav.tsx`) now renders the public nav on all six: the link row collapses behind a burger at `max-width: 640px`, and the burger opens a right-side drawer over a dimming overlay (Escape and the overlay both dismiss; the closed drawer's links stay out of the tab order via `visibility`). SSR-safe (no router, no `window` at render time; the drawer is closed on first render so prerendered HTML never ships an open menu), links are plain `<a href>` because each page is its own prerendered document. Mirrors coreforge's site-nav canon. New `tests/ui/mobile-nav.mjs` (23 checks: burger, drawer, both dismiss paths, prerendered link landing, 390px no-overflow) — proved to bite by breaking the media query. Gates: typecheck, lint (0 errors), build (6/6 pages), `probe:dist` PASS, full `test:ui` green except two pre-existing failures (snapshot-metrics undersized-footer-target, storage-migration IndexedDB) confirmed failing on the untouched baseline too.
+
+
 
 **v1.0.0 release prep (2026-11-03)**: the engine moves 0.9.0 -> 1.0.0 ahead of its first OIDC publish. `packs/` now rides the published tarball (`package.json` `files`, poststruct#79), so the `sync-relay-shapes` pack the crashtest gate arms by an exact npm pin is actually delivered. The `## [1.0.0] - 2026-11-03` changelog section lands for the release job's `scripts/release-notes.cjs`; a new `test/distribution.test.cjs` refuses a `files` list that would silently un-deliver the packs, and a root `test` script runs the `*.test.cjs` battery (release-verify + distribution + ship lane) from `prepublishOnly`. The release-verify ladder permits `packs/` by name in the forbidden scan.
 
@@ -492,3 +499,14 @@ Found in eyestruct, fixed there first, swept across the family. Same cause, same
 - **The fix.** Trailing-slash the permalinks (`/discussions/announcing-vX.Y.Z/`) so Jekyll emits `<slug>/index.html`. The index's stale "staged for the tag" markers on 1.1.0 and 1.1.1 (both on npm: 2026-11-06, 2026-11-13) are corrected, and the rows are ordered newest first.
 - **The test that bites.** `test/check-docs-post-permalinks.test.cjs`: every post permalink must end with the slash, and the index must list exactly the post files. Bite proven by reverting one permalink.
 - **Gates.** `npm run lint:docs` green (17 pages).
+
+---
+
+### 2026-11-14 - session: the npm link parity pass
+
+Every family project publishes to npm; the project's own surfaces did not always say so. This session closes that gap and holds it with a test.
+
+- **Footer.** The docs footer carries the npm link (`gistory-sync`, the published name) beside FAQ.
+- **Nav.** The docs nav checker forbids external URLs by design (`scripts/check-docs.mjs`), so the footer is the lawful home; the nav is untouched.
+- **Proof.** `test/npm-parity.test.cjs` proves the footer links the published `package.json` name; battery 67/67 green.
+- **No version bump.**
