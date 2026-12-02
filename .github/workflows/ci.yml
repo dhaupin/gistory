@@ -30,7 +30,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -161,10 +161,10 @@ jobs:
       # (the committed labs/.eyes/ ledger: 0 unexplained drift, all rows
       # explained). Family exit contract; skips are NAMED, never fake
       # passes.
-      # Eyestruct: the npm pin. The devDependencies carry eyestruct@1.1.0
-      # EXACT (the packstruct discipline; 1.0.0 is the freeze release), so
-      # the root `npm ci` above lands the tool in node_modules and the legs
-      # resolve it there - no checkout, no env knobs.
+      # Eyestruct: the npm pin. The devDependencies carry eyestruct@1.4.0
+      # EXACT (the packstruct discipline), so the root `npm ci` above lands
+      # the tool in node_modules and the legs resolve it there - no
+      # checkout, no env knobs.
       #
       # The poststruct-driven TEXT/TEXT-REF legs retired 2026-11-02 with the
       # forge-role decouple: poststruct is not on npm, and gistory no longer
