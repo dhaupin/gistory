@@ -510,3 +510,9 @@ Every family project publishes to npm; the project's own surfaces did not always
 - **Nav.** The docs nav checker forbids external URLs by design (`scripts/check-docs.mjs`), so the footer is the lawful home; the nav is untouched.
 - **Proof.** `test/npm-parity.test.cjs` proves the footer links the published `package.json` name; battery 67/67 green.
 - **No version bump.**
+
+### 2026-12-02 - session: the eyestruct 1.4.0 devDependency bump
+
+- **What moved.** `package.json` and `package-lock.json` carry `eyestruct 1.3.2 -> 1.4.0`; the `ci.yml` comment now names the exact pin (and drops the stale 1.0.0 freeze claim).
+- **Why it is safe.** 1.4.0 is additive; the EYES-ART and EYES-MEM legs read the committed ledger the same way.
+- **Gates.** `npm test` and `npm run lint` green.

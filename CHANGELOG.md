@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed (2026-12-02)
+
+- **The `eyestruct` devDependency moves to 1.4.0.** The EYES-ART and EYES-MEM legs now run the session-canon cut; 1.4.0 is additive, so the existing gate surface and the committed ledger read unchanged. The `ci.yml` pin comment names the exact pin the lock resolves.
+
 ### Fixed: the npm parity gate had no teeth (it passed with the link deleted)
 
 The gate claimed to prove every surface advertises the package on npm, but it
