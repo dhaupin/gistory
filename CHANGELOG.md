@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - **The `eyestruct` devDependency moves to 1.4.0.** The EYES-ART and EYES-MEM legs now run the session-canon cut; 1.4.0 is additive, so the existing gate surface and the committed ledger read unchanged. The `ci.yml` pin comment names the exact pin the lock resolves.
 
+- **Agent time is a house rule.** `AGENTS.md` carries the maintainer policy near the top: stop when done, stop when stuck, spend budget on understanding, leave the trail. It is prose policy, not a battery check (railyard#125).
+
 ### Fixed: the npm parity gate had no teeth (it passed with the link deleted)
 
 The gate claimed to prove every surface advertises the package on npm, but it
@@ -57,7 +59,6 @@ The app moves onto the matrix prestruct 1.5.0 published: `vite` `^6.0.5 -> ^8.3.
 - **vite 8 is rolldown-based and unbundles esbuild.** Three build scripts import `esbuild` directly (`scripts/build-sw.mjs`, `scripts/build-crashtest.mjs`, `scripts/build-lib.mjs`); they had been riding vite's transitive tree, so `esbuild ^0.28.2` is now a declared devDependency.
 
 No version bump; the app's own build lane, not the shipped surface.
-
 
 ## [1.1.1] - 2026-11-12
 

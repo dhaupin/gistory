@@ -516,3 +516,8 @@ Every family project publishes to npm; the project's own surfaces did not always
 - **What moved.** `package.json` and `package-lock.json` carry `eyestruct 1.3.2 -> 1.4.0`; the `ci.yml` comment now names the exact pin (and drops the stale 1.0.0 freeze claim).
 - **Why it is safe.** 1.4.0 is additive; the EYES-ART and EYES-MEM legs read the committed ledger the same way.
 - **Gates.** `npm test` and `npm run lint` green.
+
+### 2026-12-02 - session: Agent time adopted
+
+- `AGENTS.md` carries the Agent time policy (railyard#125) near the top, before the sync architecture. Prose policy, not a battery check.
+- Gates: `npm test`, `lint:docs`, `lint:language` green.
