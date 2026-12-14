@@ -1140,6 +1140,7 @@ check('a subsequent pull is a no-op (watermark advanced)', aThirdPull.blobs.leng
 const statusRes = await statusGet({
   request: new Request(
     `https://local.test/sync/status?chain=${CHAIN_A}&deviceId=${agentA.getDeviceId()}`,
+    { headers: { 'X-Gistry-Write-Secret': SECRET_A } },
   ),
   env,
 })
@@ -1165,7 +1166,9 @@ const ipHandshake = await handshakePost({
 check('a handshake carrying an address answers ok', ipHandshake.status === 200, String(ipHandshake.status))
 
 const withIp = await statusGet({
-  request: new Request(`https://local.test/sync/status?chain=${CHAIN_A}&deviceId=${agentA.getDeviceId()}`),
+  request: new Request(`https://local.test/sync/status?chain=${CHAIN_A}&deviceId=${agentA.getDeviceId()}`, {
+    headers: { 'X-Gistry-Write-Secret': SECRET_A },
+  }),
   env,
 })
 const withIpBody: any = await withIp.json()
@@ -1185,7 +1188,9 @@ const junkHandshake = await handshakePost({
 check('a malformed address header is not fatal', junkHandshake.status === 200, String(junkHandshake.status))
 
 const noIp = await statusGet({
-  request: new Request(`https://local.test/sync/status?chain=${CHAIN_A}&deviceId=${agentA.getDeviceId()}`),
+  request: new Request(`https://local.test/sync/status?chain=${CHAIN_A}&deviceId=${agentA.getDeviceId()}`, {
+    headers: { 'X-Gistry-Write-Secret': SECRET_A },
+  }),
   env,
 })
 const noIpBody: any = await noIp.json()
@@ -2583,7 +2588,9 @@ check('resetLimitSweep restarts the cadence', shouldSweepLimits() === false)
     })
   }
   const sweeps = prepared.filter((q) => q.includes('DELETE FROM rate_limits')).length
-  check('the sampled admitted request runs pruneLimits', sweeps === 1, String(sweeps))
+  // Two statements: the short request buckets and the 24h byte budgets have
+  // different horizons, so pruneLimits runs one DELETE for each.
+  check('the sampled admitted request runs pruneLimits', sweeps === 2, String(sweeps))
 
   // A refused request must not sweep: refusals mean the bucket is hot, and the
   // sweep is maintenance, not correctness. The stub answers every read with a
@@ -2631,6 +2638,32 @@ check('resetLimitSweep restarts the cadence', shouldSweepLimits() === false)
 await d1.prepare("INSERT INTO rate_limits (key, window_start, count) VALUES ('stale:flood', 1, 1)").run()
 await pruneLimits(d1 as any, Date.now())
 check('the sweep evicts a stale bucket on real SQLite', (await readLimit(d1 as any, 'stale', 'flood')) === null)
+
+// The daily byte budgets are 24h windows. A bucket an hour old is still
+// counting and must survive the 10-minute sweep; a 49-hour-old one is expired.
+// The old single-horizon prune reset the 96MB/day cap every ten minutes.
+const pruneNow = Date.now()
+await d1
+  .prepare(
+    `INSERT INTO rate_limits (key, window_start, count)
+     VALUES ('push-chain-bytes:live', ${pruneNow - 60 * 60_000}, 1)`,
+  )
+  .run()
+await d1
+  .prepare(
+    `INSERT INTO rate_limits (key, window_start, count)
+     VALUES ('push-chain-bytes:expired', ${pruneNow - 49 * 60 * 60_000}, 1)`,
+  )
+  .run()
+await pruneLimits(d1 as any, pruneNow)
+check(
+  'a live daily byte budget survives the sweep',
+  (await readLimit(d1 as any, 'push-chain-bytes', 'live'))?.count === 1,
+)
+check(
+  'an expired daily byte budget is evicted',
+  (await readLimit(d1 as any, 'push-chain-bytes', 'expired')) === null,
+)
 
 section('9b. Handshake reports the chain’s real write-auth state')
 
@@ -3590,12 +3623,29 @@ const statusOutsiderBody: any = await statusOutsider.json()
 check('a non-member /sync/status reveals no device names', statusOutsiderBody.devices?.length === 0, JSON.stringify(statusOutsiderBody.devices))
 check('a non-member /sync/status still reports the chain head', statusOutsiderBody.serverSeq === 0, String(statusOutsiderBody.serverSeq))
 
-const statusMember = await statusGet({
+// The device id is public (it rides pull rows), so knowing a member's id is
+// not membership. A caller using a REGISTERED member id but no write secret
+// must still see no names — this is the regression the old row-existence gate
+// could not catch.
+const statusKnownIdNoSecret = await statusGet({
   request: new Request(`https://local.test/sync/status?chain=${CHAIN_M}&deviceId=member-owner`),
   env,
 })
+const statusKnownIdNoSecretBody: any = await statusKnownIdNoSecret.json()
+check(
+  'a known member device id without the write secret reveals no roster',
+  statusKnownIdNoSecretBody.devices?.length === 0,
+  JSON.stringify(statusKnownIdNoSecretBody.devices),
+)
+
+const statusMember = await statusGet({
+  request: new Request(`https://local.test/sync/status?chain=${CHAIN_M}&deviceId=member-owner`, {
+    headers: { 'X-Gistry-Write-Secret': SECRET_M },
+  }),
+  env,
+})
 const statusMemberBody: any = await statusMember.json()
-check('a member /sync/status reveals the roster', statusMemberBody.devices?.length === 2, JSON.stringify(statusMemberBody.devices))
+check('a caller with the write secret sees the roster', statusMemberBody.devices?.length === 2, JSON.stringify(statusMemberBody.devices))
 
 
 // --- summary -----------------------------------------------------------------

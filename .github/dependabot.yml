@@ -45,6 +45,14 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # typescript-eslint@8.75.0 peers on typescript ">=4.8.4 <6.1.0", so a
+      # TypeScript 7 bump cannot even `npm ci` (PR #101 failed before any
+      # check ran). Reopen the major lane when the parser declares TS 7
+      # support; until then the weekly PR is a guaranteed red build.
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /

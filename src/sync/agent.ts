@@ -593,9 +593,15 @@ export class SyncAgent {
   async status(): Promise<ChainStatus | null> {
     if (!this.deviceId) return null
     try {
+      // The roster is gated on the chain's write secret, not the device id
+      // (which is public in every pull row). Header, never a query parameter:
+      // a URL secret ends up in logs and referrers.
       return await this.request<ChainStatus>(
         `/sync/status?chain=${encodeURIComponent(this.config.chainId)}` +
           `&deviceId=${encodeURIComponent(this.deviceId)}`,
+        this.config.writeSecret
+          ? { headers: { 'X-Gistry-Write-Secret': this.config.writeSecret } }
+          : undefined,
       )
     } catch {
       return null

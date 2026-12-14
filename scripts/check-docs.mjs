@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // check-docs.mjs — docs consistency gate for docs/ (pre-freestruct).
 //
-// Three checks, all fail-fast with file+line style errors:
-//   1. FRONTMATTER — every page carries the 5 required fields
-//      (version, permalink, layout, title, nav_order), non-empty,
-//      and permalinks are unique and absolute-pathed.
+// Checks, all fail-fast with file+line style errors:
+//   1. FRONTMATTER — the permalink/layout/title/nav_order key+type contract
+//      now lives in poststruct.config.js (`poststruct audit --module
+//      frontmatter`, wired as `lint:docs:frontmatter`); this script keeps the
+//      `version` presence check (its spellings are not one YAML type) and the
+//      permalink rules poststruct does not express: non-empty, unique,
+//      absolute-pathed.
 //   2. NAV        — _data/nav.yml lists each page's deployment URL exactly
 //      once, every listed URL resolves to a page permalink, and every page
 //      is listed (a page the nav forgets is a page nobody reaches).
@@ -32,7 +35,10 @@ const here = dirname(fileURLToPath(import.meta.url))
 const docsArg = process.argv.indexOf('--docs')
 const docsDir = docsArg !== -1 ? process.argv[docsArg + 1] : join(here, '..', 'docs')
 const NAV_URL_PREFIX = '/gistory'
-const REQUIRED = ['version', 'permalink', 'layout', 'title', 'nav_order']
+// The other four required keys are type-checked by poststruct. `version` is
+// spelled both `'1.0'` and `1.0.0` in the tree, which poststruct's YAML subset
+// reads as number vs string, so only its presence is checked here.
+const REQUIRED_PRESENT = ['version']
 
 const errors = []
 const err = (file, line, msg) => errors.push(`${relative(process.cwd(), file)}:${line}: ${msg}`)
@@ -67,7 +73,7 @@ for (const file of pages) {
     const m = line.match(/^([a-z_]+):\s*(.*)$/i)
     if (m) map[m[1]] = { value: m[2].trim(), line: i + 2 }
   })
-  for (const field of REQUIRED) {
+  for (const field of REQUIRED_PRESENT) {
     if (!map[field] || map[field].value === '') err(file, 1, `frontmatter field "${field}" missing`)
   }
   const permalink = map.permalink?.value

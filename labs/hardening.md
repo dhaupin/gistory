@@ -1,6 +1,6 @@
 # Hardening report
 
-> crashtest v1.3.0 / seed 12648430
+> crashtest v1.4.0 / seed 12648430
 > cut stamp: labs/run-meta.json (wall clock, deliberately outside this file).
 > CI rule: fail on a NEW EXPLOITED finding, or a REGRESSION of anything previously REFUSED.
 
@@ -79,7 +79,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 2003 backend ops across 447 in-process requests from 66 attacks
+- total: 2004 backend ops across 447 in-process requests from 66 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -131,7 +131,7 @@
   - sync-relay-shapes/existence-oracle: 40 ops / 3 requests
   - sync-relay-shapes/member-rename-nuisance: 37 ops / 2 requests
   - sync-relay-shapes/spoofed-device-write: 39 ops / 2 requests
-  - sync-relay-shapes/status-nonmember-read: 32 ops / 2 requests
+  - sync-relay-shapes/status-nonmember-read: 33 ops / 2 requests
   - sync-relay-shapes/chain-rows-farm: 529 ops / 25 requests
   - sync-relay-shapes/phantom-device-rows: 90 ops / 6 requests
   - sync-relay-shapes/waf-body-shapes: 32 ops / 5 requests

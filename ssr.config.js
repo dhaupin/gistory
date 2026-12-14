@@ -29,8 +29,8 @@ export const FAQ_ITEMS = [
     a: 'There is no reset. The passphrase never leaves your devices, so a lost passphrase means the synced data cannot be decrypted by anyone. Keep a local export from Settings as a backup.',
   },
   {
-    q: 'How does {{variable}} template filling work?',
-    a: 'Write a prompt with {{placeholders}}, then copy it. Gistory opens a small form with one field per placeholder and puts the filled prompt on your clipboard.',
+    q: 'How does variable template filling work?',
+    a: 'Write a prompt with placeholders, then copy it. Gistory opens a small form with one field per placeholder and puts the filled prompt on your clipboard.',
   },
   {
     q: 'Which devices can sync?',
@@ -69,7 +69,7 @@ export default {
       meta: {
         title: 'Gistory — every prompt you write, kept, found, and filled in',
         description:
-          'Gistory is a personal prompt manager and AI prompt library: write prompts with {{variable}} templates, copy them filled in, organize with tags, projects, and forked variants — and sync across your devices end-to-end encrypted, no account required.',
+          'Gistory is a personal prompt manager and AI prompt library: write prompts with variable templates, copy them filled in, organize with tags, projects, and forked variants — and sync across your devices end-to-end encrypted, no account required.',
       },
     },
     {
@@ -79,7 +79,7 @@ export default {
       meta: {
         title: 'Why Gistory | Prompts are reusable assets',
         description:
-          'Good prompts are written once and lost in chat histories and notes. Why Gistory keeps them as a searchable library with {{variable}} templates and end-to-end encrypted sync.',
+          'Good prompts are written once and lost in chat histories and notes. Why Gistory keeps them as a searchable library with variable templates and end-to-end encrypted sync.',
       },
     },
     {
@@ -89,7 +89,7 @@ export default {
       meta: {
         title: 'What Gistory is | A personal prompt manager',
         description:
-          'What Gistory is, as its parts: a browser-based prompt library, {{variable}} templates that fill in on copy, tags and projects, and end-to-end encrypted multi-device sync.',
+          'What Gistory is, as its parts: a browser-based prompt library, variable templates that fill in on copy, tags and projects, and end-to-end encrypted multi-device sync.',
       },
     },
     {
@@ -134,7 +134,7 @@ export default {
         applicationCategory: 'ProductivityApplication',
         operatingSystem: 'Any (web browser)',
         description:
-          'A personal prompt manager with {{variable}} template filling, tags and projects, drag ordering, usage tracking, forked prompt variants, and end-to-end encrypted multi-device sync.',
+          'A personal prompt manager with variable template filling, tags and projects, drag ordering, usage tracking, forked prompt variants, and end-to-end encrypted multi-device sync.',
         featureList: FAQ_ITEMS.map((item) => item.q),
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         author: { '@type': 'Person', name: 'Creadev.org', url: 'https://creadev.org' },

@@ -156,6 +156,14 @@ jobs:
           grep -q 'data-server-rendered="true"' dist/index.html
           echo "Prerendered pages verified."
 
+      # poststruct audits what the prestruct pipeline actually shipped: head,
+      # site, links, i18n, a11y-lite, language, feeds, plus the docs
+      # frontmatter contract. It is now on npm (the 2026-11-02 retirement note
+      # below predates that), so the baked tree gets the same family gate the
+      # other repos run. `poststruct.config.js` owns the warning budget.
+      - name: Baked-tree audit (poststruct)
+        run: npm run audit:html
+
       # The struct-family self-audit legs for THIS repo: EYES-ART
       # (eyestruct raster-gates the horcrux stones + favicon), and EYES-MEM
       # (the committed labs/.eyes/ ledger: 0 unexplained drift, all rows
@@ -166,10 +174,10 @@ jobs:
       # the tool in node_modules and the legs resolve it there - no
       # checkout, no env knobs.
       #
-      # The poststruct-driven TEXT/TEXT-REF legs retired 2026-11-02 with the
-      # forge-role decouple: poststruct is not on npm, and gistory no longer
-      # hosts its staging tree. Those legs audited gistory's OWN dist, but
-      # the audit tool itself is a family leg gistory no longer consumes -
-      # poststruct's own CI now owns that shape.
+      # The old poststruct-driven TEXT/TEXT-REF legs retired 2026-11-02 with
+      # the forge-role decouple, when poststruct was not on npm and gistory
+      # hosted its staging tree. poststruct has since graduated to npm; the
+      # Baked-tree audit step above is the current consumer of that shape,
+      # while this gate keeps the repo-local stones and eyes ledger.
       - name: Framework gate (gistory's own stones + eyes ledger)
         run: node scripts/framework-gate.mjs

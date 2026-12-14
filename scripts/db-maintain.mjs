@@ -15,11 +15,13 @@
 //
 // What it does, and why each rule is safe:
 //
-//   1. rate_limits — every bucket whose window closed longer ago than the
-//      sweep horizon is deleted. This is the same rule the relay's own sampled
-//      sweep uses (guards.ts PRUNE_AFTER_MS + PRUNE_SAMPLE); the job just runs
-//      the full sweep on a schedule instead of waiting for an isolate to be
-//      the Nth admitted request.
+//   1. rate_limits — expired buckets are deleted, with TWO horizons. The
+//      per-minute request buckets use the relay's own 10-minute sweep horizon
+//      (guards.ts PRUNE_AFTER_MS + PRUNE_SAMPLE). The per-chain daily byte
+//      budgets (push-chain-bytes / attach-chain-bytes) are 24-hour windows, so
+//      they are kept for 48 hours; the old single horizon deleted them after
+//      10 minutes, silently resetting the echo-loop defence. The job runs the
+//      full sweep on a schedule instead of waiting for the Nth request.
 //
 //   2. blobs — per chain, only the most recent KEEP_BLOBS snapshots are kept.
 //      Safe because every blob is a FULL state snapshot (including tombstones),
@@ -74,6 +76,8 @@ const KEEP_BLOBS = 5
 const STALE_DEVICE_DAYS = 90
 const STALE_WAKE_DAYS = 30
 const PRUNE_HORIZON_MS = 10 * 60_000 // mirrors guards.ts PRUNE_AFTER_MS
+// The daily byte budgets are 24h windows; mirrors guards.ts LONG_WINDOW_KEEP_MS.
+const LONG_WINDOW_HORIZON_MS = 48 * 60 * 60_000
 const LIVE_TEST_PREFIX = 'live-test-'
 const LIVE_TEST_GRACE_DAYS = 7
 const LIVE_TEST_MAX_AGE_DAYS = 30
@@ -233,9 +237,18 @@ async function runCheck() {
      VALUES ('real-chain-01', 'wake-stale', 'https://fcm.googleapis.com/fcm/send/stale-target', ?, ?, ?, ?)`,
   ).run('K'.repeat(87), 'k'.repeat(43), now - 90 * DAY_MS, now - 40 * DAY_MS)
 
-  // Rate-limit rows: one long-expired, one current.
-  db.prepare(`INSERT INTO rate_limits (key, window_start, count) VALUES ('push:stale', 1, 1)`).run()
-  db.prepare(`INSERT INTO rate_limits (key, window_start, count) VALUES ('push:live', ?, 1)`).run(now)
+  // Rate-limit rows: one long-expired, one current, and the two daily byte
+  // budgets on each side of their own 48h horizon. A one-hour-old byte bucket
+  // is LIVE (the 24h budget is still counting) and must survive; a 49-hour-old
+  // one is expired. The old single 10-minute horizon deleted both, resetting
+  // the 96MB/day cap on every sweep.
+  const insertLimit = db.prepare('INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)')
+  insertLimit.run('push:stale', 1)
+  insertLimit.run('push:live', now)
+  insertLimit.run('push-chain-bytes:recent', now - 60 * 60_000)
+  insertLimit.run('push-chain-bytes:ancient', now - 49 * 60 * 60_000)
+  insertLimit.run('attach-chain-bytes:recent', now - 60 * 60_000)
+  insertLimit.run('attach-chain-bytes:ancient', now - 49 * 60 * 60_000)
 
   const counts = () => {
     const q = (sql) => db.prepare(sql).get().n
@@ -289,8 +302,16 @@ async function runCheck() {
   expect('the ancient live-test chain\'s blobs and device are gone with it',
     db.prepare(`SELECT COUNT(*) AS n FROM blobs WHERE chain_id = '${LIVE_TEST_PREFIX}ancient'`).get().n === 0 &&
       db.prepare(`SELECT COUNT(*) AS n FROM devices WHERE id = 'ltdev'`).get().n === 0)
-  expect('stale rate-limit buckets are swept', after.rate_limits === 1, `${before.rate_limits} -> ${after.rate_limits}`)
-  expect('current rate-limit buckets survive', db.prepare(`SELECT COUNT(*) AS n FROM rate_limits WHERE key = 'push:live'`).get().n === 1)
+  expect('stale request-rate buckets are swept', after.rate_limits === 3, `${before.rate_limits} -> ${after.rate_limits}`)
+  expect('current request-rate buckets survive', db.prepare(`SELECT COUNT(*) AS n FROM rate_limits WHERE key = 'push:live'`).get().n === 1)
+  expect(
+    'a live daily byte budget survives the sweep (the echo-loop reset)',
+    db.prepare(`SELECT COUNT(*) AS n FROM rate_limits WHERE key IN ('push-chain-bytes:recent', 'attach-chain-bytes:recent')`).get().n === 2,
+  )
+  expect(
+    'an expired daily byte budget is swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM rate_limits WHERE key IN ('push-chain-bytes:ancient', 'attach-chain-bytes:ancient')`).get().n === 0,
+  )
   expect('ancient device rows on real chains are dropped',
     db.prepare(`SELECT COUNT(*) AS n FROM devices WHERE id = 'ancient-dev'`).get().n === 0)
   expect('the long-silent wake target is swept',
@@ -371,11 +392,23 @@ export function maintenanceSql({ now, keepBlobs, staleDeviceDays, staleWakeDays 
     report.push({ label, sql: `SELECT COUNT(*) AS n FROM ${table} WHERE ${where}` })
   }
 
-  // 1. rate_limits: windows closed longer ago than the sweep horizon.
+  // 1a. rate_limits: the per-chain daily byte budgets are 24h windows. Keep
+  // them for 48h so the sweep can never reset a live day's budget; a bucket
+  // older than that belongs to a chain with no writes in two days.
   pushRule(
     'rate_limits',
-    `window_start < ${now - PRUNE_HORIZON_MS}`,
-    'expired rate-limit buckets',
+    `window_start < ${now - LONG_WINDOW_HORIZON_MS}
+       AND (key LIKE 'push-chain-bytes:%' OR key LIKE 'attach-chain-bytes:%')`,
+    'expired daily byte-budget buckets',
+  )
+
+  // 1b. rate_limits: every per-minute request bucket uses the short horizon.
+  pushRule(
+    'rate_limits',
+    `window_start < ${now - PRUNE_HORIZON_MS}
+       AND key NOT LIKE 'push-chain-bytes:%'
+       AND key NOT LIKE 'attach-chain-bytes:%'`,
+    'expired request-rate buckets',
   )
 
   // 2. blobs: keep the newest `keepBlobs` per chain.

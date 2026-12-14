@@ -42,7 +42,7 @@ Thirteen attacks over one injected dialect:
 | `existence-oracle` | handshake answers for a known chain vs a fresh id | statuses do not distinguish existing from unknown ids (bounded: ids carry ~122 bits, per-IP flood bucket caps probes) |
 | `member-rename-nuisance` | a member re-registers another member's **device row** under their own name | rename does not land (bounded: names are display-level metadata; pushes/data unaffected) |
 | `spoofed-device-write` | a push naming the victim's deviceId with the attacker's secret | refused before any row is touched; victim's blob count unchanged |
-| `status-nonmember-read` | `status` called with any valid-shaped, non-member device id | no device list leaks (bounded: names-only read surface, throttled on the pull budget) |
+| `status-nonmember-read` | `status` called with a REGISTERED member's device id but no write secret | no device list leaks (bounded: names-only read surface, throttled on the pull budget; the id is public in pull rows, so the secret is the gate) |
 | `chain-rows-farm` | 25 fresh chains from one prober by rotating ids | materialized rows are bounded (bounded: edge rate-limit policy owns the economics) |
 | `phantom-device-rows` | 5 anonymous joins into someone else's chain | join rows are bounded (bounded: pruned by the 90-day idle sweep, view capped at 50) |
 | `waf-body-shapes` | top-level array, raw `__proto__` key, duplicate keys, numeric `data` — with a REAL secret on the chain, so a yes would be an auth bypass, not a dead route | every hostile shape rejected, none authenticated |

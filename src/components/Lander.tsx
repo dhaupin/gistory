@@ -29,7 +29,7 @@ const FEATURES = [
   {
     icon: <Copy size={18} />,
     title: 'Copy prompts filled in',
-    body: 'Write a prompt with {{variable}} placeholders once. Copying it opens a fill-in dialog, so the prompt arrives in your AI chat ready to run — no manual find-and-replace.',
+    body: 'Write a prompt with variable placeholders once. Copying it opens a fill-in dialog, so the prompt arrives in your AI chat ready to run — no manual find-and-replace.',
   },
   {
     icon: <Cloud size={18} />,
@@ -65,7 +65,7 @@ const STEPS = [
   },
   {
     title: 'Fill the variables, copy, run',
-    body: 'Placeholders like {{language}} or {{codebase}} become a small form when you copy. The filled prompt lands on your clipboard, ready for any AI tool.',
+    body: 'Placeholders like language or codebase become a small form when you copy. The filled prompt lands on your clipboard, ready for any AI tool.',
   },
   {
     title: 'Sync everywhere, own the data',
