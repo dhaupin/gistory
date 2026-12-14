@@ -194,7 +194,7 @@ function packLadder(tgz, expectedVersion, cfg) {
   // real pack writes a real tarball, and its file list IS the truth the
   // served set is judged against.
   const expectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-release-expect-'))
-  let expected = null
+  let expected
   try {
     const packRun = sh('npm', ['pack', '--pack-destination', expectDir], { cwd: REPO_ROOT })
     if (packRun.status !== 0) cap(`npm pack of the checkout failed: ${packRun.stderr.trim()}`)
@@ -270,11 +270,10 @@ function packLadder(tgz, expectedVersion, cfg) {
     }
   }
   say(`[verify-release] PASS consumer probes (${probes.length})`)
-  let binProbe = { status: 0, stdout: '' }
   const binName = installedPkg.bin ? (typeof installedPkg.bin === 'string' ? cfg.name : Object.keys(installedPkg.bin)[0]) : null
   if (binName) {
     const binPath = typeof installedPkg.bin === 'string' ? path.join(home, 'node_modules', cfg.name, installedPkg.bin) : path.join(home, 'node_modules', cfg.name, installedPkg.bin[binName])
-    binProbe = spawnSync('node', [binPath, '--version'], { cwd: home, encoding: 'utf8' })
+    const binProbe = spawnSync('node', [binPath, '--version'], { cwd: home, encoding: 'utf8' })
     if (binProbe.status !== 0 || binProbe.stdout.trim() !== expectedVersion) {
       fail(`installed bin ${binName} --version answered "${(binProbe.stdout || '').trim()}" (wanted ${expectedVersion})`)
     }

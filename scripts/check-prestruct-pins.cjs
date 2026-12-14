@@ -97,7 +97,7 @@ for (const pkgPath of walk(REPO)) {
   //    with a stale lock still installs the old engine (the ^1.0.0 freeze).
   const lockPath = path.join(path.dirname(pkgPath), 'package-lock.json');
   if (fs.existsSync(lockPath)) {
-    let lock = null;
+    let lock;
     try {
       lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
     } catch {

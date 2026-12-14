@@ -28,7 +28,9 @@ const NINETY_DAYS = 90 * 24 * 60 * 60 * 1000
 
 export default function TrashPage({ deleted, onBack }: TrashPageProps) {
   const [recentOnly, setRecentOnly] = useState(true)
-  const cutoff = Date.now() - NINETY_DAYS
+  // Capture "now" once on mount: the cutoff is a stable page-level boundary,
+  // and reading the clock during render is impure.
+  const [cutoff] = useState(() => Date.now() - NINETY_DAYS)
 
   const total = KINDS.reduce((n, kind) => n + Object.keys(deleted[kind.key]).length, 0)
   const countOf = (kind: (typeof KINDS)[number]['key'], filter: boolean) =>

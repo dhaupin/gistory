@@ -41,17 +41,19 @@ function formatAgo(ts: number, now: number): string {
  */
 function SyncChip({ sync, onClick }: { sync: SyncChipState; onClick: () => void }) {
   // The relative label ("3m ago") needs a periodic re-render to stay honest.
-  const [, setTick] = useState(0)
+  // The clock is state, not a render-time Date.now(): reading the clock during
+  // render is impure and the label would disagree with the commit it paints.
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (sync.status !== 'idle' || !sync.lastSync) return
-    const timer = window.setInterval(() => setTick(t => t + 1), 30000)
+    const timer = window.setInterval(() => setNow(Date.now()), 30000)
     return () => window.clearInterval(timer)
   }, [sync.status, sync.lastSync])
 
   const label =
     sync.status === 'syncing' ? 'Syncing…'
     : sync.status === 'error' ? 'Sync issue'
-    : sync.lastSync ? formatAgo(sync.lastSync, Date.now())
+    : sync.lastSync ? formatAgo(sync.lastSync, now)
     : 'Sync on'
 
   return (
