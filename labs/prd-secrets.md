@@ -1,0 +1,747 @@
+# PRD - Gistory Secrets (self-destructing shares)
+
+**Status:** draft, design pass. Not built. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
+
+## 1. One-line pitch
+
+Share a text or image bundle through a one-time, end-to-end encrypted link that is destroyed when the recipient reveals it.
+
+## 2. The problem
+
+Sensitive values (API keys, passwords, tokens, private notes, screenshots) are routinely pasted into chat, email, issue trackers, and agent prompts. Those copies persist in histories, logs, and model context. Gistory already has an E2EE sync relay and a local-first library, but neither is designed for a one-time handoff:
+
+- a synced message is durable and readable by every device in the chain;
+- an attachment is durable library content, not an expiring handoff;
+- a normal URL shortener or paste service sees plaintext or keeps it forever.
+
+An agent handoff makes the gap sharper: the secret must not enter the chat history, but the agent still has to consume it.
+
+## 3. Goals
+
+1. Create a secret from a thread message or from a standalone composer.
+2. Put text, one image, or multiple images in one secret.
+3. Destroy the payload on the first reveal, not on the first visit.
+4. Offer an optional password as a second factor.
+5. Offer expirations: 15 minutes, 1 hour, 6 hours, 24 hours, 3 days, 7 days, and unlimited (with a warning).
+6. Use a clean `/s/<id>` URL; the decryption key lives in the URL fragment.
+7. Work for users who never enable sync and only use one device.
+8. Work for browsers, headless browsers, and a CLI/agent.
+9. Give the creator a list of active, revealed, and destroyed secrets, with reveal time, IP, user agent, and country when available.
+10. Attach a secret to a thread and/or a message, with two-way visibility between the thread surface and the global Secrets list.
+11. Enforce server-side quotas so a free-tier deployment cannot be flooded.
+12. Leave room for a free/pro entitlement model without blocking the first release.
+
+## 4. Non-goals (v1)
+
+- Guaranteed screenshot prevention. The web platform cannot promise this.
+- Server-readable secrets. The relay stays blind.
+- More than one successful reveal per secret.
+- Arbitrary file types (PDF, zip, executables). Text and raster images only.
+- Email, SMS, or chat delivery. The creator copies the link.
+- Accounts, payments, and billing. Those belong to `prd-tiers.md`.
+- Physical secure erasure from backups. Deletion is logical.
+- Auto-updating a secret when its source message is edited. A secret is a snapshot.
+
+## 5. Users and stories
+
+**Agent handoff.** A developer creates a secret containing an API key, copies the link into an agent chat, and the agent runs the CLI. The CLI reveals and decrypts the key once. The key never appears in the chat transcript.
+
+**Single-device user.** A user who never enables sync creates a secret on one device. An anonymous entitlement gives them a free quota without requiring a chain.
+
+**From a thread.** A user opens a message with text and three screenshots, chooses "Share once", and gets a link. The thread shows an active secret; the global list shows the same secret and links back to the message.
+
+**Password handoff.** A user adds a password, sends the link in one channel and the password in another. A wrong password does not burn the secret.
+
+**Audit and revoke.** A user opens the Secrets list, sees that a link was revealed at a time and from an IP/user agent, and revokes another link that has not been opened.
+
+**Expiry.** A user chooses 15 minutes for a key and 7 days for a screenshot. An unlimited secret warns that it stays on the relay until claimed or revoked.
+
+## 6. Product semantics
+
+### 6.1 Reveal, not visit
+
+Opening the URL must not consume the secret. The share page is a generic shell with a single "Reveal once" button. The payload is requested only when the user clicks Reveal.
+
+Reason: link previews, email scanners, antivirus link checkers, browser prefetch, and chat unfurlers fetch URLs automatically. Burn-on-visit would destroy secrets before the recipient sees them.
+
+The page copy is explicit:
+
+> This is a one-time secret. It is destroyed when you reveal it, not when you
+> open this page.
+
+If a future "auto-reveal" mode is added, it is opt-in and carries the preview warning.
+
+### 6.2 One-time claim
+
+The first valid claim wins. The relay marks the secret claimed in one atomic D1 statement, then serves the ciphertext. Concurrent claims produce one winner; every other claim gets `410 Gone`.
+
+A claim lease makes retries safe:
+
+- the client sends a random `claimId` with the claim;
+- the same `claimId` may re-read the payload for 60 seconds (a dropped response is not a lost secret);
+- a different `claimId` gets `410` immediately;
+- after 60 seconds the payload object is deleted and only the claim metadata remains.
+
+The reveal page shows "This secret is gone" as soon as the claim succeeds.
+
+### 6.3 Expiry
+
+Expiry options:
+
+- 15 minutes
+- 1 hour
+- 6 hours
+- 24 hours (default)
+- 3 days
+- 7 days
+- unlimited
+
+`unlimited` means no automatic expiry. The UI warns:
+
+> This secret stays on the relay until someone claims it or you revoke it. It
+> counts against your storage the whole time.
+
+Expiry and one-time reveal are independent: a secret can expire unopened, and a claimed secret is gone before its expiry.
+
+### 6.4 Optional password
+
+A password is an extra factor on top of the URL key, not a replacement for it.
+
+- No password: the URL fragment key alone unlocks the secret.
+- With password: the URL alone is not enough. The recipient enters the password on the reveal page or passes it to the CLI.
+- A wrong password returns `403` and does not consume the secret.
+- Password attempts are rate-limited per secret and IP.
+- There is no password recovery. Losing the password loses the secret. The creator can revoke the link and create a new one.
+
+### 6.5 Screenshot deterrence (honest scope)
+
+A website cannot reliably make an operating-system screenshot black. That is a native-app or browser-level protection (for example, an Android `FLAG_SECURE` window), not a web API. We will not claim otherwise.
+
+We will implement best-effort deterrence:
+
+- blur or cover the payload when the tab loses focus or becomes hidden;
+- hide it for printing (`@media print`) and before print;
+- disable text selection and the context menu on the revealed payload;
+- show a subtle watermark with the secret id and reveal time;
+- warn the recipient that the secret is one-time and should not be screenshotted.
+
+These measures make casual capture harder. They do not stop a determined recipient with a camera, a screen recorder, or an OS screenshot tool. A native wrapper can add real protection later.
+
+### 6.6 Thread attachment and two-way visibility
+
+A secret can be:
+
+- **rogue**: created standalone, not attached to a thread;
+- **message-backed**: created from a thread message, with a snapshot of its text and selected images;
+- **thread-attached**: a standalone secret attached to a thread without a source message.
+
+The creator's registry records `threadId`, `messageId` (optional), and a label. The thread view shows an "Open secrets" section and per-message badges. The global Secrets list shows the thread/message context and links back. Clicking a secret in the thread opens the list filtered to that thread; clicking the context in the list navigates to the thread/message.
+
+A secret is a snapshot. Editing the source message does not change it. Deleting the source message or thread does not silently revoke the secret; the delete confirmation offers "Revoke attached secrets" as an explicit choice. A secret can outlive its source, and the registry says so.
+
+## 7. Content model
+
+### 7.1 Text
+
+- UTF-8 plain text.
+- Preserve whitespace and line breaks.
+- Rendered as text, never as HTML or Markdown.
+- Free-tier cap: 256 KiB per secret (provisional; see section 10).
+
+### 7.2 Images
+
+- Allowlist: PNG, JPEG, WebP, GIF.
+- SVG is refused. It can carry scripts and is not a safe "image".
+- Client re-encodes each image through a canvas before encryption. This strips EXIF/GPS metadata and normalizes orientation.
+- Free-tier provisional limits: up to 6 images, 4 MiB per image, 12 MiB total plaintext payload per secret.
+- A secret may contain text, images, or both.
+
+The server enforces the total ciphertext size. Image count and per-image size are client-side UX limits; bytes are the server-side cost boundary. A malicious client can put more images inside the same byte budget, but it cannot exceed the bytes it pays for.
+
+### 7.3 Encrypted container
+
+The client builds a binary `GSEC1` container, then encrypts the whole container with AES-GCM-256. The server stores only the ciphertext.
+
+```
+GSEC1                      5 bytes, magic
+u32 BE header length       header size
+header JSON (UTF-8)        { v, text?, images:[{name,mime,bytes,width?,height?,offset}] }
+image bytes                concatenated, in header order
+```
+
+This avoids base64 inflation for multi-megabyte images. The ciphertext is an opaque binary object in R2. The server never parses the container.
+
+## 8. Security model
+
+### 8.1 Key hierarchy
+
+Let:
+
+- `S` = the random secret id (also the public path id);
+- `U` = 32 random bytes generated by the creator, carried only in the URL fragment;
+- `P` = the optional password.
+
+No password:
+
+```
+K = HKDF-SHA256(ikm = U, salt = S, info = "gistory-secret-v1")
+```
+
+With password:
+
+```
+Pk = PBKDF2-SHA256(password, salt = S, iterations = 600000, dkLen = 32)
+K  = HKDF-SHA256(ikm = U, salt = Pk, info = "gistory-secret-v1")
+```
+
+The payload is encrypted with `K`. The server stores:
+
+```
+key_check = SHA-256(K)
+```
+
+The creator sends `key_check` at creation. The claim sends the client-computed `key_check`. The server compares it in constant time before claiming. The server never sees `U`, `P`, or `K`.
+
+This gives three useful properties:
+
+1. A truncated or corrupted URL does not burn the secret; the key check fails before the claim.
+2. A wrong password does not burn the secret.
+3. A database leak contains ciphertext and a key-check hash, but not `U`. Without the URL fragment, the hash cannot be used to decrypt or to brute force a weak password offline.
+
+If the URL itself leaks, the password is the second factor. An attacker with the URL can make online password guesses; the PBKDF2 cost and the per-secret rate limit make that expensive, but a weak password is still weak. The UI says so.
+
+### 8.2 URL and key placement
+
+Clean path, fragment key:
+
+```
+https://gistory.creadev.org/s/<id>#k=<base64url(U)>
+```
+
+With a password, the client adds a hint:
+
+```
+https://gistory.creadev.org/s/<id>#k=<base64url(U)>&p=1
+```
+
+The fragment never reaches Cloudflare. The path id is random and not secret by itself. The `p=1` hint only tells the page to prompt for a password; a missing hint is not a security boundary.
+
+The link is a bearer token. Anyone who has the full URL can claim the secret unless a password is also required. The creation UI says:
+
+> Treat this link like the secret itself. Send it over a channel you trust.
+
+### 8.3 Claim protocol
+
+```
+POST /api/secrets/<id>/claim
+Content-Type: application/json
+
+{ "keyCheck": "<hex>", "claimId": "<random>" }
+```
+
+Responses:
+
+- `200 application/octet-stream`: ciphertext; `Cache-Control: no-store`.
+- `403`: wrong key or wrong password; the secret is untouched.
+- `404`: unknown id.
+- `410`: claimed, expired, or revoked.
+- `429`: password or claim attempts are being rate-limited.
+
+The claim is a POST on purpose. A `GET` would be fetched by preview bots and could be cached or replayed.
+
+### 8.4 Threat table
+
+| Threat | Mitigation |
+|---|---|
+| Relay or D1 compromise | Ciphertext only; key never sent; key check is a one-way verifier |
+| Database plus URL leak | Password is the second factor; rate-limited online guesses |
+| Link preview or scanner | Generic page; no payload until Reveal; claim is POST-only |
+| Two people claim at once | Atomic D1 claim; one winner; others 410 |
+| Lost claim response | 60-second claim lease keyed by `claimId` |
+| Truncated or wrong password | Key check fails before claim; secret remains |
+| Enumeration | 128-bit random ids; 404/410; rate limits |
+| Flood or storage abuse | Entitlements, per-IP flood bucket, per-subject quotas, TTL, R2 caps |
+| Malicious shared content | Text rendered as text; image allowlist; no SVG/HTML; CSP |
+| Recipient screenshots | Best-effort curtain and watermark; not a guarantee |
+| Orphaned R2 object | Maintenance sweep compares D1 and R2; lease cleanup |
+| Metadata leak | Thread/message/label stay client-side; server stores only opaque ids and claim metadata |
+
+### 8.5 Limits of deletion
+
+"Destroyed" means the relay no longer serves the payload. It is not physical erasure:
+
+- D1/R2 backups and point-in-time recovery may retain ciphertext for a retention window;
+- without the URL key and password, retained ciphertext is useless;
+- the creator's list keeps claim metadata (time, IP, user agent, country) for a bounded retention period so the audit trail survives the payload.
+
+## 9. Relay and storage
+
+### 9.1 Clean URL and share shell
+
+The public page is `/s/<id>`. The app currently has no global SPA fallback, so the first implementation uses one of these, in order:
+
+1. a scoped `_redirects` rewrite: `/s/* /index.html 200`; the client detects `/s/` and renders a share-only tree without mounting the app;
+2. if the scoped rewrite fights Cloudflare Pretty URLs, a Pages Function `functions/s/[id].ts` that serves the app shell through `env.ASSETS` and sets the share headers.
+
+The share page:
+
+- does not mount `AppRoot`, IndexedDB, or sync;
+- does not register the service worker;
+- renders text as text and images as blob URLs;
+- sets `noindex`, `no-referrer`, and `no-store` headers for `/s/*`;
+- strips the fragment from browser history after a successful claim;
+- never puts the payload in the server-rendered HTML.
+
+`public/_headers` gains a `/s/*` block:
+
+```
+/s/*
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+```
+
+### 9.2 API surface
+
+All routes live under `/api/secrets` so `/s` is purely the public page.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/secrets/enroll` | No-sync device entitlement; Turnstile or proof-of-work |
+| POST | `/api/secrets/session` | Sync-chain entitlement from `chainId` + write secret |
+| POST | `/api/secrets` | Create; binary ciphertext body |
+| POST | `/api/secrets/:id/claim` | One-time claim; returns ciphertext |
+| POST | `/api/secrets/status` | Creator status for a list of ids |
+| POST | `/api/secrets/:id/revoke` | Creator revoke; deletes payload |
+| DELETE | `/api/secrets/:id` | Delete creator metadata record |
+| GET | `/api/secrets/quota` | Limits and current usage |
+
+Creation headers:
+
+```
+Authorization: Bearer <entitlement>
+Content-Type: application/octet-stream
+X-Gistry-Key-Check: <hex>
+X-Gistry-Expires-At: <epoch ms | 0 for unlimited>
+X-Gistry-Password: 0 | 1
+```
+
+The server measures the actual ciphertext length; it never trusts a client-declared size. `withBreaker` checks `Content-Length` before the body is buffered, and the handler checks the real length after reading.
+
+### 9.3 D1 schema
+
+```sql
+CREATE TABLE IF NOT EXISTS secrets (
+  id                TEXT PRIMARY KEY,
+  object_key        TEXT NOT NULL,
+  size              INTEGER NOT NULL,
+  key_check         TEXT NOT NULL,
+  password_required INTEGER NOT NULL DEFAULT 0,
+  creator_subject   TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'active',
+  created_at        INTEGER NOT NULL,
+  expires_at        INTEGER,
+  claimed_at        INTEGER,
+  claim_id          TEXT,
+  claim_ip          TEXT,
+  claim_ua          TEXT,
+  claim_country     TEXT,
+  views             INTEGER NOT NULL DEFAULT 0,
+  revoke_hash       TEXT,
+  payload_deleted_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_creator_status
+  ON secrets (creator_subject, status);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_expires
+  ON secrets (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_claimed
+  ON secrets (claimed_at);
+```
+
+`expires_at NULL` means unlimited. `creator_subject` is `chain:<id>` or `device:<id>`; thread ids, message ids, and labels never reach the server.
+
+### 9.4 R2 payloads
+
+The ciphertext lives in an R2 bucket (`GISTRY_SECRETS`) at `secrets/<id>`. D1 stores metadata and the object key.
+
+Why R2 instead of a D1 row:
+
+- multiple 4 MiB images would make a D1 row enormous;
+- R2 handles multi-megabyte objects cleanly and cheaply;
+- deletion of the object is independent of the metadata tombstone;
+- the relay still sees only opaque bytes.
+
+Self-hosted deployments without R2 may use a D1 payload column for text-only secrets under a small cap, or disable image secrets. The Cloudflare deployment uses R2.
+
+### 9.5 Atomic claim and lease
+
+Claim sequence:
+
+1. `UPDATE secrets SET status = 'claimed', claimed_at = ?, claim_id = ?, claim_ip = ?, claim_ua = ?, claim_country = ?, views = views + 1 WHERE id = ? AND key_check = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) RETURNING object_key, size`
+2. If no row:
+   - same `claimId` and `claimed_at` within 60 seconds: re-read the object;
+   - wrong key: `403`;
+   - claimed/expired/revoked: `410`;
+   - unknown: `404`.
+3. Read the R2 object and return it with `Cache-Control: no-store`.
+4. After 60 seconds, maintenance deletes the R2 object and stamps `payload_deleted_at`. The D1 row stays as a claimed tombstone.
+
+The lease is what makes an agent retry safe. A strict `DELETE ... RETURNING` is simpler but loses the secret on a dropped response; it is not the chosen default.
+
+### 9.6 Status, revoke, and receipts
+
+The creator authenticates with the same entitlement used at creation:
+
+- `status` returns `id`, `status`, `expiresAt`, `claimedAt`, `claimIp`, `claimUa`, `claimCountry`, `views` for the requested ids;
+- `revoke` deletes the R2 object, marks `revoked`, and refuses further claims;
+- `delete` removes the metadata record (after revoke if still active).
+
+The reveal page discloses that the creator can see when it was opened and the IP/user agent. This is a deliberate privacy tradeoff; it is not hidden.
+
+### 9.7 Cleanup
+
+`scripts/db-maintain.mjs` gains rules:
+
+- mark active rows past `expires_at` as `expired` and delete their R2 object;
+- delete R2 objects for claimed rows older than the 60-second lease;
+- delete metadata rows 30 days after claimed/expired/revoked;
+- sweep R2 objects with no D1 row (orphans from a failed create/delete);
+- reconcile per-subject usage counters if a counter ledger is used.
+
+The maintenance `--check` fixture covers an expired secret, a claimed secret inside the lease, a claimed secret past the lease, an unlimited secret, and an orphaned R2 object.
+
+## 10. Identity, auth, and quotas
+
+### 10.1 Sync users
+
+A sync chain already has a write secret. The client exchanges it at `/api/secrets/session` for a short-lived entitlement token whose subject is `chain:<id>`. Creation, status, and revoke use that token. No new account is required.
+
+### 10.2 No-sync users
+
+A single-device user must be able to share without enabling sync. The client creates a random device id, calls `/api/secrets/enroll` with a Turnstile token (or a proof-of-work fallback), and stores the returned entitlement token in localStorage. The subject is `device:<id>`.
+
+Consequences:
+
+- the token is a bearer credential; clearing site data loses management access (the links still work until claimed or expired);
+- enrollment is rate-limited per IP and gated by Turnstile/PoW so an attacker cannot mint unlimited quota identities;
+- per-IP flood limits still apply to every create and claim.
+
+Turnstile is the preferred gate because the deployment is already on Cloudflare. A small proof-of-work fallback keeps self-hosted deployments usable without a Cloudflare dependency.
+
+### 10.3 Entitlement interface
+
+```ts
+interface Entitlement {
+  v: 1
+  sub: string                 // chain:<id> | device:<id>
+  tier: 'free' | 'pro'
+  limits: QuotaLimits
+  exp: number
+  sig: string                 // HMAC by the relay
+}
+```
+
+The server verifies the HMAC and treats the embedded limits as advisory only: the server's own policy table is authoritative. A pro token later comes from the billing flow in `prd-tiers.md`; the secrets code only needs to honor the tier.
+
+### 10.4 Provisional free-tier limits
+
+These are deliberately conservative. `prd-tiers.md` will settle the final numbers and the pro tier.
+
+| Limit | Free (provisional) |
+|---|---|
+| Text per secret | 256 KiB |
+| Images per secret | 6 |
+| Bytes per image | 4 MiB |
+| Total payload per secret | 12 MiB |
+| Active secrets | 25 |
+| Active payload bytes | 100 MiB |
+| Creates per day | 25 |
+| Created bytes per day | 150 MiB |
+| TTL | 15m to 7d, or unlimited |
+| Password | Yes |
+| Claim attempts | 10/min per secret + IP |
+
+Pro (placeholder, to be settled): 2 MiB text, 24 images, 10 MiB per image, 100 MiB per secret, 500 active secrets, 5 GiB active bytes, 500 creates/day, 1 GiB/day, faster sync. The tier PRD owns the final matrix.
+
+### 10.5 Enforcement points
+
+Server:
+
+- `flood` bucket by IP, checked first;
+- enroll rate limit and Turnstile/PoW;
+- create count and byte budgets per subject and per IP;
+- active count and active bytes computed from D1 (`SUM(size)`, `COUNT(*)`);
+- per-request body cap before buffering;
+- claim and password-attempt budgets;
+- R2 total storage cap per subject and globally.
+
+Client:
+
+- preflight size and count before upload;
+- canvas re-encode and EXIF strip;
+- show remaining quota and a named error when over;
+- never rely on the UI alone; the server re-checks.
+
+### 10.6 The quota gap (shared with `prd-tiers.md`)
+
+The current relay has per-request and daily byte budgets, but no total storage or row cap. A malicious client can still accumulate attachments and share payloads over time. This is the major gap the user identified. The tiers PRD will define the unified system; the secrets work depends on at least these pieces:
+
+- total active attachment bytes and row count per chain;
+- per-message image count and per-image size (client-enforced today);
+- total active secret bytes and count per subject;
+- daily create/bytes counters;
+- sync frequency/QoS budgets;
+- reconciliation and cleanup of any counter ledger.
+
+## 11. CLI and agent handoff
+
+### 11.1 What `curl` can and cannot do
+
+The claim endpoint is a normal HTTP POST, so `curl` can call it and receive the ciphertext. It cannot decrypt it without the URL key and password. That is the point of E2EE.
+
+- A plain `curl` agent gets opaque bytes. It cannot read the secret.
+- A headless browser can open the page and click Reveal; the page decrypts.
+- A coding agent can run the CLI, which does the same client-side work.
+
+We will not add a server-side decrypt mode. That would break the blind-relay property and turn the relay into a plaintext secret store.
+
+### 11.2 CLI shape
+
+```
+gistory-sync secrets open <url> [--password] [--output-dir <dir>] [--json]
+```
+
+- Parses `/s/<id>` and the `#k=...` fragment.
+- Derives the key; prompts for the password with echo disabled, or reads `GISTORY_SECRET_PASSWORD`.
+- Sends the key check and claim id; decrypts locally.
+- Prints text to stdout; writes images to `--output-dir` (default: current directory).
+- `--json` prints a machine-readable envelope (text, image metadata, status).
+- Never logs the URL key, password, or plaintext.
+- Exit codes: `0` success, `2` already claimed/expired/revoked, `3` wrong password, `4` network/server error.
+
+The CLI needs Node 18+. It uses the same `src/lib/secrets.ts` crypto and container code as the browser, so the two cannot drift.
+
+### 11.3 Headless browsers
+
+The share page must work in headless Chromium:
+
+- a stable `data-testid="reveal"` button and accessible labels;
+- no bot challenge on the reveal step (the password is the only challenge);
+- no dependency on a sync chain, IndexedDB, or the service worker;
+- the page should render the text/images after a click without extra prompts.
+
+### 11.4 Password handling
+
+- CLI prompts by default; `--password` without a value prompts.
+- A password in argv is discouraged because it lands in shell history; the CLI warns if it detects one.
+- The browser page never stores the password.
+
+## 12. UX
+
+### 12.1 Create
+
+Entry points:
+
+- **Quick share** in the app header or command palette: paste text, drop images, choose expiry and password, create.
+- **Share once** on a message: prefilled with the message text and selected images.
+- **Attach to thread** on the standalone composer: optional thread selector.
+
+The result panel shows:
+
+- the link, with a copy button;
+- a QR code (phase 2);
+- expiry and password status;
+- a warning that the link is a bearer token;
+- "Revoke" and "Open in Secrets".
+
+### 12.2 Share page
+
+Minimal, public, no app shell:
+
+- "A secret was shared with you."
+- "This is a one-time secret. It is destroyed when you reveal it, not when you open this page."
+- Expiry/time remaining, if any.
+- "Reveal once" button.
+- Password field when the URL carries `p=1`.
+- After reveal: text, image grid, copy/download, and "This secret is gone."
+- A note that the creator can see the reveal time and IP/user agent.
+- A watermark and the privacy curtain described in 6.5.
+
+### 12.3 Secrets list
+
+Tabs: Active, Revealed, Expired, Revoked, All.
+
+Columns:
+
+- label / content type;
+- thread and message context;
+- created;
+- expires;
+- status;
+- revealed at;
+- IP;
+- user agent;
+- country;
+- actions: copy link, revoke, delete record.
+
+The list is the creator's audit surface. It is not a public directory.
+
+### 12.4 Thread integration
+
+- A thread header shows "Open secrets (N)".
+- A message with a secret shows a small badge.
+- Clicking either opens the Secrets list filtered to that thread/message.
+- The list's context link navigates back to the thread/message.
+
+### 12.5 Error copy
+
+- Wrong password: "That password did not work. The secret has not been used."
+- Already claimed: "This secret has already been revealed."
+- Expired: "This secret expired before it was opened."
+- Revoked: "The sender revoked this secret."
+- Quota: "You have reached your free limit. Delete an old secret or upgrade."
+- Too large: "This secret is larger than your plan allows."
+
+## 13. Testing
+
+### 13.1 Unit
+
+- key derivation with and without a password;
+- URL parse/build, including malformed fragments;
+- `GSEC1` container round trip;
+- EXIF strip and image re-encode;
+- quota arithmetic and entitlement verification;
+- no key or password in the create/claim request body.
+
+### 13.2 Integration
+
+- create -> visit (no burn) -> reveal -> second claim 410;
+- concurrent claims: one 200, one 410;
+- same `claimId` retry inside the lease returns the payload;
+- wrong password: 403, then correct password succeeds;
+- expiry and unlimited TTL;
+- revoke;
+- status metadata after claim;
+- no-sync enroll and quota;
+- multi-image and text+image secrets;
+- R2 delete and orphan sweep;
+- maintenance `--check`.
+
+### 13.3 Browser
+
+- reveal page in a fresh context;
+- no payload request before the button click;
+- password prompt and wrong-password retry;
+- image grid and download;
+- history fragment stripped after claim;
+- `no-store`/`no-referrer` headers;
+- blur on visibility change;
+- mobile viewport and accessibility audit.
+
+### 13.4 CLI
+
+- text to stdout;
+- multiple images to `--output-dir`;
+- password prompt and env var;
+- wrong password, already claimed, expired, network failure;
+- exit codes;
+- Node 18 and current Node.
+
+### 13.5 Crashtest
+
+Add a `secrets-shapes` pack (or extend the relay pack):
+
+- id enumeration;
+- claim race;
+- key-check oracle;
+- password brute force with rate limits;
+- oversized body and chunked body;
+- quota bypass;
+- R2 orphan;
+- WAF shapes;
+- header hygiene (`no-store`).
+
+### 13.6 Privacy and docs
+
+- Privacy policy: ephemeral shares, E2EE, claim metadata, retention.
+- Terms: prohibited content and abuse.
+- README/AGENTS: the new routes, R2 binding, entitlement env vars.
+
+## 14. Rollout
+
+**Phase 0 - foundation**
+- R2 binding and D1 migration.
+- `/s/*` shell and headers.
+- entitlement/enroll and quota endpoints.
+- `src/lib/secrets.ts` crypto/container.
+- CLI skeleton.
+
+**Phase 1 - text MVP**
+- standalone text secret;
+- reveal page;
+- claim lease;
+- local registry and list;
+- no-sync enrollment;
+- basic tests.
+
+**Phase 2 - images, password, threads**
+- multiple images and EXIF strip;
+- password;
+- create from message and attach to thread;
+- two-way visibility;
+- reveal metadata and status;
+- screenshot deterrence;
+- CLI images/password;
+- crashtest pack.
+
+**Phase 3 - tiers and polish**
+- free/pro entitlements and billing (`prd-tiers.md`);
+- QR, synced registry across devices, view receipts, native wrapper notes.
+
+No phase ships a release tag by itself; the version cut follows the normal release ladder.
+
+## 15. Acceptance criteria
+
+1. Opening a share URL does not consume it; clicking Reveal consumes it.
+2. A second claim gets `410`; a retry with the same `claimId` inside the lease succeeds.
+3. A wrong password returns `403` and does not consume the secret.
+4. A text secret and a text+multiple-images secret both reveal correctly.
+5. A user with no sync chain can enroll and create a secret.
+6. A secret created from a message appears in the thread and in the Secrets list, and both link to each other.
+7. The list shows active, revealed, expired, and revoked states, with reveal time, IP, user agent, and country when available.
+8. Expiry options include 15m, 1h, 6h, 24h, 3d, 7d, and unlimited with a warning.
+9. The clean `/s/<id>` URL works in a browser, headless Chromium, and the CLI.
+10. A plain `curl` receives ciphertext, not plaintext; the CLI decrypts.
+11. Free-tier quotas are enforced server-side; an over-quota create is refused with a named error.
+12. The relay never logs or stores plaintext, URL keys, or passwords.
+13. Claimed/expired payloads are removed from R2; metadata retention is bounded and documented.
+14. Screenshot deterrence is present and described honestly as best-effort.
+
+## 16. Open questions
+
+1. Turnstile vs proof-of-work for no-sync enrollment; is Turnstile acceptable for self-hosted deployments?
+2. Final free/pro limits and pricing (`prd-tiers.md`).
+3. Should sync users' secret registry (including URL keys) sync across devices in v1, or only metadata/status? The current draft syncs the registry for sync users; confirm.
+4. Claim metadata retention: 30 days? Should the creator be able to delete a record immediately?
+5. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? The draft prompts and leaves it independent.
+6. Is "unlimited" TTL available on free, or pro-only? The draft allows it with a warning and counts storage.
+7. Image compression target and max dimensions; is 4 MiB per image enough for the intended screenshots/photos?
+8. R2 in all deployments, or a D1 fallback for text-only self-hosting?
+9. CLI command name and whether it ships in `gistory-sync` or a separate package.
+10. Native wrapper for real screenshot protection: later, never?
+
+## 17. Glossary
+
+- **Secret / share**: one one-time payload with a URL.
+- **Reveal**: the explicit user action that claims and decrypts the payload.
+- **Claim lease**: the 60-second window in which the same `claimId` can retry.
+- **URL key (`U`)**: the random fragment secret; never sent to the relay.
+- **Key check**: `SHA-256(K)`, a verifier that proves possession without revealing the key.
+- **Entitlement**: a signed token carrying subject, tier, limits, and expiry.
+- **Subject**: `chain:<id>` or `device:<id>`, the quota owner.
+- **Registry**: the creator-side list of secrets, context, keys, and cached status.
+- **GSEC1**: the binary plaintext container that is encrypted before upload.
