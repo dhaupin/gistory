@@ -3023,7 +3023,7 @@ async function decryptWake(body: Uint8Array, receiverPrivate: CryptoKey, authSec
   ])
   const ecdhKey = await crypto.subtle.importKey('raw', ecdhSecret, 'HKDF', false, ['deriveBits'])
   const ikm = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: authSecret, info: keyInfo }, ecdhKey, 256)
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(authSecret), info: keyInfo }, ecdhKey, 256)
   const prkKey = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits'])
   const cek = await crypto.subtle.deriveBits(
     { name: 'HKDF', hash: 'SHA-256', salt, info: new Uint8Array([...new TextEncoder().encode('Content-Encoding: aes128gcm'), 0x00]) },
