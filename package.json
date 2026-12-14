@@ -64,7 +64,7 @@
     "packstruct": "1.1.5",
     "poststruct": "^1.6.0",
     "prestruct": "^1.6.0",
-    "puppeteer": "^25.12.0",
+    "puppeteer": "^26.1.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
