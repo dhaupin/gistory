@@ -23,6 +23,7 @@ import { SyncAgent } from '../sync/agent'
 import { emptyDeleted, mergePayload, normalizeDeleted, syncFingerprint, type SyncData } from '../sync/merge'
 import { normalizeVariables } from '../lib/variables'
 import { loadView, saveView } from '../sync/view-state'
+import { loadSecretDeletes, loadSecretRegistry, replaceSecretRegistry } from '../lib/secrets-registry'
 
 const KEY_THREADS = 'gistory_threads'
 const KEY_MESSAGES = 'gistory_messages'
@@ -64,6 +65,8 @@ function loadSnapshot(): SyncData {
     // the pushed convergence snapshot's copy — every full-state push lost them
     // until the owning device pushed again.
     variables: normalizeVariables(parse(KEY_VARS, {})),
+    secrets: loadSecretRegistry(),
+    secretDeletes: loadSecretDeletes(),
   }
 }
 
@@ -78,6 +81,19 @@ function saveSnapshot(data: SyncData): void {
   // Only write when the merge actually produced a variables field: writing {}
   // unconditionally would erase a real pool on a payload that predates them.
   if (data.variables) put(KEY_VARS, data.variables)
+  // Same optional-field rule for the secrets registry: an old payload must
+  // not erase the local keys. The registry module owns the two storage keys
+  // and their tombstones, so the worker writes through the same seam the page
+  // uses rather than inventing a second format.
+  if (data.secrets || data.secretDeletes) {
+    replaceSecretRegistry(
+      {
+        records: data.secrets ?? loadSecretRegistry(),
+        deleted: data.secretDeletes ?? loadSecretDeletes(),
+      },
+      false,
+    )
+  }
 }
 
 /** Nudge any open tab so it re-renders the merged state without waiting for

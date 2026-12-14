@@ -301,7 +301,42 @@ The first slice is shipped; `labs/prd-secrets.md` is the product contract and `l
 
 **Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a no-sync device enrolls with Turnstile when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
 
-**Surfaces.** `/s/<id>#k=...` is the public reveal page (`src/components/SharePage.tsx`): reveal-not-visit, password, image save, best-effort blur/print curtain. `/secrets` is the standalone creator desk (`src/components/SecretsPage.tsx`): optional Turnstile, create, local registry, copy/change password/revoke/delete, receipts. `public/_redirects` scoped rewrites serve both paths; the app burger links to the desk. The registry is local-only in this slice (`src/lib/secrets-registry.ts`); `mergeSecretRegistries` is the LWW map ready to ride the sync payload with tombstones.
+**Surfaces.** `/s/<id>#k=...` is the public reveal page (`src/components/SharePage.tsx`): reveal-not-visit, password, image save, best-effort blur/print curtain. `/secrets` is the standalone creator desk (`src/components/SecretsPage.tsx`): optional Turnstile, create, synced registry, copy/change password/revoke/delete, receipts. `public/_redirects` scoped rewrites serve both paths; the app burger links to the desk. The registry is local-first and rides the chain's encrypted sync payload (`src/lib/secrets-registry.ts`, `src/lib/secrets-sync.ts`); see §7 below for the merge and two-entry-point rules.
+
+### 7. Secrets registry: optional payload field, tombstones, two sync entry points
+
+The creator's one-time-secret registry rides the normal sync payload as
+`SyncData.secrets` plus `SyncData.secretDeletes` (both optional so payloads
+from older package versions still merge). It is an LWW map keyed by secret id:
+
+- records merge by `updatedAt` with the memstruct deterministic tie-break
+  (`pickRecord`), so any merge order converges;
+- a delete writes a tombstone (`id -> deletedAt`), tombstones merge by max
+  timestamp, and a record edited AFTER its tombstone survives;
+- the cached server status (`active`/`claimed`/`revoked`/`expired`) rides the
+  record's `updatedAt`; a status refresh bumps it, so a claimed/revoked receipt
+  is not overwritten by a stale `active` record on another device;
+- old payloads must not erase local keys: `mergePayload` falls back to the
+  local records/deletes when a remote payload omits the fields.
+
+Two rules are load-bearing and easy to miss:
+
+1. **`syncFingerprint` must include `secrets` and `secretDeletes`.** The
+   fingerprint is the echo-loop guard; omit the registry and a registry-only
+   change looks like "merge changed nothing", so the push is skipped forever.
+2. **The service-worker wake path must load and save the registry too.**
+   `loadSnapshot`/`saveSnapshot` in `src/sw/sw.ts` use the same registry module.
+   A wake that merges secrets and then drops them from IDB would be the
+   variables bug again, and a later page save would overwrite the merge.
+
+The standalone `/secrets` desk renders outside App, so `src/lib/secrets-sync.ts`
+runs its own registry-only agent when a chain is configured. A partial payload
+`{ secrets, secretDeletes }` is safe: `mergePayload` retains local threads when
+the remote payload omits them. It pulls/merges, pushes only when the canonical
+registry fingerprint differs, and de-duplicates before each request so a
+no-change pull cannot start an echo loop. Read-only devices (no write secret)
+can merge remote records but never push. The desk shows local / syncing /
+shared / read-only / unavailable state.
 
 ## Gotchas
 
@@ -437,14 +472,15 @@ Rules worth keeping:
 | `src/sync/agent.ts` | Client encryption, push/pull, pairing codes |
 | `src/sync/order.ts` | memstruct total order: clock, canonical JSON, SHA-256 tie-break, `mergeStores` |
 | `src/sync/profile.ts` | packstruct `sync` profile entry — default `{ merge(local, remote) }` |
-| `src/sync/merge.ts` | Pure merge logic (LWW + content tie-break + tombstones) |
+| `src/sync/merge.ts` | Pure merge logic (LWW + content tie-break + tombstones); carries secrets/secretDeletes |
 | `src/ui/sort.ts` | Sort options + `sortPinnedFirst` (rank → pin → sort) + thread/message/project sorters |
 | `src/sync/view-state.ts` | Synced arrangement: ranks + collapsed flags, merge + rank maths |
 | `src/sync/qos.ts` | Client QoS: `backoffDelay` + `SyncQos` (debounce, coalesce, retry) |
 | `src/sync/errors.ts` | User-facing sync error messages (pure) |
 | `src/sync/bg-sync.ts` | Background-sync plumbing: subscribe/unsubscribe, relay config probe, `revalidateWakeTarget` (boot re-POST) |
 | `src/lib/secrets.ts` | GSEC1 codec, AES-GCM/PBKDF2/HKDF, create/reveal/password flows, entitlement calls |
-| `src/lib/secrets-registry.ts` | Local creator registry + `mergeSecretRegistries` LWW map (sync-ready) |
+| `src/lib/secrets-registry.ts` | Creator registry: LWW records, delete tombstones, storage + change events |
+| `src/lib/secrets-sync.ts` | Standalone `/secrets` registry-only sync agent (pull/merge/push, fingerprint de-dupe) |
 | `src/components/SharePage.tsx` | Public `/s/<id>#k=...` reveal page (reveal-not-visit, password, curtain) |
 | `src/components/SecretsPage.tsx` | Standalone `/secrets` creator desk (enroll/session, create, list, receipts) |
 | `src/sw/sw.ts` | Service worker SOURCE — wake path (pull/merge/push, BroadcastChannel nudge); bundled to `dist/sw.js` |

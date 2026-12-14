@@ -22,6 +22,15 @@ import { errorMessage } from './sync/errors'
 import { SyncError } from './sync/agent'
 import { ensureStorageReady, stGetString, stSetString } from './sync/idb'
 import { SyncQos } from './sync/qos'
+import {
+  loadSecretDeletes,
+  loadSecretRegistry,
+  onSecretRegistryChange,
+  replaceSecretRegistry,
+  secretRegistrySnapshot,
+  type SecretDeletes,
+  type SecretRecord,
+} from './lib/secrets-registry'
 import type { PromptMetadata, ThreadStatus } from './lib/models'
 import { applyFullOrder,
   applyOrder,
@@ -146,6 +155,11 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // and merges per key by LWW, so a variable edit on one device can never
   // clobber a different variable edited concurrently on another.
   const [variables, setVariables] = useState<Variables>(loadVariables)
+  // Creator-side one-time-secret registry. Local-first like the rest of the
+  // app, but carried in the sync payload so every chain device can manage the
+  // same shares (keys stay encrypted under the chain key).
+  const [secrets, setSecrets] = useState<SecretRecord[]>(loadSecretRegistry)
+  const [secretDeletes, setSecretDeletes] = useState<SecretDeletes>(loadSecretDeletes)
   const [deviceName, setDeviceName] = useState(() => stGetString('gistory_device_name') || '')
   // The agent owns the id, but render must not read a ref. Mirror it into state
   // whenever an agent is built (and clear it when sync is disabled).
@@ -184,8 +198,22 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   useEffect(() => { settingsRef.current = settings }, [settings])
   useEffect(() => { saveSettings(settings) }, [settings])
   const variablesRef = React.useRef<Variables>(variables)
+  const secretsRef = React.useRef<SecretRecord[]>(secrets)
+  const secretDeletesRef = React.useRef<SecretDeletes>(secretDeletes)
   useEffect(() => { variablesRef.current = variables }, [variables])
   useEffect(() => { saveVariables(variables) }, [variables])
+  useEffect(() => { secretsRef.current = secrets }, [secrets])
+  useEffect(() => { secretDeletesRef.current = secretDeletes }, [secretDeletes])
+  // The standalone /secrets desk writes the same local registry. A storage
+  // event (other tab) or its local custom event re-seeds this state so the
+  // next scheduled push carries the new share without waiting for a reload.
+  useEffect(() => onSecretRegistryChange(() => {
+    const next = secretRegistrySnapshot()
+    secretsRef.current = next.records
+    secretDeletesRef.current = next.deleted
+    setSecrets(next.records)
+    setSecretDeletes(next.deleted)
+  }), [])
 
   // --- Sync helpers ---------------------------------------------------------
 
@@ -197,6 +225,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     view: viewRef.current,
     settings: settingsRef.current,
     variables: variablesRef.current,
+    secrets: secretsRef.current,
+    secretDeletes: secretDeletesRef.current,
   }), [])
 
   const applyMerged = useCallback((data: SyncData) => {
@@ -236,6 +266,14 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     data.variables = variablesRef.current = tombstoneDeadScopes(
       data.variables ?? variablesRef.current, aliveScopes,
     )
+    const registry = replaceSecretRegistry({
+      records: data.secrets ?? secretsRef.current,
+      deleted: data.secretDeletes ?? secretDeletesRef.current,
+    })
+    secretsRef.current = registry.records
+    secretDeletesRef.current = registry.deleted
+    setSecrets(registry.records)
+    setSecretDeletes(registry.deleted)
     setThreads(data.threads)
     setMessages(data.messages)
     setProjects(data.projects)
@@ -582,7 +620,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   useEffect(() => {
     if (!syncEnabled || !syncReady) return
     ensureQos().schedule()
-  }, [threads, messages, projects, deleted, view, settings, variables, syncEnabled, syncReady, ensureQos])
+  }, [threads, messages, projects, deleted, view, settings, variables, secrets, secretDeletes, syncEnabled, syncReady, ensureQos])
 
   // Stop the scheduler when sync is disabled so no timer outlives the setting.
   useEffect(() => {

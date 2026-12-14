@@ -1,6 +1,6 @@
 # PRD - Gistory Secrets (self-destructing shares)
 
-**Status:** first slice shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, local registry, free/pro entitlement, payload sweep. Remaining: synced registry, thread/message attach, QR, richer receipts, CLI, crashtest pack. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
+**Status:** first slice shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, synced registry, QR, free/pro entitlement, payload sweep. Remaining: thread/message attach, richer receipts, CLI, crashtest pack, R2 orphan sweep, usage ledger, billing. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
 
 ## 1. One-line pitch
 
@@ -467,7 +467,7 @@ The maintenance `--check` fixture covers an expired secret, a claimed secret ins
 
 A sync chain already has a write secret. The client exchanges it at `/api/secrets/session` for a short-lived entitlement token whose subject is `chain:<id>`. Creation, status, password change, and revoke use that token. No new account is required.
 
-For sync users, the creator registry is part of `SyncData`:
+For sync users, the creator registry is part of `SyncData` (shipped 2026-12-14):
 
 - the registry entry carries `id`, `U`, `K_file`, label, thread/message context, expiry, password state, revoke token, and cached status;
 - the entry is encrypted under the chain key like every other synced field;
@@ -613,7 +613,7 @@ The password field has an eye toggle. After the first save the password is hidde
 The result panel shows:
 
 - the link, with a copy button;
-- a QR code (phase 2);
+- a QR code;
 - expiry and password status;
 - a warning that the link is a bearer token;
 - "Change password", "Revoke", and "Open in Secrets".
@@ -769,7 +769,7 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 
 **Phase 3 - tiers and polish**
 - free/pro entitlements and billing (`prd-tiers.md`);
-- QR and view receipts.
+- view receipts.
 - Native wrapper is parked; see `prd-native.md` only if the app/site takes off.
 
 No phase ships a release tag by itself; the version cut follows the normal release ladder.

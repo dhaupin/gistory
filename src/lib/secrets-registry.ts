@@ -1,17 +1,26 @@
-// Creator-side registry for one-time secrets. Local-only in this slice; the
-// record shape is ready to ride the sync payload as an LWW map later.
+// Creator-side registry for one-time secrets.
+//
+// The registry is local-first and rides the sync payload as an LWW map. The
+// key material (U and K_file) must stay on the creator's devices; the relay
+// only ever sees ciphertext. Delete tombstones are kept separately so a
+// delete on one device cannot be undone by a stale record on another.
 
 import { stGetString, stSetString } from '../sync/idb'
+import { canonicalize, contentHash, pickRecord } from '../sync/order'
 
 const KEY = 'gistory_secrets_registry'
+const DELETED_KEY = 'gistory_secrets_deleted'
+const CHANGE_EVENT = 'gistory-secrets-changed'
 const MAX_RECORDS = 2000
+const MAX_DELETES = 5000
 
 export type SecretRecordStatus = 'active' | 'claimed' | 'expired' | 'revoked'
+export type SecretDeletes = Record<string, number>
 
 export interface SecretRecord {
   id: string
   urlKey: string
-  /** Raw file key, base64url. Local-only for now. */
+  /** Raw file key, base64url. Local-only; encrypted in the sync payload. */
   fileKey: string
   label: string
   createdAt: number
@@ -29,6 +38,11 @@ export interface SecretRecord {
   messageId?: string
 }
 
+export interface SecretRegistrySnapshot {
+  records: SecretRecord[]
+  deleted: SecretDeletes
+}
+
 function isRecord(value: unknown): value is SecretRecord {
   const record = value as SecretRecord
   return (
@@ -39,11 +53,64 @@ function isRecord(value: unknown): value is SecretRecord {
     typeof record.createdAt === 'number' &&
     typeof record.version === 'number' &&
     typeof record.updatedAt === 'number' &&
+    (record.expiresAt === undefined || record.expiresAt === null || typeof record.expiresAt === 'number') &&
+    (record.passwordRequired === undefined || typeof record.passwordRequired === 'boolean') &&
     (record.status === 'active' ||
       record.status === 'claimed' ||
       record.status === 'expired' ||
       record.status === 'revoked')
   )
+}
+
+function normalizeDeletes(input: unknown): SecretDeletes {
+  const out: SecretDeletes = {}
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out
+  for (const [id, ts] of Object.entries(input)) {
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) continue
+    out[id] = ts
+  }
+  return Object.fromEntries(
+    Object.entries(out)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_DELETES),
+  )
+}
+
+function normalizeSnapshot(input: SecretRegistrySnapshot): SecretRegistrySnapshot {
+  const deleted = normalizeDeletes(input.deleted)
+  const records = (Array.isArray(input.records) ? input.records : [])
+    .filter(isRecord)
+    .filter(record => !deleted[record.id] || deleted[record.id] < record.updatedAt)
+    .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, MAX_RECORDS)
+  for (const record of records) {
+    if (deleted[record.id] != null && deleted[record.id] < record.updatedAt) {
+      delete deleted[record.id]
+    }
+  }
+  return { records, deleted }
+}
+
+function sameSnapshot(a: SecretRegistrySnapshot, b: SecretRegistrySnapshot): boolean {
+  return contentHash(a) === contentHash(b)
+}
+
+export function emptySecretRegistry(): SecretRegistrySnapshot {
+  return { records: [], deleted: {} }
+}
+
+export function loadSecretDeletes(): SecretDeletes {
+  const raw = stGetString(DELETED_KEY)
+  if (!raw) return {}
+  try {
+    return normalizeDeletes(JSON.parse(raw))
+  } catch {
+    return {}
+  }
+}
+
+export function saveSecretDeletes(deleted: SecretDeletes): void {
+  stSetString(DELETED_KEY, JSON.stringify(normalizeDeletes(deleted)))
 }
 
 export function loadSecretRegistry(): SecretRecord[] {
@@ -52,7 +119,12 @@ export function loadSecretRegistry(): SecretRecord[] {
   try {
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(isRecord).slice(0, MAX_RECORDS)
+    const deleted = loadSecretDeletes()
+    return parsed
+      .filter(isRecord)
+      .filter(record => !deleted[record.id] || deleted[record.id] < record.updatedAt)
+      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, MAX_RECORDS)
   } catch {
     return []
   }
@@ -62,34 +134,130 @@ export function saveSecretRegistry(records: SecretRecord[]): void {
   stSetString(KEY, JSON.stringify(records.slice(0, MAX_RECORDS)))
 }
 
-export function upsertSecretRecord(record: SecretRecord): SecretRecord[] {
-  const records = loadSecretRegistry()
-  const next = records.filter(r => r.id !== record.id)
-  next.push(record)
-  next.sort((a, b) => b.createdAt - a.createdAt)
-  saveSecretRegistry(next)
+export function secretRegistrySnapshot(): SecretRegistrySnapshot {
+  return normalizeSnapshot({
+    records: loadSecretRegistry(),
+    deleted: loadSecretDeletes(),
+  })
+}
+
+/** Stable fingerprint for push de-duplication; never sent to the relay. */
+export function secretRegistryFingerprint(
+  snapshot: SecretRegistrySnapshot = secretRegistrySnapshot(),
+): string {
+  return contentHash(normalizeSnapshot(snapshot))
+}
+
+function emitChange(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(CHANGE_EVENT))
+}
+
+/**
+ * Replace the local registry after a sync merge. Emits only when content
+ * changed, so a merge that is a no-op cannot wake a push loop.
+ */
+export function replaceSecretRegistry(
+  snapshot: SecretRegistrySnapshot,
+  emit = true,
+): SecretRegistrySnapshot {
+  const next = normalizeSnapshot(snapshot)
+  const current = secretRegistrySnapshot()
+  if (sameSnapshot(current, next)) return current
+  saveSecretRegistry(next.records)
+  saveSecretDeletes(next.deleted)
+  if (emit) emitChange()
   return next
+}
+
+export function upsertSecretRecord(record: SecretRecord): SecretRecord[] {
+  const current = secretRegistrySnapshot()
+  const deleted = { ...current.deleted }
+  delete deleted[record.id]
+  const next = normalizeSnapshot({
+    records: [...current.records.filter(r => r.id !== record.id), record],
+    deleted,
+  })
+  replaceSecretRegistry(next)
+  return next.records
 }
 
 export function removeSecretRecord(id: string): SecretRecord[] {
-  const next = loadSecretRegistry().filter(r => r.id !== id)
-  saveSecretRegistry(next)
-  return next
+  const current = secretRegistrySnapshot()
+  const record = current.records.find(item => item.id === id)
+  const deleted = {
+    ...current.deleted,
+    [id]: Math.max(current.deleted[id] ?? 0, Date.now(), (record?.updatedAt ?? 0) + 1),
+  }
+  const next = normalizeSnapshot({
+    records: current.records.filter(record => record.id !== id),
+    deleted,
+  })
+  replaceSecretRegistry(next)
+  return next.records
 }
 
-/** LWW by updatedAt; equal timestamps keep the local copy. */
+/** LWW by updatedAt with the memstruct deterministic tie-break. */
 export function mergeSecretRegistries(
   local: SecretRecord[],
   incoming: SecretRecord[],
 ): SecretRecord[] {
-  const map = new Map(local.map(record => [record.id, record]))
-  for (const record of incoming) {
-    const current = map.get(record.id)
-    if (!current) {
-      map.set(record.id, record)
-      continue
-    }
-    if (record.updatedAt > current.updatedAt) map.set(record.id, record)
+  return mergeSecretRegistrySnapshot(
+    { records: local, deleted: {} },
+    { records: incoming, deleted: {} },
+  ).records
+}
+
+/**
+ * Merge two registry snapshots: records are LWW by `updatedAt` (with the
+ * shared deterministic tie-break), tombstones merge by max timestamp, and a
+ * tombstone hides a record unless the record was edited later.
+ */
+export function mergeSecretRegistrySnapshot(
+  local: SecretRegistrySnapshot,
+  incoming: SecretRegistrySnapshot,
+): SecretRegistrySnapshot {
+  const left = normalizeSnapshot(local)
+  const right = normalizeSnapshot(incoming)
+  const deleted = normalizeDeletes(left.deleted)
+  for (const [id, ts] of Object.entries(right.deleted)) {
+    deleted[id] = Math.max(deleted[id] ?? 0, ts)
   }
-  return [...map.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_RECORDS)
+
+  const byId = new Map(left.records.map(record => [record.id, record]))
+  for (const record of right.records) {
+    const current = byId.get(record.id)
+    byId.set(record.id, current ? pickRecord(current, record) : record)
+  }
+
+  const records = [...byId.values()]
+    .filter(record => !deleted[record.id] || deleted[record.id] < record.updatedAt)
+    .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, MAX_RECORDS)
+  for (const record of records) {
+    if (deleted[record.id] != null && deleted[record.id] < record.updatedAt) {
+      delete deleted[record.id]
+    }
+  }
+  return { records, deleted: normalizeDeletes(deleted) }
+}
+
+/** Listen for local registry writes and the localStorage shadow in other tabs. */
+export function onSecretRegistryChange(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const onLocal = () => listener()
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === DELETED_KEY) listener()
+  }
+  window.addEventListener(CHANGE_EVENT, onLocal)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onLocal)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+/** Canonical JSON is exported for tests and future debug receipts. */
+export function canonicalSecretRegistry(snapshot: SecretRegistrySnapshot): string {
+  return canonicalize(normalizeSnapshot(snapshot))
 }

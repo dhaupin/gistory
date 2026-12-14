@@ -37,6 +37,14 @@ import {
   type SecretPayload,
 } from '../src/lib/secrets'
 import { newWriteSecret } from '../src/sync/agent'
+import { emptyDeleted, mergePayload, syncFingerprint, type SyncData, type SyncPayload } from '../src/sync/merge'
+import { emptyView } from '../src/sync/view-state'
+import {
+  emptySecretRegistry,
+  mergeSecretRegistrySnapshot,
+  secretRegistryFingerprint,
+  type SecretRecord,
+} from '../src/lib/secrets-registry'
 import { hashWriteSecret } from '../functions/_shared/sync'
 import { SECRET_LEASE_MS } from '../functions/_shared/secrets'
 import { onRequestPost as createPost } from '../functions/api/secrets/index'
@@ -497,6 +505,144 @@ section('Claim race')
   ])
   const statuses = [a.status, b.status].sort((x, y) => x - y)
   check('one racer wins', statuses[0] === 200 && statuses[1] === 410, statuses.join(','))
+}
+
+
+section('Synced creator registry')
+
+const secretRecord = (
+  id: string,
+  updatedAt: number,
+  patch: Partial<SecretRecord> = {},
+): SecretRecord => ({
+  id,
+  urlKey: 'u'.repeat(43),
+  fileKey: 'f'.repeat(43),
+  label: id,
+  createdAt: 1,
+  expiresAt: null,
+  passwordRequired: false,
+  version: 1,
+  status: 'active',
+  updatedAt,
+  ...patch,
+})
+
+{
+  const local = { records: [secretRecord('a', 100, { label: 'local' })], deleted: {} }
+  const remote = { records: [secretRecord('a', 200, { label: 'remote' })], deleted: {} }
+  const merged = mergeSecretRegistrySnapshot(local, remote)
+  check('registry merge keeps the newer record', merged.records[0]?.label === 'remote')
+  check(
+    'registry merge keeps a newer local record',
+    mergeSecretRegistrySnapshot(
+      { records: [secretRecord('a', 300, { label: 'local' })], deleted: {} },
+      { records: [secretRecord('a', 200, { label: 'remote' })], deleted: {} },
+    ).records[0]?.label === 'local',
+  )
+
+  const left = { records: [secretRecord('a', 100, { label: 'a' })], deleted: {} }
+  const right = { records: [secretRecord('a', 100, { label: 'z' })], deleted: {} }
+  const forward = mergeSecretRegistrySnapshot(left, right)
+  const backward = mergeSecretRegistrySnapshot(right, left)
+  check(
+    'equal registry clocks converge on the deterministic winner',
+    forward.records[0]?.label === backward.records[0]?.label,
+  )
+}
+
+{
+  const deleted = mergeSecretRegistrySnapshot(
+    { records: [secretRecord('a', 100)], deleted: {} },
+    { records: [], deleted: { a: 200 } },
+  )
+  check('a newer secret tombstone hides the record', deleted.records.length === 0)
+  check('a secret tombstone is retained', deleted.deleted.a === 200)
+}
+
+{
+  const resurrected = mergeSecretRegistrySnapshot(
+    { records: [secretRecord('a', 300)], deleted: {} },
+    { records: [], deleted: { a: 200 } },
+  )
+  check('a record edited after the tombstone survives', resurrected.records.length === 1)
+  check('a superseded tombstone is dropped', resurrected.deleted.a == null)
+  const maxed = mergeSecretRegistrySnapshot(
+    { records: [], deleted: { a: 300 } },
+    { records: [], deleted: { a: 200 } },
+  )
+  check('tombstones merge by max timestamp', maxed.deleted.a === 300)
+}
+
+{
+  const local: SyncData = {
+    threads: [],
+    messages: {},
+    projects: [],
+    deleted: emptyDeleted(),
+    view: emptyView(),
+    secrets: [secretRecord('a', 100)],
+    secretDeletes: {},
+  }
+  const payload: SyncPayload = {
+    secrets: [secretRecord('a', 200, { label: 'from-chain' }), secretRecord('b', 150)],
+    secretDeletes: { c: 250 },
+  }
+  const merged = mergePayload(local, payload)
+  check('mergePayload merges the creator registry', merged.secrets?.length === 2)
+  check(
+    'mergePayload applies registry LWW',
+    merged.secrets?.find(record => record.id === 'a')?.label === 'from-chain',
+  )
+  check('mergePayload carries secret tombstones', merged.secretDeletes?.c === 250)
+  const oldPayload = mergePayload(local, {})
+  check('an old payload does not erase local secrets', oldPayload.secrets?.length === 1)
+}
+
+{
+  const base: SyncData = {
+    threads: [],
+    messages: {},
+    projects: [],
+    deleted: emptyDeleted(),
+    view: emptyView(),
+    secrets: [],
+    secretDeletes: {},
+  }
+  const withSecret: SyncData = { ...base, secrets: [secretRecord('a', 100)] }
+  check('the sync fingerprint includes secrets', syncFingerprint(base) !== syncFingerprint(withSecret))
+  check(
+    'the registry fingerprint includes tombstones',
+    secretRegistryFingerprint(emptySecretRegistry()) !==
+      secretRegistryFingerprint({ records: [], deleted: { a: 1 } }),
+  )
+}
+
+{
+  const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const swSource = readFileSync(new URL('../src/sw/sw.ts', import.meta.url), 'utf8')
+  const syncSource = readFileSync(new URL('../src/lib/secrets-sync.ts', import.meta.url), 'utf8')
+  const pageSource = readFileSync(new URL('../src/components/SecretsPage.tsx', import.meta.url), 'utf8')
+  check(
+    'App snapshot carries secrets and tombstones',
+    /secrets: secretsRef\.current[\s\S]*secretDeletes: secretDeletesRef\.current/.test(appSource),
+  )
+  check(
+    'the scheduler reacts to registry changes',
+    /secrets, secretDeletes, syncEnabled/.test(appSource),
+  )
+  check(
+    'the service worker loads and saves the registry',
+    /secrets: loadSecretRegistry\(\)/.test(swSource) && /replaceSecretRegistry\(/.test(swSource),
+  )
+  check(
+    'the standalone desk starts registry sync',
+    /startSecretsRegistrySync/.test(pageSource) && /mergeSecretRegistrySnapshot/.test(syncSource),
+  )
+  check(
+    'the created panel offers a QR code for the link',
+    /QRCodeSVG/.test(pageSource) && /value=\{createdUrl\}/.test(pageSource),
+  )
 }
 
 section('Client wiring')

@@ -2477,7 +2477,7 @@ check(
 // no /sync backend, and nothing else observes a React deps array.
 check(
   'saved variables wake the debounced push scheduler',
-  /\[threads, messages, projects, deleted, view, settings, variables, syncEnabled, syncReady, ensureQos\]/.test(appSource),
+  /\[threads, messages, projects, deleted, view, settings, variables, secrets, secretDeletes, syncEnabled, syncReady, ensureQos\]/.test(appSource),
 )
 
 // The wake-path snapshot loader/saver must carry variables too, or the SW

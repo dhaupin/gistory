@@ -20,6 +20,11 @@ import type { Message, MessagesByThread, Project, Thread } from '../lib/models'
 import { normalizeVariables, type Variables } from '../lib/variables'
 import { pickRecord } from './order'
 import { emptyView, mergeView, type ViewState } from './view-state'
+import {
+  mergeSecretRegistrySnapshot,
+  type SecretDeletes,
+  type SecretRecord,
+} from '../lib/secrets-registry'
 
 export interface DeletedRegistry {
   threads: Record<string, number>
@@ -49,6 +54,13 @@ export interface SyncData {
   settings?: SyncSettings
   /** Saved `{{variable}}` values. Optional so payloads predating them merge. */
   variables?: Variables
+  /**
+   * Creator-side one-time-secret registry. Optional so payloads predating
+   * secrets still merge; keys are encrypted with the rest of the snapshot.
+   */
+  secrets?: SecretRecord[]
+  /** Secret delete tombstones, keyed by id. */
+  secretDeletes?: SecretDeletes
 }
 
 export interface SyncPayload {
@@ -59,6 +71,8 @@ export interface SyncPayload {
   view?: Partial<ViewState>
   settings?: SyncSettings
   variables?: Variables
+  secrets?: SecretRecord[]
+  secretDeletes?: SecretDeletes
   senderDeviceId?: string
   sentAt?: number
 }
@@ -254,6 +268,13 @@ export function mergePayload(
     view: mergeView(local.view ?? emptyView(), remote.view),
     settings: mergeSettings(local.settings, remote.settings),
     variables: mergeVariables(local.variables, remote.variables),
+    ...(() => {
+      const registry = mergeSecretRegistrySnapshot(
+        { records: local.secrets ?? [], deleted: local.secretDeletes ?? {} },
+        { records: remote.secrets ?? [], deleted: remote.secretDeletes ?? {} },
+      )
+      return { secrets: registry.records, secretDeletes: registry.deleted }
+    })(),
     threads,
     projects: mergeList(local.projects, remote.projects || [], deleted.projects),
     messages,
@@ -288,6 +309,8 @@ export function syncFingerprint(data: SyncData): string {
     data.view ?? null,
     data.settings ?? null,
     data.variables ?? null,
+    data.secrets ?? null,
+    data.secretDeletes ?? null,
   ])
   const fnv = (seed: number): string => {
     let hash = seed | 0

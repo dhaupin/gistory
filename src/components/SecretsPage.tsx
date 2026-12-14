@@ -2,10 +2,11 @@
 //
 // No account: a no-sync device enrolls with a Turnstile token when the
 // deployment configures one; a sync chain exchanges its write secret for a
-// short-lived entitlement. The list is local for now; the record shape is
-// ready to sync as an LWW map in the next slice.
+// short-lived entitlement. The creator registry is local-first and rides the
+// chain's encrypted sync payload when sync is configured.
 
 import { useEffect, useRef, useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import {
   AlertTriangle,
   Check,
@@ -24,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import { ensureStorageReady, stGetString } from '../sync/idb'
+import { startSecretsRegistrySync, type SecretsRegistrySyncStatus } from '../lib/secrets-sync'
 import {
   FREE_SECRET_LIMITS,
   SecretsError,
@@ -49,6 +51,7 @@ import { normalizeSecretImage } from '../lib/image-normalize'
 import { setNoIndexPage } from '../lib/page-meta'
 import {
   loadSecretRegistry,
+  onSecretRegistryChange,
   removeSecretRecord,
   saveSecretRegistry,
   upsertSecretRecord,
@@ -193,6 +196,7 @@ export default function SecretsPage() {
   const [createdUrl, setCreatedUrl] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [registrySync, setRegistrySync] = useState<SecretsRegistrySyncStatus>('off')
   const [passwordEdit, setPasswordEdit] = useState<SecretRecord | null>(null)
   const [newPassword, setNewPassword] = useState('')
   const [showNewPassword, setShowNewPassword] = useState(false)
@@ -240,6 +244,10 @@ export default function SecretsPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => onSecretRegistryChange(() => setRecords(loadSecretRegistry())), [])
+
+  useEffect(() => startSecretsRegistrySync(setRegistrySync), [])
 
   useEffect(() => {
     if (autoConnected.current) return
@@ -699,6 +707,20 @@ export default function SecretsPage() {
                     <Copy size={16} aria-hidden="true" /> Copy
                   </button>
                 </div>
+                <div className="secrets-qr">
+                  <QRCodeSVG
+                    value={createdUrl}
+                    size={144}
+                    bgColor="#ffffff"
+                    fgColor="#111111"
+                    level="M"
+                    marginSize={2}
+                    title="QR code for the one-time secret link"
+                  />
+                  <span className="secrets-muted">
+                    Scan to open. The key stays in the URL fragment and never reaches the relay.
+                  </span>
+                </div>
               </div>
             )}
           </section>
@@ -742,6 +764,17 @@ export default function SecretsPage() {
               <h2>Your secrets</h2>
               <span className="secrets-muted">{records.length} total</span>
             </div>
+            <p className="secrets-muted" aria-live="polite">
+              {registrySync === 'synced'
+                ? 'Creator registry is shared with your sync chain.'
+                : registrySync === 'syncing'
+                  ? 'Syncing the creator registry…'
+                  : registrySync === 'read-only'
+                    ? 'This device can read the chain but cannot write; new shares stay local.'
+                    : registrySync === 'error'
+                      ? 'Creator registry sync is unavailable; changes are saved on this device.'
+                      : 'Local registry. Enable sync to manage the same secrets from every device.'}
+            </p>
             {records.length === 0 && <p className="secrets-muted">No secrets yet.</p>}
             <div className="secrets-list">
               {records.map(record => (

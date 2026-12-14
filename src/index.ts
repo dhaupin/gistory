@@ -46,6 +46,26 @@ export {
 export { default as syncProfile, type SyncProfile } from './sync/profile'
 export * from './lib/variables'
 export * from './lib/models'
+export {
+  canonicalSecretRegistry,
+  emptySecretRegistry,
+  loadSecretDeletes,
+  loadSecretRegistry,
+  mergeSecretRegistries,
+  mergeSecretRegistrySnapshot,
+  onSecretRegistryChange,
+  removeSecretRecord,
+  replaceSecretRegistry,
+  saveSecretDeletes,
+  saveSecretRegistry,
+  secretRegistryFingerprint,
+  secretRegistrySnapshot,
+  upsertSecretRecord,
+  type SecretDeletes,
+  type SecretRecord,
+  type SecretRecordStatus,
+  type SecretRegistrySnapshot,
+} from './lib/secrets-registry'
 export { describeDecryptFailures, errorMessage, type DecryptFailureInput } from './sync/errors'
 export {
   PUSH_DEBOUNCE_MS,

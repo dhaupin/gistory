@@ -3881,6 +3881,31 @@ textarea::placeholder {
   font-size: 0.85rem;
 }
 
+.secrets-qr {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.secrets-qr svg {
+  flex: none;
+  border-radius: 8px;
+}
+
+.secrets-qr span {
+  max-width: 15rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .secrets-qr {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .secrets-list {
   display: grid;
   gap: 0.75rem;
