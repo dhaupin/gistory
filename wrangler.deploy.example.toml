@@ -20,3 +20,11 @@ compatibility_date = "2025-06-02"
 binding = "GISTRY_DB"
 database_name = "gistory"
 database_id = "paste-your-real-database-id-here"
+
+# One-time-secret payloads. Create the bucket with:
+#   npx wrangler r2 bucket create gistory-secrets
+# and bind it in the Pages dashboard as GISTRY_SECRETS. Without this binding
+# the routes fall back to the D1 `payload` column.
+[[r2_buckets]]
+binding = "GISTRY_SECRETS"
+bucket_name = "gistory-secrets"

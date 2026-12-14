@@ -1,6 +1,10 @@
-# PRD - Native Wrapper and Screenshot Protection (draft docket)
+# PRD - Native Wrapper and Screenshot Protection (parked docket)
 
-**Status:** docket, design after Secrets. Not built. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-secrets.md`, `AGENTS.md`.
+**Status:** parked by the maintainer on 2026-12-14. Not pursuing now; revisit only if the app/site takes off. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-secrets.md`, `AGENTS.md`.
+
+## 0. Decision
+
+Hold. A native wrapper is a large, platform-specific product track: Android can block screenshots, iOS cannot promise it, desktop is partial, and the store/compliance/maintenance cost is real. It is not part of the Secrets or tiers build. This file stays as the feasibility record for a later decision.
 
 ## 1. Why this exists
 

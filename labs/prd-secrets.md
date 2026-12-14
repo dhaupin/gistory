@@ -1,6 +1,6 @@
 # PRD - Gistory Secrets (self-destructing shares)
 
-**Status:** draft, design pass. Not built. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
+**Status:** first slice shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, local registry, free/pro entitlement, payload sweep. Remaining: synced registry, thread/message attach, QR, richer receipts, CLI, crashtest pack. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
 
 ## 1. One-line pitch
 
@@ -22,7 +22,7 @@ An agent handoff makes the gap sharper: the secret must not enter the chat histo
 2. Put text, one image, or multiple images in one secret.
 3. Destroy the payload on the first reveal, not on the first visit.
 4. Offer an optional password as a second factor, and let the creator change or remove it while the secret is active.
-5. Offer expirations: 15 minutes, 1 hour, 6 hours, 24 hours, 3 days, 7 days, and unlimited (with a warning).
+5. Offer finite expirations: 15 minutes, 1 hour, 6 hours, 24 hours, 3 days, and 7 days. The hosted creator desk deliberately does not offer unlimited, so a free-tier secret cannot occupy storage forever; the relay API still accepts `expires_at` null for self-hosted and CLI callers.
 6. Use a clean `/s/<id>` URL; the decryption key lives in the URL fragment.
 7. Work for users who never enable sync and only use one device.
 8. Work for browsers, headless browsers, and a CLI/agent.
@@ -54,7 +54,7 @@ An agent handoff makes the gap sharper: the secret must not enter the chat histo
 
 **Audit and revoke.** A user opens the Secrets list, sees that a link was revealed at a time and from an IP/user agent, and revokes another link that has not been opened.
 
-**Expiry.** A user chooses 15 minutes for a key and 7 days for a screenshot. An unlimited secret warns that it stays on the relay until claimed or revoked.
+**Expiry.** A user chooses 15 minutes for a key and 7 days for a screenshot. Every secret created in the hosted desk has a finite lifetime.
 
 ## 6. Product semantics
 
@@ -94,12 +94,11 @@ Expiry options:
 - 24 hours (default)
 - 3 days
 - 7 days
-- unlimited
 
-`unlimited` means no automatic expiry. The UI warns:
-
-> This secret stays on the relay until someone claims it or you revoke it. It
-> counts against your storage the whole time.
+Every secret created in the hosted creator desk has a finite expiry. The relay
+API still accepts `expires_at` null (unlimited) for self-hosted and CLI callers,
+but the hosted UI does not expose it: an unlimited free-tier secret would occupy
+storage until claimed or revoked, which undermines the honest storage caps.
 
 Expiry and one-time reveal are independent: a secret can expire unopened, and a claimed secret is gone before its expiry.
 
@@ -158,7 +157,7 @@ A secret is a snapshot. Editing the source message does not change it. Deleting 
 
 - Allowlist: PNG, JPEG, WebP, GIF.
 - SVG is refused. It can carry scripts and is not a safe "image".
-- Client re-encodes each image through a canvas before encryption. This strips EXIF/GPS metadata and normalizes orientation.
+- Client re-encodes each image through a canvas before encryption. This strips EXIF/GPS metadata and normalizes orientation. GIFs pass through unchanged to preserve animation; GIF has no EXIF/GPS block.
 - Free-tier provisional limits: up to 6 images, 4 MiB per image, 12 MiB total plaintext payload per secret.
 - A secret may contain text, images, or both.
 
@@ -518,13 +517,15 @@ These are deliberately conservative. `prd-tiers.md` will settle the final number
 | Active payload bytes | 100 MiB |
 | Creates per day | 25 |
 | Created bytes per day | 150 MiB |
-| TTL | 15m to 7d, or unlimited |
+| TTL | 15m to 7d (hosted UI); API accepts null for self-hosted/CLI |
 | Password | Yes |
-| Claim attempts | 10/min per secret + IP |
+| Claim attempts | 30/min per secret + IP |
 
-Pro (placeholder, to be settled): 2 MiB text, 24 images, 10 MiB per image, 100 MiB per secret, 500 active secrets, 5 GiB active bytes, 500 creates/day, 1 GiB/day, faster sync. The tier PRD owns the final matrix.
+Pro (placeholder, to be settled): 2 MiB text, 24 images, 10 MiB per image, 20 MiB per secret (the 24 MB request-body ceiling caps this slice), 500 active secrets, 5 GiB active bytes, 500 creates/day, 1 GiB/day, faster sync. The tier PRD owns the final matrix.
 
 ### 10.5 Enforcement points
+
+Daily create/byte usage is currently derived from live `secrets` rows, so deleting a record removes its contribution to that day's counters. Active-secret and active-byte caps still bound standing storage, and the per-IP create throttle bounds churn; an append-only usage ledger is a follow-up before billing makes daily caps contractual.
 
 Server:
 
@@ -689,7 +690,7 @@ The list is the creator's audit surface. It is not a public directory.
 - password change while active: URL unchanged, old link + new password works, mistyped password is fixed;
 - password removal: link alone then works;
 - concurrent password changes: one 200, one 409;
-- expiry and unlimited TTL;
+- finite expiry in the hosted UI, with the API's unlimited path retained for self-hosted/CLI;
 - revoke;
 - status metadata after claim;
 - no-sync enroll and quota;
@@ -768,7 +769,8 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 
 **Phase 3 - tiers and polish**
 - free/pro entitlements and billing (`prd-tiers.md`);
-- QR, view receipts, native wrapper track (`prd-native.md`).
+- QR and view receipts.
+- Native wrapper is parked; see `prd-native.md` only if the app/site takes off.
 
 No phase ships a release tag by itself; the version cut follows the normal release ladder.
 
@@ -781,7 +783,7 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 5. A user with no sync chain can enroll and create a secret.
 6. A secret created from a message appears in the thread and in the Secrets list, and both link to each other.
 7. The list shows active, revealed, expired, and revoked states, with reveal time, IP, user agent, and country when available.
-8. Expiry options include 15m, 1h, 6h, 24h, 3d, 7d, and unlimited with a warning.
+8. Hosted expiry options include 15m, 1h, 6h, 24h, 3d, and 7d; the API still accepts null for self-hosted/CLI.
 9. The clean `/s/<id>` URL works in a browser, headless Chromium, and the CLI.
 10. A plain `curl` receives ciphertext, not plaintext; the CLI decrypts.
 11. Free-tier quotas are enforced server-side; an over-quota create is refused with a named error.
@@ -797,11 +799,11 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 1. Final free/pro limits and pricing (`prd-tiers.md`).
 2. Claim metadata retention: 30 days? Should the creator be able to delete a record immediately?
 3. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? The draft prompts and leaves it independent.
-4. Is "unlimited" TTL available on free, or pro-only? The draft allows it with a warning and counts storage.
+4. Is "unlimited" TTL available on free, or pro-only? Resolved for the hosted desk: neither. The UI offers finite TTLs only; the relay API retains null for self-hosted/CLI.
 5. Image compression target and max dimensions; is 4 MiB per image enough for the intended screenshots/photos?
 6. R2 in all deployments, or a D1 fallback for text-only self-hosting?
 7. CLI command name and whether it ships in `gistory-sync` or a separate package.
-8. Native wrapper track (`prd-native.md`): mobile first or desktop too? Capacitor vs Tauri? Which surfaces default to the privacy screen?
+8. Native wrapper: parked (`prd-native.md`); revisit only if the app/site takes off.
 
 ## 17. Glossary
 
@@ -818,9 +820,9 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 - **Registry**: the creator-side list of secrets, context, keys, and cached status; synced across a chain.
 - **GSEC1**: the binary plaintext container that is encrypted before upload.
 
-## 18. Native wrapper (separate track)
+## 18. Native wrapper (parked)
 
-The web app cannot block operating-system screenshots. A native wrapper can add real protection on Android and desktop, partial protection on iOS, and can extend the privacy curtain to thread views and secret reveals. That is a separate product track; see `labs/prd-native.md`.
+Parked by the maintainer on 2026-12-14. It is not part of the Secrets or tiers build; revisit only if the app/site takes off. The web app cannot block operating-system screenshots. A native wrapper can add real protection on Android and desktop, partial protection on iOS, and can extend the privacy curtain to thread views and secret reveals. That is a separate product track; see `labs/prd-native.md` for the feasibility record.
 
 In short:
 

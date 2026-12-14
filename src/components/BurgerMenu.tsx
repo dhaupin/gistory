@@ -1,6 +1,6 @@
 // BurgerMenu - sidebar with threads/projects
 import { useState } from 'react'
-import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces } from 'lucide-react'
+import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2 } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { useViewState } from '../ui/view-state'
@@ -241,6 +241,14 @@ export default function BurgerMenu({
         <div className="sidebar-header">
           <h3>Menu</h3>
           <div className="header-actions">
+            <a
+              className="btn-icon"
+              href="/secrets"
+              title="One-time secrets"
+              aria-label="Open one-time secrets"
+            >
+              <Share2 size={16} />
+            </a>
             {onSettings && (
               <button className="btn-icon" onClick={onSettings} title="Settings" aria-label="Open settings">
                 {/* A gear reads as "settings" at a glance; the hand-drawn

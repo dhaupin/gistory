@@ -1,0 +1,895 @@
+// Standalone secrets desk: /secrets
+//
+// No account: a no-sync device enrolls with a Turnstile token when the
+// deployment configures one; a sync chain exchanges its write secret for a
+// short-lived entitlement. The list is local for now; the record shape is
+// ready to sync as an LWW map in the next slice.
+
+import { useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  KeyRound,
+  Link as LinkIcon,
+  Loader2,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { ensureStorageReady, stGetString } from '../sync/idb'
+import {
+  FREE_SECRET_LIMITS,
+  SecretsError,
+  buildSecretUrl,
+  changeSecretPassword,
+  createSecret,
+  deleteSecretRecord,
+  enrollDevice,
+  fetchQuota,
+  fetchSecretStatus,
+  fileKeyFromBase64Url,
+  fileKeyToBase64Url,
+  parseSecretUrl,
+  revokeSecret,
+  secretsDeviceId,
+  sessionChain,
+  upgradeEntitlement,
+  type SecretLimits,
+  type SecretPayload,
+  type SecretTier,
+} from '../lib/secrets'
+import { normalizeSecretImage } from '../lib/image-normalize'
+import { setNoIndexPage } from '../lib/page-meta'
+import {
+  loadSecretRegistry,
+  removeSecretRecord,
+  saveSecretRegistry,
+  upsertSecretRecord,
+  type SecretRecord,
+} from '../lib/secrets-registry'
+
+const TURNSTILE_SITE_KEY =
+  (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || ''
+
+const TOKEN_KEY = 'gistory_secrets_token'
+
+function storedToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function persistToken(value: string | null): void {
+  try {
+    if (value) localStorage.setItem(TOKEN_KEY, value)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* storage full/private mode: the in-memory token still works */
+  }
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (element: HTMLElement, options: Record<string, unknown>) => string
+      reset: (widgetId?: string) => void
+    }
+  }
+}
+
+const DEFAULT_EXPIRY_MS = 24 * 60 * 60_000
+const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+const EXPIRY_OPTIONS = [
+  { label: '15 minutes', ms: 15 * 60_000 },
+  { label: '1 hour', ms: 60 * 60_000 },
+  { label: '6 hours', ms: 6 * 60 * 60_000 },
+  { label: '24 hours', ms: DEFAULT_EXPIRY_MS },
+  { label: '3 days', ms: 3 * 24 * 60 * 60_000 },
+  { label: '7 days', ms: 7 * 24 * 60 * 60_000 },
+] as const
+
+function formatWhen(ts: number | null | undefined): string {
+  if (!ts) return '—'
+  const delta = ts - Date.now()
+  if (delta <= 0) return 'expired'
+  if (delta < 60 * 60_000) return `in ${Math.max(1, Math.round(delta / 60_000))}m`
+  if (delta < 24 * 60 * 60_000) return `in ${Math.round(delta / (60 * 60_000))}h`
+  return `in ${Math.round(delta / (24 * 60 * 60_000))}d`
+}
+
+function statusClass(status: SecretRecord['status']): string {
+  return `secret-status ${status}`
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KiB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`
+}
+
+function labelFor(text: string, imageCount: number): string {
+  const firstLine = text.trim().split('\n')[0].slice(0, 72)
+  if (firstLine) return firstLine
+  return imageCount === 1 ? 'Image secret' : `${imageCount} image secret`
+}
+
+function TurnstileGate({ onToken }: { onToken: (token: string) => void }) {
+  const holder = useRef<HTMLDivElement>(null)
+  const rendered = useRef(false)
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) {
+      onToken('')
+      return
+    }
+    let cancelled = false
+    const render = () => {
+      if (cancelled || rendered.current || !holder.current || !window.turnstile) return
+      rendered.current = true
+      window.turnstile.render(holder.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        callback: (token: string) => onToken(token),
+        'expired-callback': () => onToken(''),
+      })
+    }
+
+    if (window.turnstile) {
+      render()
+    } else {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-gistory-turnstile]')
+      if (existing) existing.addEventListener('load', render)
+      else {
+        const script = document.createElement('script')
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+        script.async = true
+        script.defer = true
+        script.dataset.gistoryTurnstile = '1'
+        script.addEventListener('load', render)
+        document.head.appendChild(script)
+      }
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [onToken])
+
+  if (!TURNSTILE_SITE_KEY) return null
+  return (
+    <div className="secrets-turnstile">
+      <div ref={holder} />
+    </div>
+  )
+}
+
+export default function SecretsPage() {
+  const [token, setToken] = useState(storedToken)
+  const [tier, setTier] = useState<SecretTier>('free')
+  const [limits, setLimits] = useState<SecretLimits>(FREE_SECRET_LIMITS)
+  const [usage, setUsage] = useState<Record<string, number>>({})
+  const [proCode, setProCode] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [connecting, setConnecting] = useState(false)
+  const [connectError, setConnectError] = useState<string | null>(null)
+
+  const [records, setRecords] = useState<SecretRecord[]>(() => loadSecretRegistry())
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [expiry, setExpiry] = useState<(typeof EXPIRY_OPTIONS)[number]['ms']>(DEFAULT_EXPIRY_MS)
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [createdUrl, setCreatedUrl] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [passwordEdit, setPasswordEdit] = useState<SecretRecord | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [passwordSaving, setPasswordSaving] = useState(false)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const autoConnected = useRef(Boolean(token))
+  const creatingRef = useRef(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  async function connect(code = '', turnstile = turnstileToken) {
+    setConnecting(true)
+    setConnectError(null)
+    try {
+      await ensureStorageReady()
+      const chainId = stGetString('gistory_chain_id')
+      const writeSecret = stGetString('gistory_write_secret')
+      const issued =
+        chainId && writeSecret
+          ? await sessionChain({ chainId, writeSecret, proCode: code || undefined })
+          : await enrollDevice({
+              deviceId: secretsDeviceId(),
+              turnstileToken: turnstile || undefined,
+              proCode: code || undefined,
+            })
+      persistToken(issued.token)
+      setToken(issued.token)
+      setTier(issued.tier)
+      setLimits(issued.limits)
+      setConnectError(null)
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : 'Could not connect to the secrets relay')
+    } finally {
+      setConnecting(false)
+    }
+  }
+
+  useEffect(() => setNoIndexPage('One-time secrets · Gistory'), [])
+
+  useEffect(() => {
+    let cancelled = false
+    void ensureStorageReady().then(() => {
+      if (!cancelled) setRecords(loadSecretRegistry())
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (autoConnected.current) return
+    if (TURNSTILE_SITE_KEY && !turnstileToken) return
+    autoConnected.current = true
+    // The enrollment is an external request; its setState calls land after the
+    // effect body has returned.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void connect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the mount-time enrollment must run once per Turnstile token
+  }, [turnstileToken])
+
+  function expireSession() {
+    persistToken(null)
+    setToken('')
+    setPasswordEdit(null)
+    setNewPassword('')
+    setConnectError('Your secrets session expired. Connect again.')
+  }
+
+  async function refreshQuota(current: string) {
+    try {
+      const quota = await fetchQuota(current)
+      setTier(quota.tier)
+      setLimits(quota.limits)
+      setUsage(quota.usage)
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) expireSession()
+      /* otherwise quota is informational; the next refresh catches up */
+    }
+  }
+
+  async function refreshStatuses() {
+    if (!token || records.length === 0) return
+    setRefreshing(true)
+    try {
+      const remote = await fetchSecretStatus(
+        token,
+        records.map(record => record.id),
+      )
+      const byId = new Map(remote.map(row => [String(row.id), row]))
+      let changed = false
+      const next = records.map(record => {
+        const row = byId.get(record.id)
+        if (!row) return record
+        const status = String(row.status) as SecretRecord['status']
+        const updated: SecretRecord = {
+          ...record,
+          status,
+          version: Number(row.version) || record.version,
+          claimedAt: row.claimedAt == null ? record.claimedAt : Number(row.claimedAt),
+          claimIp: String(row.claimIp || record.claimIp || ''),
+          claimUa: String(row.claimUa || record.claimUa || ''),
+          claimCountry: String(row.claimCountry || record.claimCountry || ''),
+          views: Number(row.views) || 0,
+          updatedAt: Date.now(),
+        }
+        if (
+          updated.status !== record.status ||
+          updated.version !== record.version ||
+          updated.claimedAt !== record.claimedAt ||
+          updated.claimIp !== record.claimIp ||
+          updated.claimUa !== record.claimUa ||
+          updated.claimCountry !== record.claimCountry ||
+          updated.views !== record.views
+        ) {
+          changed = true
+        }
+        return updated
+      })
+      if (changed) {
+        saveSecretRegistry(next)
+        setRecords(next)
+      }
+      await refreshQuota(token)
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) expireSession()
+      /* otherwise the next refresh or reveal will catch up */
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!token) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshStatuses()
+    void refreshQuota(token)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  async function handleCreate() {
+    if (!token || creatingRef.current) {
+      if (!token) setCreateError('Connect to the secrets relay first.')
+      return
+    }
+    creatingRef.current = true
+    setCreating(true)
+    setCreateError(null)
+    setCreatedUrl(null)
+    try {
+      const textBytes = new TextEncoder().encode(text).length
+      if (textBytes > limits.textBytes) {
+        throw new SecretsError('too_large', 'Text is larger than your plan allows')
+      }
+      if (files.length > limits.images) {
+        throw new SecretsError('too_many_images', `Your plan allows ${limits.images} images`)
+      }
+      let total = textBytes
+      const images: SecretPayload['images'] = []
+      for (const file of files) {
+        if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+          throw new SecretsError('bad_image', 'Use PNG, JPEG, WebP, or GIF images (SVG is not safe)')
+        }
+        const normalized = await normalizeSecretImage(file)
+        if (normalized.bytes.byteLength > limits.imageBytes) {
+          throw new SecretsError('too_large', `${file.name} is larger than your plan allows`)
+        }
+        total += normalized.bytes.byteLength
+        if (total > limits.totalBytes) {
+          throw new SecretsError('too_large', 'This secret is larger than your plan allows')
+        }
+        images.push(normalized)
+      }
+      const payload: SecretPayload = { text, images }
+
+      const created = await createSecret({
+        token,
+        payload,
+        password: password || undefined,
+        expiresAt: Date.now() + expiry,
+        origin: window.location.origin,
+      })
+      const parts = parseSecretUrl(created.url)
+      const record: SecretRecord = {
+        id: created.id,
+        urlKey: parts.urlKey,
+        fileKey: fileKeyToBase64Url(created.fileKey),
+        label: labelFor(text, images.length),
+        createdAt: Date.now(),
+        expiresAt: created.expiresAt,
+        passwordRequired: Boolean(password),
+        version: created.version,
+        status: 'active',
+        views: 0,
+        updatedAt: Date.now(),
+      }
+      setRecords(upsertSecretRecord(record))
+      setCreatedUrl(created.url)
+      setText('')
+      setFiles([])
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setPassword('')
+      setShowPassword(false)
+      setExpiry(DEFAULT_EXPIRY_MS)
+      await refreshQuota(token)
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) {
+        expireSession()
+        return
+      }
+      setCreateError(err instanceof Error ? err.message : 'Could not create the secret')
+    } finally {
+      creatingRef.current = false
+      setCreating(false)
+    }
+  }
+
+  async function copyLink(record: SecretRecord) {
+    const url = buildSecretUrl(window.location.origin, record.id, record.urlKey, record.passwordRequired)
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedId(record.id)
+      window.setTimeout(() => setCopiedId(null), 1600)
+    } catch {
+      window.prompt('Copy this secret link:', url)
+    }
+  }
+
+  function openPasswordEditor(record: SecretRecord) {
+    setPasswordEdit(record)
+    setNewPassword('')
+    setShowNewPassword(false)
+    setPasswordError(null)
+  }
+
+  async function savePasswordChange() {
+    if (!passwordEdit) return
+    setPasswordSaving(true)
+    setPasswordError(null)
+    try {
+      const version = await changeSecretPassword({
+        token,
+        id: passwordEdit.id,
+        urlKey: passwordEdit.urlKey,
+        fileKey: fileKeyFromBase64Url(passwordEdit.fileKey),
+        password: newPassword || undefined,
+        version: passwordEdit.version,
+      })
+      const updated: SecretRecord = {
+        ...passwordEdit,
+        version,
+        passwordRequired: Boolean(newPassword),
+        updatedAt: Date.now(),
+      }
+      setRecords(upsertSecretRecord(updated))
+      if (createdUrl && createdUrl.includes(updated.id)) {
+        setCreatedUrl(
+          buildSecretUrl(
+            window.location.origin,
+            updated.id,
+            updated.urlKey,
+            updated.passwordRequired,
+          ),
+        )
+      }
+      setPasswordEdit(null)
+      setNewPassword('')
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) {
+        expireSession()
+        return
+      }
+      if (err instanceof SecretsError && err.status === 409) {
+        setPasswordError('This secret changed on another device. Refreshing the list.')
+        await refreshStatuses()
+        const fresh = loadSecretRegistry().find(record => record.id === passwordEdit.id)
+        if (fresh) setPasswordEdit(fresh)
+      } else {
+        setPasswordError(err instanceof Error ? err.message : 'Could not change the password')
+      }
+    } finally {
+      setPasswordSaving(false)
+    }
+  }
+
+  async function handleRevoke(record: SecretRecord) {
+    if (!window.confirm('Revoke this secret? The payload is deleted and the link stops working.')) return
+    try {
+      await revokeSecret(token, record.id)
+      setRecords(
+        upsertSecretRecord({ ...record, status: 'revoked', version: record.version + 1, updatedAt: Date.now() }),
+      )
+      if (createdUrl?.includes(record.id)) setCreatedUrl(null)
+      await refreshQuota(token)
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) {
+        expireSession()
+        return
+      }
+      window.alert(err instanceof Error ? err.message : 'Could not revoke the secret')
+    }
+  }
+
+  async function handleDelete(record: SecretRecord) {
+    if (!window.confirm('Delete this secret and its record? This cannot be undone.')) return
+    try {
+      await deleteSecretRecord(token, record.id)
+      setRecords(removeSecretRecord(record.id))
+      if (createdUrl?.includes(record.id)) setCreatedUrl(null)
+      await refreshQuota(token)
+    } catch (err) {
+      if (err instanceof SecretsError && err.status === 401) {
+        expireSession()
+        return
+      }
+      window.alert(err instanceof Error ? err.message : 'Could not delete the record')
+    }
+  }
+
+  async function applyProCode() {
+    const code = proCode.trim()
+    if (!code) return
+    if (token) {
+      try {
+        const upgraded = await upgradeEntitlement(token, code)
+        setTier(upgraded.tier)
+        setLimits(upgraded.limits)
+        setConnectError(null)
+        await refreshQuota(token)
+      } catch (err) {
+        if (err instanceof SecretsError && err.status === 401) {
+          expireSession()
+          return
+        }
+        setConnectError(err instanceof Error ? err.message : 'Could not apply the pro code')
+      }
+      return
+    }
+    await connect(code)
+  }
+
+  return (
+    <main className="secrets-page">
+      <header className="secrets-header">
+        <a className="share-brand" href="/" aria-label="Gistory home">
+          Gistory
+        </a>
+        <a className="btn btn-secondary" href="/#/">
+          Open the app
+        </a>
+      </header>
+
+      <section className="secrets-hero">
+        <h1>One-time secrets</h1>
+        <p>
+          Share text or images through a link that works once. The relay stores ciphertext; the key
+          stays in the link fragment and never reaches the server.
+        </p>
+      </section>
+
+      {!token && (
+        <section className="secrets-card">
+          <h2>Connect</h2>
+          <p className="secrets-muted">
+            No account. A sync chain uses its write secret; a standalone device enrolls with a quick
+            check.
+          </p>
+          <TurnstileGate onToken={setTurnstileToken} />
+          {connecting && (
+            <p className="secrets-inline">
+              <Loader2 size={16} className="spin" aria-hidden="true" /> Connecting…
+            </p>
+          )}
+          {connectError && (
+            <p className="secrets-inline bad" role="alert">
+              <AlertTriangle size={16} aria-hidden="true" /> {connectError}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void connect()}
+            disabled={connecting || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
+          >
+            Connect
+          </button>
+        </section>
+      )}
+
+      {token && (
+        <>
+          <section className="secrets-card">
+            <div className="secrets-card-head">
+              <h2>Create a secret</h2>
+              <span className={`secret-tier ${tier}`}>{tier}</span>
+            </div>
+            <p className="secrets-muted">
+              {usage.activeSecrets ?? 0} of {limits.activeSecrets} active ·{' '}
+              {formatBytes(usage.activeBytes ?? 0)} of {formatBytes(limits.activeBytes)} stored ·{' '}
+              {limits.images} images max · {Math.round(limits.totalBytes / (1024 * 1024))} MiB per
+              secret
+            </p>
+
+            <label className="secrets-field">
+              <span>Text</span>
+              <textarea
+                value={text}
+                onChange={event => setText(event.target.value)}
+                placeholder="Paste the secret text here"
+                rows={5}
+              />
+            </label>
+
+            <label className="secrets-field">
+              <span>
+                Images <span className="secrets-muted">(optional)</span>
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                onChange={event => setFiles(Array.from(event.target.files || []))}
+              />
+            </label>
+            {files.length > 0 && (
+              <p className="secrets-muted">
+                <ImageIcon size={14} aria-hidden="true" /> {files.map(file => file.name).join(', ')}
+              </p>
+            )}
+
+            <label className="secrets-field">
+              <span>
+                Password <span className="secrets-muted">(optional)</span>
+              </span>
+              <div className="secrets-password-row">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  autoComplete="new-password"
+                  onChange={event => setPassword(event.target.value)}
+                  placeholder="Add a password"
+                />
+                <button
+                  type="button"
+                  className="btn-icon"
+                  onClick={() => setShowPassword(value => !value)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                </button>
+              </div>
+            </label>
+
+            <label className="secrets-field">
+              <span>Expires</span>
+              <select value={expiry} onChange={event => setExpiry(Number(event.target.value))}>
+                {EXPIRY_OPTIONS.map(option => (
+                  <option key={option.label} value={option.ms}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {createError && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> {createError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleCreate()}
+              disabled={creating || (!text.trim() && files.length === 0)}
+            >
+              {creating ? (
+                <>
+                  <Loader2 size={16} className="spin" aria-hidden="true" /> Creating…
+                </>
+              ) : (
+                <>
+                  <Lock size={16} aria-hidden="true" /> Create one-time link
+                </>
+              )}
+            </button>
+
+            {createdUrl && (
+              <div className="secrets-created">
+                <p>
+                  <ShieldCheck size={16} aria-hidden="true" /> Created. Copy the link now — the key is
+                  not stored on the relay.
+                </p>
+                <div className="secrets-link-row">
+                  <input readOnly value={createdUrl} aria-label="New secret link" />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(createdUrl)
+                        .catch(() => window.prompt('Copy this secret link:', createdUrl))
+                    }}
+                  >
+                    <Copy size={16} aria-hidden="true" /> Copy
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="secrets-card">
+            <div className="secrets-card-head">
+              <h2>Plan</h2>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void refreshStatuses()}
+                disabled={refreshing}
+              >
+                <RefreshCw size={15} className={refreshing ? 'spin' : ''} aria-hidden="true" /> Refresh
+              </button>
+            </div>
+            <p className="secrets-muted">
+              {tier === 'pro' ? 'Pro limits are active.' : 'Free limits are active.'} Apply a pro code
+              if you have one.
+            </p>
+            <div className="secrets-link-row">
+              <input
+                value={proCode}
+                onChange={event => setProCode(event.target.value)}
+                placeholder="Pro code"
+                aria-label="Pro code"
+              />
+              <button type="button" className="btn btn-secondary" onClick={() => void applyProCode()}>
+                Apply
+              </button>
+            </div>
+            {connectError && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> {connectError}
+              </p>
+            )}
+          </section>
+
+          <section className="secrets-card">
+            <div className="secrets-card-head">
+              <h2>Your secrets</h2>
+              <span className="secrets-muted">{records.length} total</span>
+            </div>
+            {records.length === 0 && <p className="secrets-muted">No secrets yet.</p>}
+            <div className="secrets-list">
+              {records.map(record => (
+                <article key={record.id} className="secret-row">
+                  <div className="secret-row-main">
+                    <div className="secret-row-title">
+                      <span className={statusClass(record.status)}>{record.status}</span>
+                      <strong>{record.label}</strong>
+                    </div>
+                    <div className="secret-row-meta">
+                      <span>
+                        <Clock size={13} aria-hidden="true" /> created{' '}
+                        {new Date(record.createdAt).toLocaleString()}
+                      </span>
+                      <span>{record.expiresAt ? `expires ${formatWhen(record.expiresAt)}` : 'no expiry'}</span>
+                      {record.passwordRequired && (
+                        <span>
+                          <KeyRound size={13} aria-hidden="true" /> password
+                        </span>
+                      )}
+                      <span>{record.views ?? 0} views</span>
+                    </div>
+                    {record.claimedAt && (
+                      <div className="secret-row-meta claim">
+                        <span>
+                          revealed {new Date(record.claimedAt).toLocaleString()}
+                          {record.claimIp ? ` from ${record.claimIp}` : ''}
+                          {record.claimCountry ? ` (${record.claimCountry})` : ''}
+                        </span>
+                        {record.claimUa && <span className="secret-ua">{record.claimUa}</span>}
+                      </div>
+                    )}
+                  </div>
+                  <div className="secret-row-actions">
+                    {record.status === 'active' && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void copyLink(record)}
+                          title="Copy link"
+                        >
+                          {copiedId === record.id ? <Check size={15} aria-hidden="true" /> : <LinkIcon size={15} aria-hidden="true" />}
+                          {copiedId === record.id ? 'Copied' : 'Link'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => openPasswordEditor(record)}
+                        >
+                          <KeyRound size={15} aria-hidden="true" /> Password
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void handleRevoke(record)}
+                        >
+                          <X size={15} aria-hidden="true" /> Revoke
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary danger"
+                      onClick={() => void handleDelete(record)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" /> Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {passwordEdit && (
+        <div className="secrets-modal-overlay" role="presentation">
+          <div
+            className="secrets-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="secret-password-title"
+          >
+            <h2 id="secret-password-title">Change password</h2>
+            <p className="secrets-muted">
+              Leave the field blank to remove the password. The payload is not re-encrypted; only the
+              wrapped file key changes.
+            </p>
+            <label className="secrets-field">
+              <span>New password</span>
+              <div className="secrets-password-row">
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  autoComplete="new-password"
+                  onChange={event => setNewPassword(event.target.value)}
+                  placeholder="Blank removes the password"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="btn-icon"
+                  onClick={() => setShowNewPassword(value => !value)}
+                  aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showNewPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                </button>
+              </div>
+            </label>
+            {passwordError && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> {passwordError}
+              </p>
+            )}
+            <div className="secrets-modal-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPasswordEdit(null)}
+                disabled={passwordSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void savePasswordChange()}
+                disabled={passwordSaving}
+              >
+                {passwordSaving ? (
+                  <>
+                    <Loader2 size={16} className="spin" aria-hidden="true" /> Saving…
+                  </>
+                ) : (
+                  'Save password'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer className="share-footer">
+        <a href="/privacy">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/">Gistory</a>
+      </footer>
+    </main>
+  )
+}

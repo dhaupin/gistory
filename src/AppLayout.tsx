@@ -26,6 +26,8 @@ import WhatPage from './components/WhatPage'
 import AboutPage from './components/AboutPage'
 import TermsPage from './components/TermsPage'
 import PrivacyPage from './components/PrivacyPage'
+import SharePage from './components/SharePage'
+import SecretsPage from './components/SecretsPage'
 import App from './App'
 
 function ScrollToTop() {
@@ -45,14 +47,15 @@ function ScrollToTop() {
  */
 function useIsHashRoute(): boolean {
   const [isHash, setIsHash] = useState(
-    () => typeof window !== 'undefined' && window.location.hash.startsWith('#'),
+    () => typeof window !== 'undefined' && window.location.hash.startsWith('#/'),
   )
   useEffect(() => {
     if (typeof window === 'undefined') return
     const sync = () => {
       // The lander's "Open the app" CTA is an href="#/" link: it flips the
       // hash, and this handler makes the switch live — no page reload.
-      setIsHash(window.location.hash.startsWith('#'))
+      // `#k=...` on a secret link is fragment data, not an app route.
+      setIsHash(window.location.hash.startsWith('#/'))
     }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
@@ -74,6 +77,10 @@ function RouteSwitch() {
         <Route path="/about" element={<AboutPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        {/* Recipient surface: the key is in the fragment, never the path. */}
+        <Route path="/s/:id" element={<SharePage />} />
+        {/* Creator desk: standalone so a no-sync device can use it too. */}
+        <Route path="/secrets" element={<SecretsPage />} />
         {/* Unmatched paths are served by dist/404.html from Cloudflare Pages;
             this fallback only matters for direct SPA visits to a bad path. */}
         <Route path="*" element={<Lander />} />

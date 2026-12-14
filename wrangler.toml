@@ -29,3 +29,12 @@ compatibility_date = "2025-06-02"
 binding = "GISTRY_DB"
 database_name = "gistory"
 database_id = "local-dev-placeholder"
+
+# Optional local R2 for one-time-secret payloads. Production uses a dashboard
+# binding (Settings -> Bindings -> R2 bucket -> GISTRY_SECRETS); when the
+# binding is absent the routes fall back to the D1 `payload` column, which is
+# fine for local dev and text-only self-hosting.
+#
+# [[r2_buckets]]
+# binding = "GISTRY_SECRETS"
+# bucket_name = "gistory-secrets"

@@ -114,6 +114,12 @@ const ROUTES = [
   { name: 'settings-devices', hash: '#/settings', click: 'Devices' },
   { name: 'settings-snapshot', hash: '#/settings', click: 'Snapshot' },
   { name: 'settings-bogus-tab', hash: '#/settings/bogus' },
+  { name: 'secrets', hash: '/secrets' },
+  { name: 'share-missing', hash: '/s/abcdefghijklmnop' },
+  // The fragment is secret data, not an app route: this must stay on the
+  // standalone share page instead of being swallowed by the `#/` app shell.
+  { name: 'share-key', hash: `/s/abcdefghijklmnop#k=${'a'.repeat(43)}` },
+  { name: 'share-password', hash: `/s/abcdefghijklmnop#k=${'a'.repeat(43)}&p=1` },
   { name: 'burger-menu', hash: '#/', clickSelector: '.btn-burger' },
   {
     name: 'burger-actions',
@@ -234,12 +240,16 @@ for (const theme of THEMES) {
       const page = await context.newPage()
       const errs = []
       page.on('console', (m) => {
-        if (m.type() === 'error') errs.push(m.text())
+        if (m.type() !== 'error') return
+        // The static preview has no secrets relay; the desk's auto-enroll
+        // therefore 404s before the page can show its offline state.
+        if (route.name === 'secrets' && /Failed to load resource/.test(m.text())) return
+        errs.push(m.text())
       })
       page.on('pageerror', (e) => errs.push('PAGEERROR: ' + e.message))
       page.on('requestfailed', (r) => {
-        // The preview is static-only, so /sync is expected to fail there.
-        if (!/\/sync(\/|$)/.test(r.url())) errs.push('REQFAIL: ' + r.url())
+        // The preview is static-only, so /sync and /api/secrets are expected to fail there.
+        if (!/\/sync(\/|$)|\/api\/secrets(\/|$)/.test(r.url())) errs.push('REQFAIL: ' + r.url())
       })
 
       try {
@@ -275,7 +285,10 @@ for (const theme of THEMES) {
 
         // Did the app actually render?
         const shape = await page.evaluate(() => ({
-          app: !!document.querySelector('.app'),
+          // Secrets and share pages are deliberately standalone, not the app shell.
+          app: Boolean(
+            document.querySelector('.app, .secrets-page, .share-page'),
+          ),
           text: (document.body.innerText || '').trim().length,
           root: (document.getElementById('root')?.childElementCount ?? 0),
         }))

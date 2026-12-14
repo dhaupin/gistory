@@ -1,0 +1,135 @@
+// POST /api/secrets — create a one-time secret.
+//
+// The body is the opaque encrypted GSEC1 container. Metadata rides headers so
+// the ciphertext is never parsed as JSON. The server stores the wrapped file
+// key and a key-check verifier, but never the URL key, the file key, or the
+// password.
+
+import { errorResponse, json, preflight } from '../../_shared/sync'
+import {
+  D1_PAYLOAD_MAX_BYTES,
+  MAX_SECRET_BODY_BYTES,
+  checkCreateQuota,
+  deleteSecretPayload,
+  isValidKeyCheck,
+  isValidWrappedKey,
+  newSecretId,
+  parseExpiresAt,
+  putSecretPayload,
+  readEntitlement,
+  secretsBucket,
+} from '../../_shared/secrets'
+import { POLICIES, guardRoute, withBreaker } from '../../_shared/guards'
+
+export const onRequestOptions = async () => preflight()
+
+export const onRequestPost = withBreaker(
+  async (db, context) => {
+    const entitlement = await readEntitlement(db, context.request)
+    if (!entitlement) return errorResponse('Missing or expired secrets entitlement', 401)
+
+    const verdict = await guardRoute(db, {
+      scope: 'secret-create',
+      subject: entitlement.subject,
+      policy: POLICIES.secretCreate,
+      request: context.request,
+    })
+    if (!verdict.ok) return verdict.response
+
+    const keyCheck = (context.request.headers.get('x-gistry-key-check') || '').trim()
+    const wrappedKey = (context.request.headers.get('x-gistry-wrapped-key') || '').trim()
+    const passwordFlag = (context.request.headers.get('x-gistry-password') || '0').trim()
+    if (!isValidKeyCheck(keyCheck)) return errorResponse('Invalid key check')
+    if (!isValidWrappedKey(wrappedKey)) return errorResponse('Invalid wrapped key')
+    if (passwordFlag !== '0' && passwordFlag !== '1') return errorResponse('Invalid password flag')
+
+    const expires = parseExpiresAt(context.request.headers.get('x-gistry-expires-at'))
+    if (!expires.ok) return errorResponse('Invalid expiry')
+
+    let bytes: Uint8Array
+    try {
+      bytes = new Uint8Array(await context.request.arrayBuffer())
+    } catch {
+      return errorResponse('Could not read the encrypted payload')
+    }
+    if (bytes.byteLength === 0) return errorResponse('Missing encrypted payload')
+    if (bytes.byteLength > MAX_SECRET_BODY_BYTES) {
+      return errorResponse('Encrypted payload is too large', 413)
+    }
+    if (bytes.byteLength > entitlement.limits.totalBytes) {
+      return errorResponse('This secret is larger than your plan allows', 413)
+    }
+    if (!secretsBucket(context.env) && bytes.byteLength > D1_PAYLOAD_MAX_BYTES) {
+      return errorResponse(
+        'This deployment stores secrets in D1; configure GISTRY_SECRETS (R2) for payloads over 1 MB',
+        413,
+      )
+    }
+
+    const quota = await checkCreateQuota(
+      db,
+      entitlement.subject,
+      entitlement.limits,
+      bytes.byteLength,
+    )
+    if (quota) return quota
+
+    const requestedId = (context.request.headers.get('x-gistry-secret-id') || '').trim()
+    if (requestedId && !/^[A-Za-z0-9_-]{16,64}$/.test(requestedId)) {
+      return errorResponse('Invalid secret id')
+    }
+    const id = requestedId || newSecretId()
+    const exists = await db.prepare('SELECT 1 FROM secrets WHERE id = ?').bind(id).first()
+    if (exists) return errorResponse('Secret id already exists', 409)
+    const stored = await putSecretPayload(context.env, id, bytes)
+    const createdAt = Date.now()
+
+    try {
+      await db
+        .prepare(
+          `INSERT INTO secrets
+             (id, object_key, payload, size, key_check, wrapped_key, password_required,
+              creator_subject, status, version, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?)`,
+        )
+        .bind(
+          id,
+          stored.objectKey,
+          stored.payload,
+          bytes.byteLength,
+          keyCheck,
+          wrappedKey,
+          passwordFlag === '1' ? 1 : 0,
+          entitlement.subject,
+          createdAt,
+          expires.value,
+        )
+        .run()
+    } catch (err) {
+      // Do not leave an orphaned R2 object when the metadata write fails.
+      try {
+        await deleteSecretPayload(context.env, {
+          object_key: stored.objectKey,
+          payload: stored.payload,
+          size: bytes.byteLength,
+        })
+      } catch {
+        /* Best effort; the R2 orphan sweep is still a maintenance follow-up. */
+      }
+      throw err
+    }
+
+    return json(
+      {
+        id,
+        size: bytes.byteLength,
+        expiresAt: expires.value,
+        version: 1,
+        tier: entitlement.tier,
+        limits: entitlement.limits,
+      },
+      201,
+    )
+  },
+  { maxBodyBytes: MAX_SECRET_BODY_BYTES },
+)

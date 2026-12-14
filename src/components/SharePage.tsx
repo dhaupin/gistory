@@ -1,0 +1,334 @@
+// Public one-time-secret page: /s/<id>#k=<url-key>
+//
+// The key lives in the fragment and is never sent to the server. The page is
+// deliberately outside the app shell so a recipient needs no account and no
+// local library.
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Check, Copy, Download, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
+import {
+  SecretsError,
+  newClaimId,
+  parseSecretUrl,
+  revealSecret,
+  type SecretImage,
+  type SecretPayload,
+} from '../lib/secrets'
+import { setNoIndexPage } from '../lib/page-meta'
+
+function messageFor(error: SecretsError): string {
+  if (error.code === 'wrong_password') return 'Wrong password. Try again.'
+  if (error.code === 'password_required') return 'This secret needs a password.'
+  if (error.status === 410) return 'This secret has already been revealed or expired.'
+  if (error.status === 404) return 'This secret does not exist.'
+  if (error.status === 403) return 'The link key or password is wrong.'
+  if (error.status === 429) return 'Too many attempts. Wait a moment and try again.'
+  if (error.status >= 500) return 'The server could not return this secret. Try again shortly.'
+  return error.message || 'Could not reveal this secret.'
+}
+
+function imageExtension(image: SecretImage): string {
+  if (image.mime === 'image/jpeg') return 'jpg'
+  if (image.mime === 'image/webp') return 'webp'
+  if (image.mime === 'image/gif') return 'gif'
+  if (image.mime === 'image/avif') return 'avif'
+  return 'png'
+}
+
+export default function SharePage() {
+  const parts = useMemo(() => {
+    if (typeof window === 'undefined') return null
+    try {
+      return parseSecretUrl(window.location.href)
+    } catch {
+      return null
+    }
+  }, [])
+
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  // The `p=1` hint can be stale; it prompts early, but the server metadata
+  // still decides whether a password is actually required.
+  const [needsPassword, setNeedsPassword] = useState(() => Boolean(parts?.passwordRequired))
+  const [status, setStatus] = useState<'idle' | 'loading' | 'revealed' | 'error'>('idle')
+  const [payload, setPayload] = useState<SecretPayload | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [curtain, setCurtain] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [revealedAt, setRevealedAt] = useState<number | null>(null)
+  const revealing = useRef(false)
+  const claimId = useRef(newClaimId())
+
+  const imageUrls = useMemo(() => {
+    if (!payload || typeof URL === 'undefined') return []
+    return payload.images.map(image => {
+      const part = image.bytes.buffer.slice(
+        image.bytes.byteOffset,
+        image.bytes.byteOffset + image.bytes.byteLength,
+      ) as ArrayBuffer
+      return URL.createObjectURL(new Blob([part], { type: image.mime }))
+    })
+  }, [payload])
+
+  useEffect(() => {
+    return () => {
+      imageUrls.forEach(url => URL.revokeObjectURL(url))
+    }
+  }, [imageUrls])
+
+  useEffect(() => setNoIndexPage('One-time secret · Gistory'), [])
+
+  useEffect(() => {
+    const hide = () => setCurtain(true)
+    const show = () => setCurtain(false)
+    const visibility = () => setCurtain(document.visibilityState === 'hidden')
+    window.addEventListener('blur', hide)
+    window.addEventListener('focus', show)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('beforeprint', hide)
+    window.addEventListener('afterprint', show)
+    return () => {
+      window.removeEventListener('blur', hide)
+      window.removeEventListener('focus', show)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('beforeprint', hide)
+      window.removeEventListener('afterprint', show)
+    }
+  }, [])
+
+  async function handleReveal() {
+    if (!parts || revealing.current) return
+    revealing.current = true
+    setStatus('loading')
+    setError(null)
+    try {
+      const revealed = await revealSecret({
+        id: parts.id,
+        urlKey: parts.urlKey,
+        password: password || undefined,
+        claimId: claimId.current,
+      })
+      setPayload(revealed.payload)
+      setRevealedAt(Date.now())
+      setStatus('revealed')
+      setNeedsPassword(false)
+      // The URL key is no longer useful: the payload is gone from the relay.
+      window.history.replaceState({}, '', window.location.pathname)
+    } catch (err) {
+      const secretError = err instanceof SecretsError ? err : new SecretsError('unknown', String(err))
+      if (secretError.code === 'password_required' || secretError.code === 'wrong_password') {
+        setNeedsPassword(true)
+        setStatus('idle')
+        setError(messageFor(secretError))
+        return
+      }
+      setStatus('error')
+      setError(messageFor(secretError))
+    } finally {
+      revealing.current = false
+    }
+  }
+
+  async function copyText() {
+    if (!payload?.text) return
+    try {
+      await navigator.clipboard.writeText(payload.text)
+      setError(null)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setError('Could not copy. Clipboard access is blocked in this browser.')
+    }
+  }
+
+  function downloadImage(image: SecretImage, index: number) {
+    const url = imageUrls[index]
+    if (!url) return
+    const link = document.createElement('a')
+    link.href = url
+    const fallback = `gistory-secret-${index + 1}.${imageExtension(image)}`
+    link.download = (image.name || fallback).replace(/[\\/:*?"<>|]/g, '_')
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  }
+
+  return (
+    <main className="share-page">
+      <header className="share-header">
+        <a className="share-brand" href="/" aria-label="Gistory home">
+          Gistory
+        </a>
+        <span className="share-header-note">One-time secret</span>
+      </header>
+
+      <section className="share-card" aria-live="polite">
+        {!parts && (
+          <div className="share-error-block">
+            <AlertTriangle size={28} aria-hidden="true" />
+            <h1>This link is incomplete</h1>
+            <p>
+              A Gistory secret link carries its key after the <code>#</code>. Ask the sender to copy
+              the whole link.
+            </p>
+          </div>
+        )}
+
+        {parts && status !== 'revealed' && status !== 'error' && (
+          <>
+            <div className="share-intro">
+              <Lock size={28} aria-hidden="true" />
+              <h1>A secret was shared with you</h1>
+              <p>
+                Opening it <strong>destroys it on the server</strong>. There is no second chance, so
+                copy what you need after it appears.
+              </p>
+            </div>
+
+            {needsPassword && (
+              <label className="share-password">
+                <span>Password</span>
+                <div className="share-password-row">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    autoComplete="off"
+                    onChange={event => setPassword(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') void handleReveal()
+                    }}
+                    aria-label="Secret password"
+                  />
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    onClick={() => setShowPassword(value => !value)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                  </button>
+                </div>
+              </label>
+            )}
+
+            {error && (
+              <div className="share-inline-error" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-primary share-reveal"
+              onClick={() => void handleReveal()}
+              disabled={status === 'loading'}
+            >
+              {status === 'loading' ? (
+                <>
+                  <Loader2 size={16} className="spin" aria-hidden="true" /> Revealing…
+                </>
+              ) : (
+                'Reveal once'
+              )}
+            </button>
+            <p className="share-warning">
+              Do not close this tab until you have copied what you need.
+            </p>
+          </>
+        )}
+
+        {status === 'error' && error && (
+          <div className="share-error-block">
+            <AlertTriangle size={28} aria-hidden="true" />
+            <h1>Not available</h1>
+            <p>{error}</p>
+            <div className="share-error-actions">
+              {parts && (
+                <button type="button" className="btn btn-primary" onClick={() => void handleReveal()}>
+                  Try again
+                </button>
+              )}
+              <a className="btn btn-secondary" href="/">
+                Open Gistory
+              </a>
+            </div>
+          </div>
+        )}
+
+        {status === 'revealed' && payload && (
+          <div
+            className="share-content"
+            onContextMenu={event => event.preventDefault()}
+          >
+            <div className="share-destroyed">
+              <Check size={16} aria-hidden="true" />
+              <span>Revealed. This secret is now destroyed on the server.</span>
+            </div>
+            <p className="share-watermark">
+              Secret {parts?.id.slice(0, 8)} · revealed{' '}
+              {revealedAt ? new Date(revealedAt).toLocaleString() : 'now'}
+            </p>
+            {error && (
+              <div className="share-inline-error" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {payload.text && (
+              <div className="share-text-wrap">
+                <pre className="share-text">{payload.text}</pre>
+                <button type="button" className="btn btn-secondary" onClick={() => void copyText()}>
+                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  {copied ? 'Copied' : 'Copy text'}
+                </button>
+              </div>
+            )}
+
+            {payload.images.length > 0 && (
+              <div className="share-images">
+                {payload.images.map((image, index) => (
+                  <figure key={`${image.name || 'image'}-${index}`} className="share-image">
+                    <img src={imageUrls[index]} alt={image.name || `Secret image ${index + 1}`} />
+                    <figcaption>
+                      <span>{image.name || `Image ${index + 1}`}</span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => downloadImage(image, index)}
+                      >
+                        <Download size={14} aria-hidden="true" /> Save
+                      </button>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+
+            <p className="share-print-note">
+              This secret is hidden in print. Copy it in the app if you need a paper record.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {curtain && status === 'revealed' && (
+        <div className="share-curtain" role="status">
+          <Lock size={22} aria-hidden="true" />
+          <p>Content hidden while this window is not focused.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => setCurtain(false)}>
+            Show again
+          </button>
+        </div>
+      )}
+
+      <footer className="share-footer">
+        <a href="/privacy">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/">Gistory</a>
+      </footer>
+    </main>
+  )
+}

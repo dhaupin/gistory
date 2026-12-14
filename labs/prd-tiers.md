@@ -1,6 +1,6 @@
 # PRD - Gistory Tiers and Quotas (draft docket)
 
-**Status:** docket, design after Secrets ships. Not built. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
+**Status:** first slice shipped 2026-12-14 — hashed entitlement tokens, free/pro limit tables, quota endpoint, manual pro code. Billing, usage bars in Settings, and the shared sync/attachment entitlement remain. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
 
 ## 1. Why this exists
 
@@ -71,7 +71,7 @@ These are placeholders for discussion, not commitments.
 | Text per secret | 256 KiB | 2 MiB |
 | Images per secret | 6 | 24 |
 | Bytes per image | 4 MiB | 10 MiB |
-| Total per secret | 12 MiB | 100 MiB |
+| Total per secret | 12 MiB | 20 MiB (24 MB request-body ceiling) |
 | Active secrets | 25 | 500 |
 | Active secret bytes | 100 MiB | 5 GiB |
 | Secret creates/day | 25 | 500 |
@@ -86,8 +86,8 @@ The final numbers should be derived from Cloudflare cost per GB and a target gro
 
 ## 7. Enforcement design (draft)
 
-- **Subject:** `chain:<id>` for sync users, `device:<id>` for no-sync users, `ip:<hash>` as the anti-abuse backstop.
-- **Token:** HMAC-signed entitlement, short-lived, refreshed by session/enroll. The server's policy table is authoritative; token limits are advisory.
+- **Subject:** `chain:<id>` for sync users, `device:<id>` for no-sync users; the per-IP flood guard is the anti-abuse backstop.
+- **Token:** random 32-byte opaque bearer; only its SHA-256 hash is stored. Short-lived (30 days), refreshed by session/enroll. The server's policy table is authoritative; token limits are advisory.
 - **Counters:**
   - active count/bytes from the source tables (`SUM`, `COUNT`) so deletion frees quota immediately;
   - daily create/bytes in the existing `rate_limits` weighted counters with a 48-hour prune horizon;

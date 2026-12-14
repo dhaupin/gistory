@@ -24,11 +24,13 @@ export interface D1Database {
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   // `X-Gistry-Write-Secret` is the status route's roster capability: the
   // device id is public (it rides pull rows), so the secret is the only proof
-  // a caller is a member. Allowed for cross-origin npm consumers.
-  'Access-Control-Allow-Headers': 'Content-Type, X-Gistry-Write-Secret',
+  // a caller is a member. The secrets routes add the metadata headers and a
+  // bearer entitlement. Allowed for cross-origin npm consumers.
+  'Access-Control-Allow-Headers':
+    'Content-Type, X-Gistry-Write-Secret, Authorization, X-Gistry-Secret-Id, X-Gistry-Key-Check, X-Gistry-Wrapped-Key, X-Gistry-Expires-At, X-Gistry-Password',
   // Responses carry chain ids, device names, and sequence numbers. They are
   // harmless to a caller who already knows the chain, but no intermediary has
   // any reason to cache them — and a cached device list would leak.

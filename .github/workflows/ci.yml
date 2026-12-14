@@ -110,6 +110,13 @@ jobs:
       - name: Sync smoke test
         run: bun run sync:smoke
 
+      # One-time secrets: real client crypto + real routes on SQLite. Covers
+      # create/reveal, image privacy wiring, standalone storage hydration,
+      # password change, claim races, revoke/delete, expiry, quotas, tiers,
+      # and the R2/D1 payload paths.
+      - name: Secrets smoke test
+        run: bun run secrets:smoke
+
       # Builds a throwaway database from the full migration history. Fails if a
       # migration file was edited after being applied, or if the flattened
       # schema.sql has drifted away from migrations/.

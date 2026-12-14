@@ -160,6 +160,18 @@ export const POLICIES = {
    * tests, `wrangler dev`) skips the bucket rather than guessing.
    */
   flood: { limit: 1200, windowMs: 60_000 },
+  /**
+   * One-time-secret routes. The per-IP flood bucket still runs first; these
+   * buckets bound the work a single subject or secret id can ask for.
+   */
+  secretCreate: { limit: 30, windowMs: 60_000 },
+  secretEnroll: { limit: 10, windowMs: 60_000 },
+  secretSession: { limit: 20, windowMs: 60_000 },
+  secretKey: { limit: 120, windowMs: 60_000 },
+  secretClaim: { limit: 30, windowMs: 60_000 },
+  secretPassword: { limit: 20, windowMs: 60_000 },
+  secretStatus: { limit: 120, windowMs: 60_000 },
+  secretRevoke: { limit: 30, windowMs: 60_000 },
 } as const satisfies Record<string, RatePolicy>
 
 // Fixed windows need eviction or the table grows without bound. One bucket row
@@ -788,8 +800,13 @@ export async function guardRoute(
  * client should retry — which is precisely what `SyncQos` does with it.
  */
 export function withBreaker(
-  handler: (db: D1Database, context: { request: Request; env: unknown }) => Promise<Response>,
-): (context: { request: Request; env: unknown }) => Promise<Response> {
+  handler: (
+    db: D1Database,
+    context: { request: Request; env: unknown; params?: Record<string, string> },
+  ) => Promise<Response>,
+  options: { maxBodyBytes?: number } = {},
+): (context: { request: Request; env: unknown; params?: Record<string, string> }) => Promise<Response> {
+  const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
   return async (context) => {
     // Reject an oversized body on its declared length, before the handler runs.
     // Here because it is free and unconditional: every route goes through this,
@@ -797,7 +814,7 @@ export function withBreaker(
     // `guardRoute`. `readJson` re-checks the real length for chunked requests
     // that declare nothing.
     const declared = Number(context.request.headers.get('content-length') ?? '0')
-    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    if (Number.isFinite(declared) && declared > maxBodyBytes) {
       return errorResponse('Request body is too large', 413)
     }
 

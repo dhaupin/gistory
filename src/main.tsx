@@ -14,14 +14,21 @@ import AppLayout from './AppLayout'
 // consume. During prerender, prerender.js swaps in a StaticRouter the same
 // way — BrowserRouter itself touches `document` and would crash Node SSR.
 //
-// A URL that carries a hash (bookmarks like /#/t1, or the lander CTA's #/)
-// is app territory, but the server can only ever serve a PATH page — the
-// hash never reaches it. That server HTML is the lander's, which can never
-// match the app tree: hydrating it is a guaranteed React error #418. So a
-// hash at boot means render fresh, after clearing the stale server content
-// so the static lander does not flash before the first commit.
+// App hashes (bookmarks like /#/t1, or the lander CTA's #/) and the standalone
+// `/s/*` and `/secrets` paths are served the lander's PATH HTML, which can
+// never match their tree: hydrating it is a guaranteed React error #418. Those
+// entries render fresh, after clearing the stale server content so the static
+// lander does not flash before the first commit. A secret fragment (`#k=...`)
+// is data, not an app route, so it must not force the app shell either.
 const rootEl = document.getElementById('root')!
-const hashRouted = window.location.hash.startsWith('#')
+// App routes are `#/...`. A secret link is `/s/<id>#k=...`, whose fragment is
+// data, not a route — treating every hash as app territory would swallow the
+// recipient page into the app shell.
+const hashRouted = window.location.hash.startsWith('#/')
+const standalonePath =
+  /^\/s\/[^/]+\/?$/.test(window.location.pathname) ||
+  /^\/secrets\/?$/.test(window.location.pathname)
+const freshRender = hashRouted || standalonePath
 
 // Rollout step 2 of labs/prd-sync.md: register the service worker so a device
 // can be woken for background sync later. Deliberate in every detail:
@@ -46,7 +53,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   }
 }
 
-if (!hashRouted && rootEl.dataset.serverRendered) {
+if (!freshRender && rootEl.dataset.serverRendered) {
   hydrateRoot(
     rootEl,
     <StrictMode>
@@ -56,7 +63,7 @@ if (!hashRouted && rootEl.dataset.serverRendered) {
     </StrictMode>,
   )
 } else {
-  if (hashRouted) rootEl.innerHTML = ''
+  if (freshRender) rootEl.innerHTML = ''
   createRoot(rootEl).render(
     <StrictMode>
       <BrowserRouter>

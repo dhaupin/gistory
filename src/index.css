@@ -23,7 +23,7 @@
   --warning-bg: #fffbeb;
   --warning-fg: #b45309;
   --danger-soft-bg: #fef2f2;
-  --danger-soft-fg: #dc2626;
+  --danger-soft-fg: #b91c1c;
 }
 
 body.dark {
@@ -3553,4 +3553,463 @@ textarea::placeholder {
   .att-missing {
     white-space: normal;
   }
+}
+
+/* --- One-time secrets ----------------------------------------------------- */
+
+.share-page,
+.secrets-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.share-header,
+.secrets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0 1.25rem;
+}
+
+.share-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.share-header-note {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.share-card,
+.secrets-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.share-intro,
+.share-error-block {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.share-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.share-intro h1,
+.share-error-block h1,
+.secrets-hero h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.share-intro p,
+.share-error-block p,
+.secrets-hero p,
+.secrets-muted {
+  color: var(--text-dim);
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.secrets-hero {
+  padding: 0.25rem 0 1.25rem;
+}
+
+.secrets-hero p {
+  max-width: 62ch;
+  margin-top: 0.5rem;
+}
+
+.share-password,
+.secrets-field {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.share-password-row,
+.secrets-password-row,
+.secrets-link-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.share-password-row input,
+.secrets-field input,
+.secrets-field textarea,
+.secrets-field select,
+.secrets-link-row input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+}
+
+.secrets-field textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+
+.share-password-row input,
+.secrets-password-row input {
+  flex: 1;
+}
+
+.share-inline-error,
+.secrets-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  margin: 0.75rem 0;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.secrets-inline.bad {
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+}
+
+.share-reveal {
+  margin-top: 0.5rem;
+}
+
+.share-warning {
+  margin: 0.6rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+.share-content {
+  display: grid;
+  gap: 1rem;
+  user-select: none;
+}
+
+.share-watermark {
+  margin: -0.35rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.share-destroyed {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 9px;
+  background: var(--success-bg);
+  color: var(--success-fg);
+  font-size: 0.88rem;
+}
+
+.share-text-wrap {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.share-text {
+  width: 100%;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.share-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.share-image {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.share-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.share-image figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.share-print-note {
+  display: none;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+.share-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.share-footer {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+.share-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text-dim);
+}
+
+.secrets-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.secrets-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.secret-tier,
+.secret-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--bg);
+  color: var(--text-dim);
+}
+
+.secret-tier.pro,
+.secret-status.active {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.secret-status.claimed {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.secret-status.revoked,
+.secret-status.expired {
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+}
+
+.secrets-created {
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.secrets-created p {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.secrets-list {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.secret-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.secret-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.secret-row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.secret-row-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secret-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+
+.secret-row-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.secret-row-meta.claim {
+  color: var(--text);
+}
+
+.secret-ua {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secret-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.btn.danger {
+  color: var(--danger-soft-fg);
+}
+
+.secrets-turnstile {
+  margin: 1rem 0;
+}
+
+@media (max-width: 700px) {
+  .secret-row {
+    flex-direction: column;
+  }
+
+  .secret-row-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media print {
+  .share-header,
+  .share-footer,
+  .share-reveal,
+  .share-warning,
+  .share-curtain,
+  .share-text-wrap,
+  .share-images {
+    display: none !important;
+  }
+
+  .share-print-note {
+    display: block;
+  }
+}
+
+.secrets-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.secrets-modal {
+  width: min(460px, 100%);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
+}
+
+.secrets-modal h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.secrets-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
 }

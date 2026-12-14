@@ -279,6 +279,30 @@ Backoff is `min(base × 2^(attempt-1), max)` plus jitter, and a server `Retry-Af
 
 Failures arrive as `SyncError` (`status`, `retryAfterMs`, `.throttled`) rather than as prose, so `errorMessage` can tell a *pause* from a *failure*. A 429 reads as "changes are saved locally and will upload in about 30s", because the change is not lost — the scheduler is holding it.
 
+## One-time secrets (self-destructing shares)
+
+The first slice is shipped; `labs/prd-secrets.md` is the product contract and `labs/prd-tiers.md` the entitlement docket. Native wrappers stay parked (`labs/prd-native.md`).
+
+**Shape.** A secret is a `GSEC1` binary container (text + multiple images) encrypted with AES-GCM under a random file key. Images are re-encoded through a canvas before encryption, which strips EXIF/GPS metadata and applies orientation; GIFs pass through unchanged so their animation survives (GIF has no EXIF/GPS block). The file key is wrapped twice: HKDF from the URL key (fragment, never sent) and, optionally, PBKDF2 from a password. The server receives only ciphertext plus `SHA-256(fileKey)` as a key check. A wrong URL key or password fails that check before the claim, so a mistyped secret is not burned.
+
+**Routes.** `functions/api/secrets/`:
+- `POST /api/secrets` create (entitlement bearer; server accepts client-generated ids)
+- `GET /api/secrets/:id/key` public wrapped-key metadata
+- `POST /api/secrets/:id/claim` one-time claim (claim lease + `claimId` retry)
+- `POST /api/secrets/:id/password` creator password change/removal (version conflict 409)
+- `POST /api/secrets/:id/revoke`, `DELETE /api/secrets/:id`
+- `POST /api/secrets/status` creator receipts (claim time, IP, UA, country, views)
+- `GET /api/secrets/quota`, `POST /api/secrets/enroll`, `POST /api/secrets/session`, `POST /api/secrets/upgrade`
+- `POST /api/secrets/sweep` token-guarded payload cleanup
+
+**Expiry.** The hosted creator desk offers finite TTLs only (15m, 1h, 6h, 24h, 3d, 7d). The relay API still accepts `X-Gistry-Expires-At: 0` (unlimited) for self-hosted and CLI callers; a free-tier unlimited secret would otherwise occupy storage until claimed or revoked.
+
+**Payload storage.** `GISTRY_SECRETS` R2 binding when present, otherwise the D1 `payload` column (base64). R2 rows keep `object_key` and a null `payload`; D1 rows keep bytes in `payload`, capped at `D1_PAYLOAD_MAX_BYTES` (1 MB) because base64 inflation would blow the D1 row limit — larger payloads need R2 and get a clear 413. R2 object keys carry a random suffix, so two creates that collide on a client-chosen id cannot overwrite each other's bytes before the D1 uniqueness check. The client refuses a decrypt whose byte length disagrees with the metadata `size`. Claimed/expired bytes are deleted by `sweep` after the 60s claim lease; rows remain as creator tombstones. Pages Functions have no scheduled event, so `.github/workflows/maintenance.yml` calls the sweep with `GISTRY_MAINTENANCE_TOKEN` (a missing token is a visible skip, not an open door).
+
+**Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a no-sync device enrolls with Turnstile when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
+
+**Surfaces.** `/s/<id>#k=...` is the public reveal page (`src/components/SharePage.tsx`): reveal-not-visit, password, image save, best-effort blur/print curtain. `/secrets` is the standalone creator desk (`src/components/SecretsPage.tsx`): optional Turnstile, create, local registry, copy/change password/revoke/delete, receipts. `public/_redirects` scoped rewrites serve both paths; the app burger links to the desk. The registry is local-only in this slice (`src/lib/secrets-registry.ts`); `mergeSecretRegistries` is the LWW map ready to ride the sync payload with tombstones.
+
 ## Gotchas
 
 ### 1. Same Passphrase + Same chainId = Same Key
@@ -362,6 +386,10 @@ Two traps the maintenance script's self-check caught before they reached prod:
 
 `bun run db:maintain:check` pins all three against a real SQLite fixture; run it whenever the maintenance SQL changes.
 
+### 9. Standalone pages must hydrate storage before reading
+
+`stGetString` in browser mode reads the in-memory map that `ensureStorageReady()` fills from IndexedDB. The app shell calls it during boot, but `/secrets` and `/s/<id>` render outside `App`, so a standalone page that reads `stGetString` at render time sees an empty map even when IndexedDB holds data. `SecretsPage` therefore calls `ensureStorageReady()` in an effect before loading the local secret registry, and `connect()` awaits it before reading `gistory_chain_id` / `gistory_write_secret`. Without that, a direct visit to `/secrets` silently lost the creator registry on reload and enrolled a new device token instead of reusing the sync chain. Pinned textually by `tests/secrets-smoke.ts` §Client wiring.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:
@@ -415,6 +443,10 @@ Rules worth keeping:
 | `src/sync/qos.ts` | Client QoS: `backoffDelay` + `SyncQos` (debounce, coalesce, retry) |
 | `src/sync/errors.ts` | User-facing sync error messages (pure) |
 | `src/sync/bg-sync.ts` | Background-sync plumbing: subscribe/unsubscribe, relay config probe, `revalidateWakeTarget` (boot re-POST) |
+| `src/lib/secrets.ts` | GSEC1 codec, AES-GCM/PBKDF2/HKDF, create/reveal/password flows, entitlement calls |
+| `src/lib/secrets-registry.ts` | Local creator registry + `mergeSecretRegistries` LWW map (sync-ready) |
+| `src/components/SharePage.tsx` | Public `/s/<id>#k=...` reveal page (reveal-not-visit, password, curtain) |
+| `src/components/SecretsPage.tsx` | Standalone `/secrets` creator desk (enroll/session, create, list, receipts) |
 | `src/sw/sw.ts` | Service worker SOURCE — wake path (pull/merge/push, BroadcastChannel nudge); bundled to `dist/sw.js` |
 | `src/ui/view-state.tsx` | `ViewStateProvider` / `useViewState` — the synced arrangement API |
 | `src/ui/sortable.tsx` | `SortableProvider` / `SortableRow` / `SortableHandle` — pointer + keyboard drag |
@@ -428,11 +460,15 @@ Rules worth keeping:
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
+| `functions/_shared/secrets.ts` | Secret id/claim validation, R2/D1 payload store, entitlements, pro code, maintenance token |
+| `functions/api/secrets/` | Create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, sweep |
+| `migrations/0006_secrets.sql` | `secrets` + `secret_entitlements` schema |
 | `schema.sql` | Flattened D1 schema for a fresh build |
 | `migrations/` | Versioned schema history (`bun run db:migrate:*`) |
 | `scripts/db-migrate.mjs` | Migration runner: applies pending files, records checksums |
 | `scripts/db-maintain.mjs` | D1 maintenance: prune rate_limits, blob retention, live-test cleanup, stale devices, stale wake targets (`--subs-days`); `--check` self-verifies the SQL on in-memory SQLite |
 | `tests/sync-smoke.ts` | End-to-end smoke test (bun + in-memory SQLite) |
+| `tests/secrets-smoke.ts` | Secrets end-to-end: GSEC1, image privacy wiring, claim/password/race, sweep, quotas, tiers (`bun run secrets:smoke`) |
 | `packs/public/sync-relay-shapes/` | Crashtest pack: 13 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by `packstruct@1.1.0` (EXACT pin — `packstruct lint packs --deep`, the family lane) |
 | `crashtest.config.js` | Crashtest run root — native env.d1 FakeD1 plan + the pack's vocabulary, incl. the accepted-risk bounds (a bound gone false is a CI finding) |
 | `crashtest/` | Handlers bundle entry (`handlers-entry.ts` → `handlers.mjs`, built before every run). The hand-built `node:sqlite` D1 fixture was retired on crashtest v1.1.0 — FakeD1 v0.2/v0.3 covers every statement the relay runs; oracles read the same binding via a first-request capture |
@@ -461,9 +497,10 @@ Rules worth keeping:
 - **TypeScript 5.9's typed arrays.** `Uint8Array` is generic over its backing buffer, so a helper annotated `Uint8Array` widens to `Uint8Array<ArrayBufferLike>`; WebCrypto's `BufferSource` accepts only `ArrayBuffer`-backed views. Copy at the crypto boundary (`new Uint8Array(bytes)`) rather than casting, and keep the code compiling on both 5.6 and 5.9. TypeScript 7 is blocked until `typescript-eslint` peers on it (Dependabot ignores the major).
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
 - **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
 - Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
+- Secrets smoke test: `bun run secrets:smoke` (real GSEC1 crypto + real Pages Functions on in-memory SQLite). It covers create/reveal, image privacy wiring (canvas EXIF/GPS strip), standalone IndexedDB hydration, wrong-key no-burn, password change/version conflict, claim race, revoke/delete, expiry, the token-guarded sweep over D1 and R2, quota enforcement, free/pro limits, and chain session auth.
 - Full stack locally: `bun run db:migrate:local` then `npx wrangler pages dev dist`
 - Deploy: Cloudflare Pages Git integration; `/sync` binding is configured in the Pages dashboard (Settings -> Bindings -> D1 database -> `GISTRY_DB`), never in git
 - Tail logs: `npx wrangler pages deployment tail`

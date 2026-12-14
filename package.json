@@ -117,7 +117,8 @@
     "icons:adopt": "node scripts/adopt-icons.mjs",
     "lint:prestruct-pins": "node scripts/check-prestruct-pins.cjs",
     "audit:html": "poststruct audit dist",
-    "lint:docs:frontmatter": "poststruct audit --module frontmatter"
+    "lint:docs:frontmatter": "poststruct audit --module frontmatter",
+    "secrets:smoke": "bun tests/secrets-smoke.ts"
   },
   "overrides": {
     "prestruct": {

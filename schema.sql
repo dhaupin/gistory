@@ -73,3 +73,48 @@ CREATE TABLE IF NOT EXISTS attachments (
 
 CREATE INDEX IF NOT EXISTS idx_attachments_chain_created
   ON attachments (chain_id, created_at);
+
+-- One-time share metadata and entitlement tokens (migrations/0006_secrets.sql).
+-- Payload bytes live in R2 when bound; `payload` is the D1 fallback.
+CREATE TABLE IF NOT EXISTS secrets (
+  id                 TEXT PRIMARY KEY,
+  object_key         TEXT NOT NULL,
+  payload            TEXT,
+  size               INTEGER NOT NULL,
+  key_check          TEXT NOT NULL,
+  wrapped_key        TEXT NOT NULL,
+  password_required  INTEGER NOT NULL DEFAULT 0,
+  creator_subject    TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'active',
+  version            INTEGER NOT NULL DEFAULT 1,
+  created_at         INTEGER NOT NULL,
+  expires_at         INTEGER,
+  claimed_at         INTEGER,
+  claim_id           TEXT,
+  claim_ip           TEXT,
+  claim_ua           TEXT,
+  claim_country      TEXT,
+  views              INTEGER NOT NULL DEFAULT 0,
+  payload_deleted_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_creator_status
+  ON secrets (creator_subject, status);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_expires
+  ON secrets (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_secrets_claimed
+  ON secrets (claimed_at);
+
+CREATE TABLE IF NOT EXISTS secret_entitlements (
+  token_hash  TEXT PRIMARY KEY,
+  subject     TEXT NOT NULL,
+  tier        TEXT NOT NULL DEFAULT 'free',
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  last_seen   INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_secret_entitlements_subject
+  ON secret_entitlements (subject);

@@ -95,6 +95,8 @@ jobs:
         run: bun run typecheck
       - name: Sync smoke test
         run: bun run sync:smoke
+      - name: Secrets smoke test
+        run: bun run secrets:smoke
       - name: Migration history check
         run: bun run db:migrate:check
       - name: Maintenance SQL check
@@ -165,3 +167,27 @@ jobs:
       - name: Apply maintenance
         if: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && !inputs.census }}
         run: bun run db:maintain:remote -- --keep "${KEEP_BLOBS}" --days "${STALE_DAYS}"
+
+      # The relay cannot delete R2 objects from a D1 SQL sweep, so the daily
+      # job also calls the token-guarded payload sweeper. Without the token the
+      # step is a visible skip, not a failure: a self-hoster may prefer to run
+      # it from their own cron.
+      - name: Sweep one-time-secret payloads
+        if: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && !inputs.census }}
+        env:
+          GISTRY_SITE_URL: ${{ vars.GISTRY_SITE_URL || 'https://gistory.creadev.org' }}
+          GISTRY_MAINTENANCE_TOKEN: ${{ secrets.GISTRY_MAINTENANCE_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${GISTRY_MAINTENANCE_TOKEN}" ]; then
+            echo "::notice title=Secret payload sweep skipped::GISTRY_MAINTENANCE_TOKEN is not set."
+            exit 0
+          fi
+          test -n "${GISTRY_SITE_URL}" || { echo "::error::GISTRY_SITE_URL is empty."; exit 1; }
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            body="$(curl -fsS -X POST "${GISTRY_SITE_URL%/}/api/secrets/sweep" \
+              -H "Authorization: Bearer ${GISTRY_MAINTENANCE_TOKEN}" \
+              -H "Content-Type: application/json" --data '{}')"
+            echo "${body}"
+            printf '%s' "${body}" | grep -q '"processed":100' || break
+          done

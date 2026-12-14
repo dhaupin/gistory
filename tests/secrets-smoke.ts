@@ -1,0 +1,661 @@
+/**
+ * Secrets smoke test — `bun run secrets:smoke`
+ *
+ * Real client crypto, real Pages Functions, real SQLite. No network, no
+ * Cloudflare account, no R2 account (the fake bucket is in-memory; the D1
+ * fallback is exercised separately).
+ */
+
+import { Database } from 'bun:sqlite'
+import { readFileSync, readdirSync } from 'node:fs'
+import {
+  SecretsError,
+  changeSecretPassword,
+  createSecret,
+  decodeSecretContainer,
+  deleteSecretRecord,
+  deriveWrapKey,
+  encodeSecretContainer,
+  enrollDevice,
+  fetchQuota,
+  fetchSecretKey,
+  fetchSecretStatus,
+  newClaimId,
+  newFileKey,
+  newSecretId,
+  newUrlKey,
+  openSecret,
+  parseSecretUrl,
+  revealSecret,
+  revokeSecret,
+  sealSecret,
+  secretKeyCheck,
+  sessionChain,
+  upgradeEntitlement,
+  unwrapFileKey,
+  wrapFileKey,
+  type SecretPayload,
+} from '../src/lib/secrets'
+import { newWriteSecret } from '../src/sync/agent'
+import { hashWriteSecret } from '../functions/_shared/sync'
+import { SECRET_LEASE_MS } from '../functions/_shared/secrets'
+import { onRequestPost as createPost } from '../functions/api/secrets/index'
+import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
+import { onRequestPost as sessionPost } from '../functions/api/secrets/session'
+import { onRequestGet as quotaGet } from '../functions/api/secrets/quota'
+import { onRequestPost as statusPost } from '../functions/api/secrets/status'
+import { onRequestGet as keyGet } from '../functions/api/secrets/[id]/key'
+import { onRequestPost as claimPost } from '../functions/api/secrets/[id]/claim'
+import { onRequestPost as passwordPost } from '../functions/api/secrets/[id]/password'
+import { onRequestPost as revokePost } from '../functions/api/secrets/[id]/revoke'
+import { onRequestPost as sweepPost } from '../functions/api/secrets/sweep'
+import { onRequestPost as upgradePost } from '../functions/api/secrets/upgrade'
+import { onRequestDelete as deleteHandler } from '../functions/api/secrets/[id]'
+
+// --- tiny harness ------------------------------------------------------------
+
+let passed = 0
+const failures: string[] = []
+
+function check(name: string, cond: boolean, detail = '') {
+  if (cond) {
+    passed++
+    console.log(`  \x1b[32m✓\x1b[0m ${name}`)
+  } else {
+    failures.push(detail ? `${name} — ${detail}` : name)
+    console.log(`  \x1b[31m✗\x1b[0m ${name}${detail ? ` — ${detail}` : ''}`)
+  }
+}
+
+function section(title: string) {
+  console.log(`\n\x1b[1m${title}\x1b[0m`)
+}
+
+async function expectStatus(promise: Promise<unknown>, status: number): Promise<SecretsError | null> {
+  try {
+    await promise
+    return null
+  } catch (err) {
+    if (err instanceof SecretsError && err.status === status) return err
+    return null
+  }
+}
+
+async function expectCode(promise: Promise<unknown>, code: string): Promise<SecretsError | null> {
+  try {
+    await promise
+    return null
+  } catch (err) {
+    if (err instanceof SecretsError && err.code === code) return err
+    return null
+  }
+}
+
+// --- real SQLite, built from the real migrations ----------------------------
+
+const sqlite = new Database(':memory:')
+const migrationsDir = new URL('../migrations/', import.meta.url)
+for (const file of readdirSync(migrationsDir).filter(f => f.endsWith('.sql')).sort()) {
+  sqlite.exec(readFileSync(new URL(file, migrationsDir), 'utf8'))
+}
+
+const db = {
+  prepare(query: string) {
+    let bound: unknown[] = []
+    const stmt = {
+      bind(...values: unknown[]) {
+        bound = values
+        return stmt
+      },
+      async first() {
+        return sqlite.query(query).get(...(bound as any[])) ?? null
+      },
+      async all() {
+        return { results: sqlite.query(query).all(...(bound as any[])) }
+      },
+      async run() {
+        sqlite.query(query).run(...(bound as any[]))
+        return { success: true }
+      },
+    }
+    return stmt
+  },
+}
+
+const env: Record<string, unknown> = { GISTRY_DB: db }
+
+// --- route the client's fetch() at the real handlers ------------------------
+
+function routeFor(method: string, pathname: string): { handler: any; params: Record<string, string> } | null {
+  const parts = pathname.split('/').filter(Boolean)
+  if (parts[0] !== 'api' || parts[1] !== 'secrets') return null
+
+  if (parts.length === 2) {
+    if (method === 'POST') return { handler: createPost, params: {} }
+    return null
+  }
+
+  if (parts.length === 3) {
+    const id = parts[2]
+    if (method === 'DELETE' && !['enroll', 'session', 'quota', 'status'].includes(id)) {
+      return { handler: deleteHandler, params: { id } }
+    }
+    if (id === 'enroll' && method === 'POST') return { handler: enrollPost, params: {} }
+    if (id === 'session' && method === 'POST') return { handler: sessionPost, params: {} }
+    if (id === 'quota' && method === 'GET') return { handler: quotaGet, params: {} }
+    if (id === 'status' && method === 'POST') return { handler: statusPost, params: {} }
+    if (id === 'sweep' && method === 'POST') return { handler: sweepPost, params: {} }
+    if (id === 'upgrade' && method === 'POST') return { handler: upgradePost, params: {} }
+    return null
+  }
+
+  if (parts.length === 4) {
+    const id = parts[2]
+    const action = parts[3]
+    if (action === 'key' && method === 'GET') return { handler: keyGet, params: { id } }
+    if (action === 'claim' && method === 'POST') return { handler: claimPost, params: { id } }
+    if (action === 'password' && method === 'POST') return { handler: passwordPost, params: { id } }
+    if (action === 'revoke' && method === 'POST') return { handler: revokePost, params: { id } }
+  }
+
+  return null
+}
+
+;(globalThis as any).fetch = async (input: any, init?: any) => {
+  const request =
+    input instanceof Request
+      ? input
+      : new Request(new URL(String(input), 'https://local.test'), init)
+  const url = new URL(request.url)
+  const route = routeFor(request.method, url.pathname)
+  if (!route) return new Response('not found', { status: 404 })
+  return route.handler({ request, env, params: route.params })
+}
+
+const payload: SecretPayload = {
+  text: 'hello one-time world',
+  images: [
+    { mime: 'image/png', name: 'one.png', bytes: new Uint8Array([1, 2, 3, 4]) },
+    { mime: 'image/jpeg', name: 'two.jpg', bytes: new Uint8Array([9, 8, 7]) },
+  ],
+}
+
+async function claimRaw(id: string, keyCheck: string, claimId: string): Promise<Response> {
+  return fetch(`https://local.test/api/secrets/${id}/claim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keyCheck, claimId }),
+  })
+}
+
+async function makeSecret(token: string, overrides: Record<string, unknown> = {}) {
+  return createSecret({
+    token,
+    payload,
+    origin: 'https://local.test',
+    ...overrides,
+  })
+}
+
+// --- tests -------------------------------------------------------------------
+
+section('GSEC1 container')
+{
+  const encoded = encodeSecretContainer(payload)
+  const decoded = decodeSecretContainer(encoded)
+  check('text survives', decoded.text === payload.text)
+  check('both images survive', decoded.images.length === 2)
+  check('image bytes survive', decoded.images[0].bytes.length === 4 && decoded.images[0].bytes[3] === 4)
+  check('image name survives', decoded.images[1].name === 'two.jpg')
+
+  const corrupt = encoded.slice()
+  corrupt[0] = 0
+  let threw = false
+  try {
+    decodeSecretContainer(corrupt)
+  } catch (err) {
+    threw = err instanceof SecretsError && err.code === 'bad_container'
+  }
+  check('bad magic is refused', threw)
+}
+
+section('File-key wrap and payload seal')
+{
+  const id = newSecretId()
+  const urlKey = newUrlKey()
+  const fileKey = newFileKey()
+  const wrapKey = await deriveWrapKey(urlKey, id)
+  const wrapped = await wrapFileKey(fileKey, wrapKey)
+  const unwrapped = await unwrapFileKey(wrapped, wrapKey)
+  check('wrap round-trips', unwrapped.length === 32 && unwrapped.every((b, i) => b === fileKey[i]))
+
+  const wrongWrap = await deriveWrapKey(newUrlKey(), id)
+  const wrong = await expectCode(unwrapFileKey(wrapped, wrongWrap), 'wrong_password')
+  check('wrong URL key cannot unwrap', wrong !== null)
+
+  const passwordWrap = await deriveWrapKey(urlKey, id, 'correct horse')
+  const passwordWrapped = await wrapFileKey(fileKey, passwordWrap)
+  const passwordUnwrapped = await unwrapFileKey(passwordWrapped, passwordWrap)
+  check('password wrap round-trips', passwordUnwrapped.length === 32)
+
+  const ciphertext = await sealSecret(payload, fileKey)
+  const opened = await openSecret(ciphertext, fileKey)
+  check('seal round-trips', opened.text === payload.text && opened.images.length === 2)
+  check('key check is a SHA-256 hex', /^[0-9a-f]{64}$/.test(await secretKeyCheck(fileKey)))
+}
+
+section('Enrollment, create, reveal')
+const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
+{
+  check('free enrollment returns a token', ent.token.length >= 20)
+  check('free enrollment is free', ent.tier === 'free')
+  check('free limits match the table', ent.limits.activeSecrets === 25)
+
+  const big: SecretPayload = { text: 'x'.repeat(1_100_000), images: [] }
+  const refused = await expectStatus(
+    createSecret({ token: ent.token, payload: big, origin: 'https://local.test' }),
+    413,
+  )
+  check('oversized D1 fallback is refused', refused !== null)
+
+  const created = await makeSecret(ent.token)
+  check('create returns a client id', /^[A-Za-z0-9_-]{16,64}$/.test(created.id))
+  check('URL uses /s/<id>', created.url.includes(`/s/${created.id}`))
+  check('URL keeps the key in the fragment', created.url.includes('#k='))
+  const parts = parseSecretUrl(created.url)
+  check('parseSecretUrl reads the id', parts.id === created.id)
+  check('parseSecretUrl reads the key', parts.urlKey.length === 43)
+
+  const key = await fetchSecretKey(created.id)
+  check('key metadata has no payload', key.status === 'active' && !key.passwordRequired)
+  check('key metadata has a version', key.version === 1)
+
+  const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
+  check('reveal returns the text', revealed.payload.text === payload.text)
+  check('reveal returns both images', revealed.payload.images.length === 2)
+
+  const second = await expectStatus(revealSecret({ id: created.id, urlKey: parts.urlKey }), 410)
+  check('second reveal is gone', second !== null)
+
+  const retry = await claimRaw(created.id, created.keyCheck, revealed.claimId)
+  check('same-claim retry inside the lease is idempotent', retry.status === 200)
+  check('claim response is not cacheable', retry.headers.get('cache-control') === 'no-store')
+  const retryBytes = new Uint8Array(await retry.arrayBuffer())
+  const retryPayload = await openSecret(retryBytes, created.fileKey)
+  check('idempotent retry returns the same plaintext', retryPayload.text === payload.text)
+}
+
+section('Wrong key does not burn')
+{
+  const created = await makeSecret(ent.token)
+  const wrong = await claimRaw(created.id, '0'.repeat(64), newClaimId())
+  check('wrong key check is refused', wrong.status === 403)
+  const wrongLink = await expectCode(
+    revealSecret({ id: created.id, urlKey: 'a'.repeat(43) }),
+    'wrong_key',
+  )
+  check('wrong URL key cannot unwrap', wrongLink !== null)
+  const status = await fetchSecretStatus(ent.token, [created.id])
+  check('wrong key leaves the secret active', status[0]?.status === 'active')
+  const parts = parseSecretUrl(created.url)
+  const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
+  check('right key still reveals', revealed.payload.text === payload.text)
+}
+
+section('Password wrap and password change')
+{
+  const created = await makeSecret(ent.token, { password: 'old password' })
+  const parts = parseSecretUrl(created.url)
+  check('password flag rides the URL', parts.passwordRequired)
+
+  const noPassword = await expectCode(
+    revealSecret({ id: created.id, urlKey: parts.urlKey }),
+    'password_required',
+  )
+  check('missing password is refused', noPassword !== null)
+
+  const wrongPassword = await expectCode(
+    revealSecret({ id: created.id, urlKey: parts.urlKey, password: 'wrong' }),
+    'wrong_password',
+  )
+  check('wrong password cannot unwrap', wrongPassword !== null)
+
+  const changedVersion = await changeSecretPassword({
+    token: ent.token,
+    id: created.id,
+    urlKey: parts.urlKey,
+    fileKey: created.fileKey,
+    password: 'new password',
+    version: created.version,
+  })
+  check('password change bumps the version', changedVersion === 2)
+
+  const oldPassword = await expectCode(
+    revealSecret({ id: created.id, urlKey: parts.urlKey, password: 'old password' }),
+    'wrong_password',
+  )
+  check('old password stops working', oldPassword !== null)
+
+  const revealed = await revealSecret({
+    id: created.id,
+    urlKey: parts.urlKey,
+    password: 'new password',
+  })
+  check('new password reveals', revealed.payload.text === payload.text)
+}
+
+section('Password version conflict')
+{
+  const created = await makeSecret(ent.token, { password: 'first' })
+  const parts = parseSecretUrl(created.url)
+  const first = await changeSecretPassword({
+    token: ent.token,
+    id: created.id,
+    urlKey: parts.urlKey,
+    fileKey: created.fileKey,
+    password: 'second',
+    version: created.version,
+  })
+  check('first change wins', first === 2)
+  const stale = await expectStatus(
+    changeSecretPassword({
+      token: ent.token,
+      id: created.id,
+      urlKey: parts.urlKey,
+      fileKey: created.fileKey,
+      password: 'third',
+      version: created.version,
+    }),
+    409,
+  )
+  check('stale version is refused', stale !== null)
+}
+
+section('Creator status and cross-subject isolation')
+{
+  const created = await makeSecret(ent.token)
+  const before = await fetchSecretStatus(ent.token, [created.id])
+  check('creator sees active', before[0]?.status === 'active')
+  check('creator sees version 1', before[0]?.version === 1)
+
+  const other = await enrollDevice({ deviceId: 'device-smoke-other' })
+  const invisible = await fetchSecretStatus(other.token, [created.id])
+  check('another subject cannot list it', invisible.length === 0)
+  const otherRevoke = await expectStatus(revokeSecret(other.token, created.id), 403)
+  check('another subject cannot revoke it', otherRevoke !== null)
+
+  const parts = parseSecretUrl(created.url)
+  await revealSecret({ id: created.id, urlKey: parts.urlKey })
+  const after = await fetchSecretStatus(ent.token, [created.id])
+  check('creator sees claimed', after[0]?.status === 'claimed')
+  check('creator sees a claim timestamp', Number(after[0]?.claimedAt) > 0)
+  check('creator sees views', Number(after[0]?.views) === 1)
+}
+
+section('Revoke and delete')
+{
+  const created = await makeSecret(ent.token)
+  await revokeSecret(ent.token, created.id)
+  const key = await expectStatus(fetchSecretKey(created.id), 410)
+  check('revoked key endpoint is gone', key !== null)
+  const status = await fetchSecretStatus(ent.token, [created.id])
+  check('creator sees revoked', status[0]?.status === 'revoked')
+
+  await deleteSecretRecord(ent.token, created.id)
+  const gone = await fetchSecretStatus(ent.token, [created.id])
+  check('delete removes the record', gone.length === 0)
+}
+
+section('Expiry')
+{
+  const created = await makeSecret(ent.token, { expiresAt: Date.now() + 120_000 })
+  await db
+    .prepare('UPDATE secrets SET expires_at = ? WHERE id = ?')
+    .bind(Date.now() - 1, created.id)
+    .run()
+  const key = await expectStatus(fetchSecretKey(created.id), 410)
+  check('expired key endpoint is gone', key !== null)
+  const parts = parseSecretUrl(created.url)
+  const reveal = await expectStatus(revealSecret({ id: created.id, urlKey: parts.urlKey }), 410)
+  check('expired claim is gone', reveal !== null)
+  const change = await expectStatus(
+    changeSecretPassword({
+      token: ent.token,
+      id: created.id,
+      urlKey: parts.urlKey,
+      fileKey: created.fileKey,
+      version: created.version,
+    }),
+    410,
+  )
+  check('expired password change is refused', change !== null)
+}
+
+section('Sweep')
+{
+  const unauthorised = await fetch('https://local.test/api/secrets/sweep', { method: 'POST' })
+  check('sweep is hidden without a token', unauthorised.status === 404)
+
+  env.GISTRY_MAINTENANCE_TOKEN = 'smoke-maintenance'
+  const created = await makeSecret(ent.token)
+  const parts = parseSecretUrl(created.url)
+  await revealSecret({ id: created.id, urlKey: parts.urlKey })
+  await db
+    .prepare('UPDATE secrets SET claimed_at = ? WHERE id = ?')
+    .bind(Date.now() - SECRET_LEASE_MS - 1000, created.id)
+    .run()
+
+  const swept = await fetch('https://local.test/api/secrets/sweep', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer smoke-maintenance' },
+  })
+  check('authorised sweep runs', swept.status === 200)
+  const row = (await db
+    .prepare('SELECT payload, payload_deleted_at FROM secrets WHERE id = ?')
+    .bind(created.id)
+    .first()) as { payload: string | null; payload_deleted_at: number | null } | null
+  check('sweep clears the claimed payload', row !== null && row.payload === null)
+  check('sweep stamps payload_deleted_at', row !== null && row.payload_deleted_at !== null)
+
+  const revoked = await makeSecret(ent.token)
+  await revokeSecret(ent.token, revoked.id)
+  await fetch('https://local.test/api/secrets/sweep', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer smoke-maintenance' },
+  })
+  const revokedRow = (await db
+    .prepare('SELECT payload, payload_deleted_at FROM secrets WHERE id = ?')
+    .bind(revoked.id)
+    .first()) as { payload: string | null; payload_deleted_at: number | null } | null
+  check('sweep clears a revoked payload', revokedRow !== null && revokedRow.payload === null)
+
+  const expired = await makeSecret(ent.token)
+  await db
+    .prepare('UPDATE secrets SET expires_at = ? WHERE id = ?')
+    .bind(Date.now() - 1, expired.id)
+    .run()
+  await fetch('https://local.test/api/secrets/sweep', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer smoke-maintenance' },
+  })
+  const expiredRow = (await db
+    .prepare('SELECT status, payload FROM secrets WHERE id = ?')
+    .bind(expired.id)
+    .first()) as { status: string; payload: string | null } | null
+  check('sweep marks an expired secret', expiredRow !== null && expiredRow.status === 'expired')
+  check('sweep clears an expired payload', expiredRow !== null && expiredRow.payload === null)
+
+  delete env.GISTRY_MAINTENANCE_TOKEN
+}
+
+section('Claim race')
+{
+  const created = await makeSecret(ent.token)
+  const [a, b] = await Promise.all([
+    claimRaw(created.id, created.keyCheck, newClaimId()),
+    claimRaw(created.id, created.keyCheck, newClaimId()),
+  ])
+  const statuses = [a.status, b.status].sort((x, y) => x - y)
+  check('one racer wins', statuses[0] === 200 && statuses[1] === 410, statuses.join(','))
+}
+
+section('Client wiring')
+{
+  const page = readFileSync(new URL('../src/components/SecretsPage.tsx', import.meta.url), 'utf8')
+  const helper = readFileSync(new URL('../src/lib/image-normalize.ts', import.meta.url), 'utf8')
+  const client = readFileSync(new URL('../src/lib/secrets.ts', import.meta.url), 'utf8')
+  const normalizeAt = page.indexOf('normalizeSecretImage(file)')
+  const encryptAt = page.indexOf('const created = await createSecret')
+  check('creator desk normalizes each image', normalizeAt >= 0)
+  check('normalization happens before encryption', normalizeAt >= 0 && encryptAt > normalizeAt)
+  check(
+    'normalization re-encodes through a canvas',
+    helper.includes('createImageBitmap') &&
+      helper.includes('drawImage') &&
+      helper.includes('toBlob'),
+  )
+  check('GIF animation is passed through', helper.includes("file.type === 'image/gif'"))
+  check(
+    'standalone creator hydrates IndexedDB before reading the registry',
+    page.includes('ensureStorageReady') &&
+      /void ensureStorageReady\(\)\.then\(\(\) => \{[\s\S]*loadSecretRegistry\(\)/.test(page),
+  )
+  check(
+    'secrets connect waits for storage before reading the chain',
+    /await ensureStorageReady\(\)[\s\S]*stGetString\('gistory_chain_id'\)/.test(page),
+  )
+  check(
+    'creator status refresh chunks ids at the server limit',
+    client.includes('offset += 100'),
+  )
+}
+
+section('R2 payload path')
+{
+  const bucket = {
+    store: new Map<string, ArrayBuffer>(),
+    async put(key: string, value: ArrayBuffer) {
+      this.store.set(key, value)
+    },
+    async get(key: string) {
+      const value = this.store.get(key)
+      return value ? { arrayBuffer: async () => value } : null
+    },
+    async delete(key: string) {
+      this.store.delete(key)
+    },
+  }
+  env.GISTRY_SECRETS = bucket
+
+  const created = await makeSecret(ent.token)
+  const row = (await db
+    .prepare('SELECT object_key, payload FROM secrets WHERE id = ?')
+    .bind(created.id)
+    .first()) as { object_key: string; payload: string | null } | null
+  check('R2 stores the bytes', row !== null && bucket.store.has(row.object_key))
+  check('R2 row has no D1 payload', row !== null && row.payload === null)
+
+  const parts = parseSecretUrl(created.url)
+  const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
+  check('R2 claim decrypts', revealed.payload.text === payload.text)
+
+  env.GISTRY_MAINTENANCE_TOKEN = 'smoke-maintenance'
+  await db
+    .prepare('UPDATE secrets SET claimed_at = ? WHERE id = ?')
+    .bind(Date.now() - SECRET_LEASE_MS - 1000, created.id)
+    .run()
+  const sweep = await fetch('https://local.test/api/secrets/sweep', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer smoke-maintenance' },
+  })
+  check('sweep runs with the maintenance token', sweep.status === 200)
+  check('sweep deletes the R2 object', !bucket.store.has(row!.object_key))
+  delete env.GISTRY_MAINTENANCE_TOKEN
+  delete env.GISTRY_SECRETS
+}
+
+section('Quota and tiers')
+{
+  const quota = await fetchQuota(ent.token)
+  check('quota reports free', quota.tier === 'free')
+  check('quota reports the free cap', quota.limits.activeSecrets === 25)
+  check('quota reports usage', Number(quota.usage.activeSecrets) >= 0)
+
+  env.GISTRY_PRO_CODE = 'SMOKE-PRO'
+  const pro = await enrollDevice({ deviceId: 'device-smoke-pro', proCode: 'SMOKE-PRO' })
+  check('pro code upgrades the tier', pro.tier === 'pro')
+  check('pro limits are larger', pro.limits.activeSecrets > quota.limits.activeSecrets)
+  const badPro = await expectStatus(
+    enrollDevice({ deviceId: 'device-smoke-bad-pro', proCode: 'NOPE' }),
+    403,
+  )
+  check('wrong pro code is refused', badPro !== null)
+
+  const upgraded = await upgradeEntitlement(ent.token, 'SMOKE-PRO')
+  check('existing entitlement upgrades in place', upgraded.tier === 'pro')
+  check('upgraded limits are larger', upgraded.limits.activeSecrets > quota.limits.activeSecrets)
+  const afterUpgrade = await fetchQuota(ent.token)
+  check('quota reflects the upgrade', afterUpgrade.tier === 'pro')
+  const badUpgrade = await expectStatus(upgradeEntitlement(ent.token, 'NOPE'), 403)
+  check('wrong upgrade code is refused', badUpgrade !== null)
+  delete env.GISTRY_PRO_CODE
+
+  const chainId = 'smoke-chain-1234'
+  const writeSecret = newWriteSecret()
+  await db
+    .prepare('INSERT INTO chains (id, created_at, version, push_hash) VALUES (?, ?, ?, ?)')
+    .bind(chainId, Date.now(), 1, await hashWriteSecret(writeSecret))
+    .run()
+  const session = await sessionChain({ chainId, writeSecret })
+  check('session returns a chain subject', session.subject === `chain:${chainId}`)
+  const badSession = await expectStatus(
+    sessionChain({ chainId, writeSecret: 'a'.repeat(43) }),
+    403,
+  )
+  check('wrong chain write secret is refused', badSession !== null)
+}
+
+section('Active-secret quota is enforced')
+{
+  const quotaEnt = await enrollDevice({ deviceId: 'device-smoke-quota' })
+  const subject = 'device:device-smoke-quota'
+  for (let i = 0; i < 25; i++) {
+    await db
+      .prepare(
+        `INSERT INTO secrets
+           (id, object_key, payload, size, key_check, wrapped_key, password_required,
+            creator_subject, status, version, created_at, expires_at)
+         VALUES (?, ?, NULL, 0, ?, ?, 0, ?, 'active', 1, ?, NULL)`,
+      )
+      .bind(
+        `quota-secret-${String(i).padStart(4, '0')}`,
+        `secrets/quota-${i}`,
+        'a'.repeat(64),
+        'a'.repeat(20) + '.' + 'b'.repeat(20),
+        subject,
+        Date.now(),
+      )
+      .run()
+  }
+  const blocked = await expectStatus(makeSecret(quotaEnt.token), 403)
+  check('25 active secrets blocks the 26th', blocked !== null)
+  check('the quota error names the limit', blocked?.code === 'active_secrets', blocked?.code)
+  await db.prepare('DELETE FROM secrets WHERE creator_subject = ? AND id LIKE ?').bind(subject, 'quota-secret-%').run()
+}
+
+section('Unauthenticated create')
+{
+  const unauth = await expectStatus(
+    createSecret({ token: 'not-a-real-token', payload, origin: 'https://local.test' }),
+    401,
+  )
+  check('missing entitlement is refused', unauth !== null)
+}
+
+// --- report ------------------------------------------------------------------
+
+console.log(`\n${passed} passed, ${failures.length} failed`)
+if (failures.length) {
+  console.error(failures.map(f => `- ${f}`).join('\n'))
+  process.exit(1)
+}
