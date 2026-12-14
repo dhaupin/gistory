@@ -67,7 +67,9 @@ export async function deriveKey(passphrase: string, salt: string): Promise<Crypt
   )
 
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' },
+    // Copy into an ArrayBuffer-backed view: TS 5.9 types TextEncoder's output
+    // as Uint8Array<ArrayBufferLike>, which WebCrypto's BufferSource refuses.
+    { name: 'PBKDF2', salt: new Uint8Array(enc.encode(salt)), iterations: 100000, hash: 'SHA-256' },
     keyMaterial,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -75,7 +77,9 @@ export async function deriveKey(passphrase: string, salt: string): Promise<Crypt
   )
 }export async function encryptPayload(data: unknown, key: CryptoKey): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const plaintext = await encodeSyncPayload(data)
+  // Same narrowing as the salt: the helper's return annotation widens to
+  // Uint8Array<ArrayBufferLike> under TS 5.9, and WebCrypto wants ArrayBuffer.
+  const plaintext = new Uint8Array(await encodeSyncPayload(data))
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
@@ -87,10 +91,12 @@ export async function deriveKey(passphrase: string, salt: string): Promise<Crypt
 export async function decryptPayload<T = unknown>(payload: string, key: CryptoKey): Promise<T> {
   const [iv64, data64] = payload.split('.')
   if (!iv64 || !data64) throw new Error('malformed ciphertext')
+  // `base642buf`'s return annotation widens to Uint8Array<ArrayBufferLike>
+  // under TS 5.9; copy into the ArrayBuffer-backed view WebCrypto accepts.
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: base642buf(iv64) },
+    { name: 'AES-GCM', iv: new Uint8Array(base642buf(iv64)) },
     key,
-    base642buf(data64),
+    new Uint8Array(base642buf(data64)),
   )
   return JSON.parse(await decodeSyncPayload(plaintext)) as T
 }

@@ -167,8 +167,10 @@ export async function encryptWake(
   p256dhB64url: string,
   authB64url: string,
 ): Promise<Uint8Array> {
-  const uaPublic = b64urlDecode(p256dhB64url)
-  const authSecret = b64urlDecode(authB64url)
+  // Copy into ArrayBuffer-backed views: TS 5.9 types b64urlDecode's return as
+  // Uint8Array<ArrayBufferLike>, which WebCrypto's BufferSource refuses.
+  const uaPublic = new Uint8Array(b64urlDecode(p256dhB64url))
+  const authSecret = new Uint8Array(b64urlDecode(authB64url))
 
   // 1. Salt (16) + ephemeral sender keys. Public point: 04 || X || Y (65).
   const salt = crypto.getRandomValues(new Uint8Array(16))

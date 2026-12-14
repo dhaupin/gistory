@@ -89,7 +89,9 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
 
   const subscription = await registration.pushManager.subscribe({
     userVisibleOnly: true, // Chrome hard-requires the flag; it is not a promise to show anything
-    applicationServerKey: urlBase64ToUint8Array(config.publicKey),
+    // Copy into an ArrayBuffer-backed view (TS 5.9's Uint8Array<ArrayBufferLike>
+    // is not a BufferSource); the key is ~65 bytes.
+    applicationServerKey: new Uint8Array(urlBase64ToUint8Array(config.publicKey)),
   })
 
   const json = subscription.toJSON() as {
