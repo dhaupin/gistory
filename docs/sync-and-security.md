@@ -29,7 +29,7 @@ Three facts worth knowing:
 
 - **A chain needs a write secret, not just an id.** Reading a chain only ever took the passphrase; *writing* to one needs the random secret minted by whatever device created the chain. It travels in the pairing token (`GS1-…`), and the relay only ever sees its SHA-256 hash.
 - **Deletes are tombstones.** A deletion carries `deletedAt` timestamps that merge by max across devices; a newer edit can resurrect a deleted item, and a confirmed delete wins place against stale copies.
-- **Conflict resolution is timestamp-based.** Two devices editing the same item resolve by newest edited time, with the larger device id as a deterministic tie-breaker. Clock skew between your devices shifts which edit wins; it never loses data outright.
+- **Conflict resolution is timestamp-based.** Two devices editing the same item resolve by newest edited time. Equal timestamps break on a hash of the record's content, so every device reaches the same answer without knowing which one sent it. Clock skew between your devices shifts which edit wins; it never loses data outright.
 
 ## What the relay defends against
 

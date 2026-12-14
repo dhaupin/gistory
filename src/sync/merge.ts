@@ -5,8 +5,11 @@
 // reconcile it item-by-item:
 //
 //   1. Later timestamp wins (updatedAt ?? createdAt).
-//   2. Equal timestamps are broken by sender device id (lexicographically
-//      larger wins), so both devices pick the same winner.
+//   2. Equal timestamps break on the lexicographically greater canonical-JSON
+//      SHA-256 of the record (memstruct SPEC §4.2). The hash is a function of
+//      the record alone, so every device picks the same winner without
+//      knowing which device sent it — convergence holds for any number of
+//      devices and any merge order.
 //   3. Deletions are carried as tombstones (id -> deletedAt). A tombstone
 //      hides an item unless the item was edited AFTER the deletion, in which
 //      case the edit resurrects it.
@@ -15,6 +18,7 @@
 
 import type { Message, MessagesByThread, Project, Thread } from '../lib/models'
 import { normalizeVariables, type Variables } from '../lib/variables'
+import { pickRecord } from './order'
 import { emptyView, mergeView, type ViewState } from './view-state'
 
 export interface DeletedRegistry {
@@ -89,17 +93,6 @@ function itemTime(item: { updatedAt?: number; createdAt?: number }): number {
   return item.updatedAt ?? item.createdAt ?? 0
 }
 
-function incomingWins(
-  incomingTs: number,
-  localTs: number,
-  sender: string,
-  myDeviceId: string,
-): boolean {
-  if (incomingTs > localTs) return true
-  if (incomingTs < localTs) return false
-  return sender > myDeviceId
-}
-
 interface Syncable {
   id: string
   createdAt?: number
@@ -109,8 +102,6 @@ interface Syncable {
 function mergeList<T extends Syncable>(
   local: T[],
   incoming: T[],
-  sender: string,
-  myDeviceId: string,
   tombstones: Record<string, number>,
 ): T[] {
   const map = new Map<string, T>()
@@ -129,7 +120,7 @@ function mergeList<T extends Syncable>(
       map.set(item.id, item)
       continue
     }
-    if (incomingWins(itemTime(item), itemTime(existing), sender, myDeviceId)) {
+    if (pickRecord(existing, item) === item) {
       map.set(item.id, item)
     }
   }
@@ -140,8 +131,6 @@ function mergeList<T extends Syncable>(
 function mergeMessages(
   local: MessagesByThread,
   incoming: MessagesByThread,
-  sender: string,
-  myDeviceId: string,
   tombstones: Record<string, number>,
 ): MessagesByThread {
   const threadIds = new Set([...Object.keys(local), ...Object.keys(incoming)])
@@ -166,9 +155,8 @@ function mergeMessages(
       }
       // Compare the last edit time (falling back to createdAt for messages
       // created before edits carried an updatedAt), not just createdAt —
-      // otherwise a content edit only wins if the editor's deviceId sorts
-      // higher and can be silently reverted.
-      if (incomingWins(itemTime(msg), itemTime(existing), sender, myDeviceId)) {
+      // otherwise a content edit can be silently reverted.
+      if (pickRecord(existing, msg) === msg) {
         map.set(msg.id, msg)
       }
     }
@@ -184,16 +172,16 @@ function mergeMessages(
 
 /**
  * Merge the saved-variables map, per key by LWW exactly like view-state:
- * an entry is replaced whole by its newer `updatedAt`, equal timestamps break
- * on the larger sender deviceId. Deletion is carried INSIDE the entry as
- * `deletedAt` (with `updatedAt` bumped to the deletion time), so a newer
- * edit resurrection works without any separate registry.
+ * an entry is replaced whole by the memstruct total order (clock, then content
+ * hash). Deletion is carried INSIDE the entry as `deletedAt` (with `updatedAt`
+ * bumped to the deletion time), so a newer edit resurrection works without any
+ * separate registry.
  */
 export function mergeVariables(
   local?: Variables | null,
   incoming?: Variables | null,
-  sender = '',
-  myDeviceId = '',
+  _sender = '',
+  _myDeviceId = '',
 ): Variables {
   const l = normalizeVariables(local)
   const i = incoming ? normalizeVariables(incoming) : undefined
@@ -201,13 +189,7 @@ export function mergeVariables(
   const merged: Variables = { ...l }
   for (const [key, incomingEntry] of Object.entries(i)) {
     const localEntry = merged[key]
-    if (!localEntry) {
-      merged[key] = incomingEntry
-      continue
-    }
-    if (incomingEntry.updatedAt > localEntry.updatedAt) {
-      merged[key] = incomingEntry
-    } else if (incomingEntry.updatedAt === localEntry.updatedAt && sender > myDeviceId) {
+    if (!localEntry || pickRecord(localEntry, incomingEntry) === incomingEntry) {
       merged[key] = incomingEntry
     }
   }
@@ -215,7 +197,7 @@ export function mergeVariables(
 }
 
 /**
- * Merge the singleton settings object. Same LWW + deviceId tie-break as items,
+ * Merge the singleton settings object. Same memstruct total order as items,
  * compared on `updatedAt`. A tie with only one side carrying a value prefers
  * that side, so a device that has set a preference wins over one that never
  * touched settings even if their clocks agree exactly.
@@ -223,8 +205,8 @@ export function mergeVariables(
 export function mergeSettings(
   local?: SyncSettings,
   incoming?: SyncSettings,
-  sender = '',
-  myDeviceId = '',
+  _sender = '',
+  _myDeviceId = '',
 ): SyncSettings {
   const l = local || {}
   const i = incoming || {}
@@ -234,30 +216,28 @@ export function mergeSettings(
   if (it < lt) return l
   if (l.timeZone == null && i.timeZone != null) return i
   if (l.timeZone != null && i.timeZone == null) return l
-  return sender > myDeviceId ? i : l
+  return pickRecord(l, i) === i ? i : l
 }
 
-/** Merge one decrypted remote payload into the local dataset. */
+/**
+ * Merge one decrypted remote payload into the local dataset.
+ *
+ * The third argument is accepted for source compatibility and ignored: the
+ * tie-break is a function of the record, not of the sender (memstruct §4.2).
+ */
 export function mergePayload(
   local: SyncData,
   remote: SyncPayload,
-  myDeviceId: string,
+  _myDeviceId?: string,
 ): SyncData {
-  const sender = remote.senderDeviceId || ''
   const deleted: DeletedRegistry = {
     threads: mergeRegistry(local.deleted.threads, remote.deleted?.threads),
     projects: mergeRegistry(local.deleted.projects, remote.deleted?.projects),
     messages: mergeRegistry(local.deleted.messages, remote.deleted?.messages),
   }
 
-  const threads = mergeList(local.threads, remote.threads || [], sender, myDeviceId, deleted.threads)
-  const messages = mergeMessages(
-    local.messages,
-    remote.messages || {},
-    sender,
-    myDeviceId,
-    deleted.messages,
-  )
+  const threads = mergeList(local.threads, remote.threads || [], deleted.threads)
+  const messages = mergeMessages(local.messages, remote.messages || {}, deleted.messages)
 
   // Drop message arrays whose thread no longer exists. A device that deleted a
   // thread pushes a tombstone, but every *other* device still carries that
@@ -271,17 +251,11 @@ export function mergePayload(
 
   return {
     deleted,
-    view: mergeView(local.view ?? emptyView(), remote.view, sender, myDeviceId),
-    settings: mergeSettings(local.settings, remote.settings, sender, myDeviceId),
-    variables: mergeVariables(local.variables, remote.variables, sender, myDeviceId),
+    view: mergeView(local.view ?? emptyView(), remote.view),
+    settings: mergeSettings(local.settings, remote.settings),
+    variables: mergeVariables(local.variables, remote.variables),
     threads,
-    projects: mergeList(
-      local.projects,
-      remote.projects || [],
-      sender,
-      myDeviceId,
-      deleted.projects,
-    ),
+    projects: mergeList(local.projects, remote.projects || [], deleted.projects),
     messages,
   }
 }

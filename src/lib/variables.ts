@@ -8,10 +8,10 @@
 // thread — e.g. a per-project "client name").
 //
 // Sync story: the whole map rides inside the sync payload as `SyncData.variables`
-// and merges **per key** by LWW on `updatedAt` with the same deviceId
-// tie-break as view-state and settings — mirroring `mergeView` deliberately,
-// because a variable edit on one device can never clobber an edit to another
-// variable made concurrently on a second device.
+// and merges **per key** by LWW on `updatedAt` with the same memstruct total
+// order as view-state and settings (clock, then content hash) — mirroring
+// `mergeView` deliberately, because a variable edit on one device can never
+// clobber an edit to another variable made concurrently on a second device.
 //
 // Deletion is a tombstone *inside* the entry (`deletedAt`), not the key's
 // absence: absent keys carry no information about how fresh they are, so two

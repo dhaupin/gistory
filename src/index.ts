@@ -32,6 +32,18 @@ export {
   type SyncPayload,
   type SyncSettings,
 } from './sync/merge'
+export {
+  canonicalize,
+  contentHash,
+  isVisible,
+  mergeStores,
+  pickRecord,
+  recordClock,
+  sha256Hex,
+  type MemstructRecord,
+  type MemstructStore,
+} from './sync/order'
+export { default as syncProfile, type SyncProfile } from './sync/profile'
 export * from './lib/variables'
 export * from './lib/models'
 export { describeDecryptFailures, errorMessage, type DecryptFailureInput } from './sync/errors'

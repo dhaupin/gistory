@@ -6,6 +6,7 @@ This file documents deep mechanics for anyone working on the codebase.
 
 - **Prose flow (#49).** Living prose never hard-wraps at commit time: paragraphs flow, and `scripts/unwrap-prose.cjs` joins hard-wrapped prose without touching frontmatter, fences, indented code, tables, headings, thematic breaks, or HTML blocks. Dated history keeps its era wording.
 - **Pins, never floats (packstruct#69).** Every GitHub Action `uses:` names a 40-hex commit SHA (tag kept in the trailing comment), never `@v4`/`@v1`. `npm run lint:pins` (`scripts/check-action-pins.cjs`) refuses a floating ref, so the rule is mechanical; it rides the `prepublishOnly` gate (after `lint`) and CI. New pins take the family canon SHA the sibling repos already carry.
+- **memstruct owns the merge contract (#69).** gistory binds packstruct's `sync` profile: `src/sync/profile.ts` exports `{ merge(local, remote) }`, the total order lives in `src/sync/order.ts`, and `tests/sync-smoke.ts` §2g runs memstruct's five `audit-merge` cases both ways. The tie-break is the record's canonical-JSON SHA-256, never the sender device id — a device id is not part of the record, so it cannot grade a golden fixture. `memstruct` is a devDependency (the validator), never a runtime dependency; the mirror in `order.ts` ships the same math.
 
 **The walk-exit rule** (the promotion rule, family law 2026-10-28, eyestruct@70dfbea): a manual walk is not done until nothing it found is uncommissioned. A probe that only ever lived in prose is a one-mortem; the walk's exit criterion is that every finding became permanent in the same session (a battery leg, a pack verdict row, or a named docket row) so future walks only see fresh ground. Walks DISCOVER classes; the battery REMEMBERS them.
 
@@ -72,19 +73,21 @@ This means:
 When two devices have the same item modified:
 
 ```typescript
-// src/sync/merge.ts (incomingWins)
-if (incomingTs > localTs) return incoming
-if (incomingTs < localTs) return local
-return senderDeviceId > myDeviceId ? incoming : local   // deterministic tie-break
+// src/sync/order.ts (pickRecord)
+if (clockA !== clockB) return clockA > clockB ? a : b
+const ha = contentHash(a), hb = contentHash(b)   // canonical JSON -> SHA-256
+return ha > hb ? a : b                           // deterministic tie-break
 ```
 
 Messages whose thread is not in the merged thread list are **dropped**. Without this, every device that had not yet seen the delete kept re-pushing that thread's messages and they accumulated in every later payload forever.
 
 Rules:
-1. **Later timestamp wins** (trusts clock)
-2. **Tie-breaker**: lexicographically larger deviceId wins (deterministic)
+1. **Later timestamp wins** (trusts clock; `clock = max(updatedAt ?? createdAt, deletedAt ?? 0)`)
+2. **Tie-breaker**: the greater canonical-JSON SHA-256 wins, a function of the record alone
 
-Deletions are carried as tombstones (`id → deletedAt`) that merge by max timestamp; a newer edit resurrects a deleted item. Merge lives in `src/sync/merge.ts` and is pure (unit-tested by `bun run sync:smoke`).
+The tie-break used to be "larger sender deviceId wins". That could not survive the memstruct contract: the device id is not part of the record, so a record with no sender metadata (a golden fixture, an import, a second merge path) could not be merged deterministically. The content hash needs nothing but the record, so every replica — and every language — reaches the same answer. The sender argument is still accepted and ignored for source compatibility.
+
+Deletions are carried as tombstones (`id → deletedAt`) that merge by max timestamp; a newer edit resurrects a deleted item. Merge lives in `src/sync/merge.ts`, the total order in `src/sync/order.ts`, and both are pure (unit-tested by `bun run sync:smoke`, which runs memstruct's conformance cases both ways).
 
 Drawback: Clock skew can cause issues. Future: vector clocks could fix.
 
@@ -287,7 +290,7 @@ key = await deriveKey(passphrase, chainId)
 
 Historically this salted with the deviceId, which made every device derive a different key and broke sync entirely (each device could only decrypt its own blobs). If you ever need per-device keys again, you need a key-wrapping step first — do not simply change the salt back.
 
-The deviceId is still used for: identifying the author of a blob (so pulls can filter out your own changes) and as the deterministic tie-breaker in merges.
+The deviceId is still used for identifying the author of a blob (so pulls can filter out your own changes). It is no longer a merge tie-breaker — that is the record's content hash (`src/sync/order.ts`), so the merge never needs to know who sent a record.
 
 ### 2. Sequence Watermarks
 Pulls are a single indexed query, not a per-sequence walk:
@@ -314,7 +317,7 @@ Conflict resolution uses timestamps. If devices have wrong clocks:
 Winners follow clock. Future: vector clocks or Lamport timestamps can fix.
 
 ### 4. Message edits carry their own `updatedAt`
-Threads and projects have always had `updatedAt`, but `Message` originally only had `createdAt`. Since `updateMessage` changed `content` without touching any timestamp, two devices holding the same message compared equal times and the merge fell back to the deviceId tie-break — so a content edit only won when the editor's deviceId happened to sort higher, and could be silently reverted. `Message` now has an optional `updatedAt`, `updateMessage` sets it, and `mergeMessages` compares `updatedAt ?? createdAt` (for both the tombstone check and the win check). The fallback keeps messages saved before this change mergeable.
+Threads and projects have always had `updatedAt`, but `Message` originally only had `createdAt`. Since `updateMessage` changed `content` without touching any timestamp, two devices holding the same message compared equal times and the merge fell back to a tie-break — so a content edit could be silently reverted. `Message` now has an optional `updatedAt`, `updateMessage` sets it, and `mergeMessages` compares `updatedAt ?? createdAt` (for both the tombstone check and the win check). The fallback keeps messages saved before this change mergeable.
 
 ### 5. Import merges by id, and never resurrects a tombstone
 `importData` merges threads/projects/messages by id. Messages used to be concatenated, so re-importing the same backup duplicated every message; they are now folded into an id-keyed map (keeping the most recently edited copy). `importData` also accepts the local tombstone registry so importing a backup does not resurrect something deleted on this device.
@@ -324,7 +327,7 @@ Threads, messages, and projects can all be **pinned**, **reordered by dragging**
 
 **Pinning** is not a separate channel: `togglePinThread`, `togglePinMessage`, and `togglePinProject` each flip `pinned`, set or clear `pinnedAt`, and bump `updatedAt`. The merge already replaces whole items by LWW on `updatedAt ?? createdAt`, so the newest pin state wins on every device with **no merge change**. Keep that invariant if you add another pinnable kind; a toggle that forgets to bump `updatedAt` looks correct locally and loses the merge.
 
-**Drag order and collapse** live in `src/sync/view-state.ts` — a `ViewState` keyed by item id, shipped inside the normal sync payload as `SyncData.view`. Each entry is replaced **as a whole** by LWW on its own `updatedAt`, with the same deviceId tie-break as content. It is deliberately *not* on the item models: a reorder rewrites one map key, so it can never clobber a concurrent rename of that thread.
+**Drag order and collapse** live in `src/sync/view-state.ts` — a `ViewState` keyed by item id, shipped inside the normal sync payload as `SyncData.view`. Each entry is replaced **as a whole** by the same memstruct total order as content (clock, then content hash). It is deliberately *not* on the item models: a reorder rewrites one map key, so it can never clobber a concurrent rename of that thread.
 
 Keys are **namespaced by the surface that owns them**, not all bare item ids:
 
@@ -404,7 +407,9 @@ Rules worth keeping:
 |------|---------|
 | `src/App.tsx` | Main state, sync lifecycle, merge wiring, pin toggle |
 | `src/sync/agent.ts` | Client encryption, push/pull, pairing codes |
-| `src/sync/merge.ts` | Pure merge logic (LWW + tie-break + tombstones) |
+| `src/sync/order.ts` | memstruct total order: clock, canonical JSON, SHA-256 tie-break, `mergeStores` |
+| `src/sync/profile.ts` | packstruct `sync` profile entry — default `{ merge(local, remote) }` |
+| `src/sync/merge.ts` | Pure merge logic (LWW + content tie-break + tombstones) |
 | `src/ui/sort.ts` | Sort options + `sortPinnedFirst` (rank → pin → sort) + thread/message/project sorters |
 | `src/sync/view-state.ts` | Synced arrangement: ranks + collapsed flags, merge + rank maths |
 | `src/sync/qos.ts` | Client QoS: `backoffDelay` + `SyncQos` (debounce, coalesce, retry) |
@@ -454,10 +459,10 @@ Rules worth keeping:
 
 - **Typecheck: `bun run typecheck`.** Two passes, deliberately: `tsc -b` for `src/`, then `tsc -p tsconfig.functions.json` for the Pages Functions. `functions/` is **not** in the root `include`. The app has always run `strict: false`, and under `strict: false` `strictNullChecks` is off, which means discriminated unions (`{ ok: true } | { ok: false }`) can no longer be narrowed on their discriminant. `guards.ts` narrows on exactly that, so compiling the server in the root config would demand `as` casts all over it and throw away the very checking this is for. The relay is five routes plus two shared modules where a type error is a 500 for every user, so it gets the stricter pass instead of the looser one. If you add a guard helper that returns a discriminated union, it will typecheck in `tsconfig.functions.json` and *fail* in the root config — that asymmetry is intended.
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
-- **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency), `bun run sync:smoke`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
+- **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
-- Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed)
+- Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
 - Full stack locally: `bun run db:migrate:local` then `npx wrangler pages dev dist`
 - Deploy: Cloudflare Pages Git integration; `/sync` binding is configured in the Pages dashboard (Settings -> Bindings -> D1 database -> `GISTRY_DB`), never in git
 - Tail logs: `npx wrangler pages deployment tail`
