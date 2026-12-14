@@ -37,15 +37,11 @@ export default function CommandPalette(props: PaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  // Every open starts a fresh search with the input focused.
+  // App mounts this component per open, so initial state is already fresh;
+  // only the focus needs a commit hook. Focus after mount, not during render.
   useEffect(() => {
-    if (props.open) {
-      setQuery('')
-      setActive(0)
-      // Focus after mount (the overlay renders in the same commit).
-      requestAnimationFrame(() => inputRef.current?.focus())
-    }
-  }, [props.open])
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }, [])
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase()
@@ -101,10 +97,14 @@ export default function CommandPalette(props: PaletteProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, props.threads, props.projects, props.open])
 
-  // Keep the highlight inside the list as it shrinks and grows.
+  // Derive the visible highlight instead of writing state from an effect: the
+  // list can shrink under the cursor, and the clamp is a render calculation.
+  const activeIndex = items.length ? Math.min(active, items.length - 1) : 0
+
+  // Keep the highlighted row in view for keyboard users.
   useEffect(() => {
-    if (active >= items.length) setActive(Math.max(0, items.length - 1))
-  }, [items.length, active])
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, items])
 
   if (!props.open) return null
 
@@ -119,19 +119,14 @@ export default function CommandPalette(props: PaletteProps) {
       props.onClose()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActive(i => Math.min(i + 1, items.length - 1))
+      setActive(Math.min(activeIndex + 1, items.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive(i => Math.max(i - 1, 0))
+      setActive(Math.max(activeIndex - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      runItem(items[active])
+      runItem(items[activeIndex])
     }
-  }
-
-  // Keep the highlighted row in view for keyboard users.
-  if (listRef.current) {
-    listRef.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -164,8 +159,8 @@ export default function CommandPalette(props: PaletteProps) {
             <button
               key={item.key}
               role="option"
-              aria-selected={i === active}
-              className={`palette-item${i === active ? ' active' : ''}`}
+              aria-selected={i === activeIndex}
+              className={`palette-item${i === activeIndex ? ' active' : ''}`}
               onClick={() => runItem(item)}
               onMouseEnter={() => setActive(i)}
             >
@@ -177,7 +172,7 @@ export default function CommandPalette(props: PaletteProps) {
               {item.key.startsWith('nav-trash') && <Trash2 size={13} className="palette-item-icon" aria-hidden="true" />}
               <span className="palette-item-label">{item.label}</span>
               <span className="palette-item-hint">{item.hint}</span>
-              {i === active && <CornerDownLeft size={12} className="palette-enter" aria-hidden="true" />}
+              {i === activeIndex && <CornerDownLeft size={12} className="palette-enter" aria-hidden="true" />}
             </button>
           ))}
         </div>

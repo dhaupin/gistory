@@ -135,7 +135,7 @@ function execSql(target, statements, { file = false } = {}) {
     const detail = [stderrSays && `stderr: ${stderrSays}`, stdoutSays && `stdout: ${stdoutSays}`]
       .filter(Boolean)
       .join(' | ')
-    throw new Error(`wrangler d1 ${target} failed (exit ${err.status ?? 'unknown'}): ${detail || err.message}`)
+    throw new Error(`wrangler d1 ${target} failed (exit ${err.status ?? 'unknown'}): ${detail || err.message}`, { cause: err })
   }
   // Wrangler prints its own progress lines around the JSON payload.
   const start = out.indexOf('[')

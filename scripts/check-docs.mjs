@@ -126,7 +126,7 @@ if (!existsSync(navFile)) {
 // /gistory link to a real page.
 for (const file of pages) {
   const src = readFileSync(file, 'utf8')
-  // eslint-disable-next-line no-useless-escape -- kramdown's exact escape sequence
+  // Kramdown's exact escape sequence.
   const body = src.replace(/\{\{\s*'\{\{'\s*\}\}|{{ '\{\{'' }}'/g, '{{ ').replace(/\{\{\s*'\}\}'\s*\}\}|{{ '\}\}'' }}'/g, ' }}')
   const targets = [...body.matchAll(/\]\(([^)\s]+)\)/g)].map(m => m[1])
   for (const raw of targets) {

@@ -561,9 +561,13 @@ function DevicesSettings(props: SettingsProps) {
   const [editing, setEditing] = useState(false)
   const [nameInput, setNameInput] = useState(props.myDeviceName)
 
-  useEffect(() => {
+  // Seed the editor from the current name at the moment editing starts. An
+  // effect mirroring the prop would overwrite whatever the user is typing
+  // whenever a rename lands from another device.
+  const beginRename = () => {
     setNameInput(props.myDeviceName)
-  }, [props.myDeviceName])
+    setEditing(true)
+  }
 
   const saveName = () => {
     const name = nameInput.trim()
@@ -604,7 +608,7 @@ function DevicesSettings(props: SettingsProps) {
         ) : (
           <button
             className="btn btn-secondary btn-small"
-            onClick={() => setEditing(true)}
+            onClick={beginRename}
             aria-label="Rename this device"
           >
             <Edit size={14} /> {props.myDeviceName || 'Unnamed device'}
@@ -689,7 +693,10 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
   }
 
   const BACKUP_STALE_MS = 14 * 24 * 60 * 60 * 1000
-  const backupStale = !lastExport || Date.now() - lastExport > BACKUP_STALE_MS
+  // Capture the mount clock once: a render-time Date.now() is impure, and the
+  // staleness boundary does not need to move while the settings tab is open.
+  const [mountedAt] = useState(() => Date.now())
+  const backupStale = !lastExport || mountedAt - lastExport > BACKUP_STALE_MS
   const showBackupNudge = threads.length > 0 && backupStale && !nudgeDismissed
   
   const handleExportThread = () => {

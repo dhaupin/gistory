@@ -106,7 +106,13 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const [threads, setThreads] = useState<Thread[]>(bootstrap.threads)
   const [messages, setMessages] = useState<MessagesByThread>(bootstrap.messages)
   const [projects, setProjects] = useState<Project[]>(bootstrap.projects)
-  const [currentThreadId, setCurrentThreadId] = useState('')
+  const [route, setRoute] = useState(parseRoute(typeof window !== 'undefined' ? window.location.hash : ''))
+  // The route and the board selection are two sources for the same fact, so the
+  // initial value is derived here and later route changes update it from the
+  // router callback — never from an effect that would render twice per nav.
+  const [currentThreadId, setCurrentThreadId] = useState(
+    () => route.params.threadId || bootstrap.threads[0]?.id || '',
+  )
   const [searchQuery, setSearchQuery] = useState('')
   const [darkMode, setDarkMode] = useState(() => 
     typeof localStorage !== 'undefined' && localStorage.getItem('gistory_dark') === 'true'
@@ -114,7 +120,6 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const [sort, setSort] = useState<SortState>(() => 
     parseSort(typeof localStorage !== 'undefined' ? localStorage.getItem('gistory_sort') : null)
   )
-  const [route, setRoute] = useState(parseRoute(typeof window !== 'undefined' ? window.location.hash : ''))
   const [showBurger, setShowBurger] = useState(false)
   
   // Sync state
@@ -142,6 +147,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // clobber a different variable edited concurrently on another.
   const [variables, setVariables] = useState<Variables>(loadVariables)
   const [deviceName, setDeviceName] = useState(() => stGetString('gistory_device_name') || '')
+  // The agent owns the id, but render must not read a ref. Mirror it into state
+  // whenever an agent is built (and clear it when sync is disabled).
+  const [myDeviceId, setMyDeviceId] = useState<string | null>(null)
   // Cmd+K palette + the one-time first-run tour. Both are pure UI overlays;
   // the tour flag lives in localStorage so it shows exactly once per browser.
   const [showPalette, setShowPalette] = useState(false)
@@ -409,6 +417,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       await agent.handshake()
       syncAgentRef.current = agent
       setDeviceName(agent.getDeviceName())
+      setMyDeviceId(agent.getDeviceId())
       return agent
     },
     [],
@@ -454,6 +463,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
 
   const handleDisableSync = async () => {
     syncAgentRef.current = null
+    setMyDeviceId(null)
     stSetString('gistory_sync_key', null)
     stSetString('gistory_chain_id', null)
     stSetString('gistory_write_secret', null)
@@ -537,6 +547,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         await ensureAgent(key, chain, writeSecret)
         if (cancelled) {
           syncAgentRef.current = null
+          setMyDeviceId(null)
           return
         }
         setSyncReady(true)
@@ -767,51 +778,36 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // The tour owns the first-run moment. Ctrl+K under it would let the palette
   // navigate away while the modal stays stranded underneath (both overlays
   // share one z-index and the palette sits later in the DOM, so it paints on
-  // top). The mirror ref keeps the key handler dependency-free.
-  const tourOpenRef = React.useRef(false)
-  tourOpenRef.current = showOnboarding && threads.length === 0
+  // top).
+  const tourOpen = showOnboarding && threads.length === 0
 
   // Cmd/Ctrl+K toggles the command palette from anywhere (never under the tour).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!tourOpenRef.current) setShowPalette(v => !v)
+        if (!tourOpen) setShowPalette(v => !v)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [tourOpen])
 
   const finishOnboarding = useCallback(() => {
     localStorage.setItem('gistory_onboarded', '1')
     setShowOnboarding(false)
   }, [])
 
-  // Router
+  // Router. The callback is an external event (hashchange), so writing the
+  // selection here is not a render-time or effect-time cascade.
   useEffect(() => {
     initRouter()
-    const unsub = onRouteChange(setRoute)
+    const unsub = onRouteChange(r => {
+      setRoute(r)
+      if (r.params.threadId) setCurrentThreadId(r.params.threadId)
+    })
     return () => unsub()
   }, [])
-
-  // Auto-select first thread (only when no route and no selection)
-  useEffect(() => {
-    if (!currentThreadId && threads.length > 0 && !route.params.threadId) {
-      setCurrentThreadId(threads[0].id)
-    }
-  }, [threads, currentThreadId, route.params.threadId])
-
-  // Sync currentThreadId from route. Deliberately does NOT list
-  // `currentThreadId` in its deps: this effect must react to route changes
-  // only, or it would fight the in-app thread selection every time a thread
-  // is opened from the board.
-  useEffect(() => {
-    if (route.params.threadId && route.params.threadId !== currentThreadId) {
-      setCurrentThreadId(route.params.threadId)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.params.threadId])
 
   // Persist. Safe to run unconditionally because state is hydrated from storage
   // before the first render, so this can never write a placeholder empty value.
@@ -1185,7 +1181,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           syncKey={syncKey}
           chainId={chainId}
           devices={devices}
-          myDeviceId={syncAgentRef.current?.getDeviceId() || null}
+          myDeviceId={myDeviceId}
           myDeviceName={deviceName}
           onRenameDevice={handleRenameDevice}
           lastSync={lastSync}
@@ -1242,6 +1238,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     if (currentThreadId && currentThread) {
       return (
         <ThreadView
+          key={currentThread.id}
           thread={currentThread}
           messages={messages[currentThreadId] || []}
           searchQuery={searchQuery}
@@ -1354,7 +1351,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       >
         {renderPage()}
       </Layout>
-      {showOnboarding && threads.length === 0 && (
+      {tourOpen && (
         <Onboarding
           hasThreads={threads.length > 0}
           onCreateFirst={name => { finishOnboarding(); createThread(name) }}
@@ -1362,9 +1359,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onClose={finishOnboarding}
         />
       )}
-      {!tourOpenRef.current && (
+      {showPalette && !tourOpen && (
         <CommandPalette
-          open={showPalette}
+          open
           onClose={() => setShowPalette(false)}
           threads={threads}
           projects={projects}

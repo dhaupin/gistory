@@ -87,9 +87,12 @@ export function SortableProvider({
 
   const drag = useRef<{ id: string; index: number; startY: number; rects: DOMRect[] } | null>(null)
   // Mirrors overIndex so the pointerup handler reads the latest value without
-  // re-registering its listeners on every move.
+  // re-registering its listeners on every move. Synced after commit, not during
+  // render: a ref write during render is not a render input and React forbids it.
   const overIndexRef = useRef<number | null>(null)
-  overIndexRef.current = overIndex
+  useEffect(() => {
+    overIndexRef.current = overIndex
+  }, [overIndex])
 
   const finish = useCallback(
     (commit: boolean) => {

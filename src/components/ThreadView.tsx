@@ -198,7 +198,10 @@ export default function ThreadView({
   onDeleteMessages,
   onSetMessagesPinned
 }: ThreadViewProps) {
-  const [input, setInput] = useState('')
+  // App keys this component on the thread id, so the draft is loaded once per
+  // thread at mount. Reading it in an effect after paint would flash an empty
+  // composer and let the autosave write the previous thread's text here.
+  const [input, setInput] = useState(() => loadDraft(thread.id))
   const [editingMsg, setEditingMsg] = useState<Message | null>(null)
   const [editText, setEditText] = useState('')
   const [editingThread, setEditingThread] = useState(false)
@@ -244,16 +247,6 @@ export default function ThreadView({
     sort ?? { field: 'createdAt', dir: 'desc' },
     m => view[m.id]?.rank,
   )
-
-  // Sync thread name when thread changes
-  useEffect(() => {
-    setThreadName(thread.name)
-  }, [thread.name])
-
-  // Load draft when switching threads
-  useEffect(() => {
-    setInput(loadDraft(thread.id))
-  }, [thread.id])
 
   // Autosave draft on input change (debounced)
   useEffect(() => {
@@ -428,7 +421,7 @@ export default function ThreadView({
       })
     }
     items.push(
-      { label: 'Rename', icon: <Edit size={14} />, onClick: () => setEditingThread(true) },
+      { label: 'Rename', icon: <Edit size={14} />, onClick: () => { setThreadName(thread.name); setEditingThread(true) } },
     )
     if (onFork) {
       items.push({ label: 'Fork', icon: <GitFork size={14} />, onClick: () => onFork(thread.id) })

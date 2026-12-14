@@ -10,7 +10,7 @@
 // Values are stored plain and ride the same encrypted sync as everything
 // else; the relay sees only ciphertext, as always.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Edit, Plus, Trash2, X, Check } from 'lucide-react'
 import ConfirmDialog from './ConfirmDialog'
 import { GLOBAL_SCOPE, groupVariables, liveVariables, type Variables } from '../lib/variables'
@@ -43,13 +43,9 @@ export default function VariablesManager({
   const [editValue, setEditValue] = useState('')
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
 
-  // Every open starts fresh, and a re-open from a different thread retunes
-  // the default pool.
-  useEffect(() => {
-    if (!open) return
-    setScope(defaultScope || GLOBAL_SCOPE)
-    setNewName(''); setNewValue(''); setEditing(null)
-  }, [open, defaultScope])
+  // The modal is conditionally mounted by App, so every open starts from these
+  // initializers — including the pool retuned by defaultScope. No effect is
+  // needed to reset it.
 
   // Only alive entries; groups sorted Global first, then pool name for stable
   // sections. Unassigned threads are still threads here (the map has the names).
