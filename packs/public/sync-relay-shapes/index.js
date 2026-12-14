@@ -299,7 +299,11 @@ export default {
         const registered = await post(harness, routes.handshake, await makeCreate({ chainId, deviceId: 'shape-status-owner', writeSecret: newSecret() }))
         precondition(registered.status === 200, 'status-nonmember-read', `chain with one member answered ${registered.status}`)
 
-        const res = await harness.run(routes.status, { method: 'GET', url: take(ctx, 'makeStatusUrl')({ chainId, deviceId: 'shape-status-outsider' }) })
+        // Use the REGISTERED member's device id, not an unknown one: the id is
+        // public in every pull row, so the only thing an attacker lacks is the
+        // write secret. A row-existence gate would pass this test while leaking
+        // the roster to anyone who read a pull.
+        const res = await harness.run(routes.status, { method: 'GET', url: take(ctx, 'makeStatusUrl')({ chainId, deviceId: 'shape-status-owner' }) })
         let sawNames = false
         if (res.status === 200 && typeof res.response?.json === 'function') {
           try {

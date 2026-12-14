@@ -166,6 +166,15 @@ export const POLICIES = {
 // per (scope, subject) pair; prune anything whose window closed long ago.
 const PRUNE_AFTER_MS = 10 * 60_000
 
+// The per-chain BYTE budgets are 24-hour windows, not one-minute request
+// buckets. A single 10-minute horizon deleted their rows ten minutes in, so
+// the "96MB/day" cap silently reset to 96MB per sweep — exactly the echo-loop
+// defence this table exists for. Long-window buckets are kept for the whole
+// window (plus a day of grace) and swept separately.
+const LONG_WINDOW_SCOPES = ['push-chain-bytes', 'attach-chain-bytes'] as const
+const LONG_WINDOW_KEEP_MS = 48 * 60 * 60_000
+const LONG_WINDOW_KEY_MATCH = LONG_WINDOW_SCOPES.map(scope => `key LIKE '${scope}:%'`).join(' OR ')
+
 // --- Throttle ---------------------------------------------------------------
 
 export interface LimitRow {
@@ -371,10 +380,27 @@ export async function chargeFailure(
   return consumeLimit(db, scope, subject, policy, now)
 }
 
-/** Drop buckets whose window closed long ago. Cheap, safe to run often. */
+/**
+ * Drop buckets whose window closed long ago. Cheap, safe to run often.
+ *
+ * Two statements, because the table holds two window lengths: the daily byte
+ * budgets must not be pruned at the request-bucket horizon (that reset the
+ * budget every ten minutes), while the per-minute buckets must still be
+ * evicted promptly or a flood of fresh device ids grows the table forever.
+ */
 export async function pruneLimits(db: D1Database, now = Date.now()): Promise<void> {
   await db
-    .prepare('DELETE FROM rate_limits WHERE window_start < ?')
+    .prepare(
+      `DELETE FROM rate_limits
+       WHERE window_start < ? AND (${LONG_WINDOW_KEY_MATCH})`,
+    )
+    .bind(now - LONG_WINDOW_KEEP_MS)
+    .run()
+  await db
+    .prepare(
+      `DELETE FROM rate_limits
+       WHERE window_start < ? AND NOT (${LONG_WINDOW_KEY_MATCH})`,
+    )
     .bind(now - PRUNE_AFTER_MS)
     .run()
 }

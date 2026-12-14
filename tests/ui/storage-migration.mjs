@@ -47,7 +47,10 @@ async function readIdb(page) {
     () =>
       new Promise((resolve) => {
         if (!window.indexedDB) return resolve(null)
-        const req = window.indexedDB.open('gistory', 1)
+        // Open at whatever version the app created (currently v2, which adds
+        // the attachments store). Asking for v1 throws VersionError against an
+        // existing v2 database and made every check below read as missing.
+        const req = window.indexedDB.open('gistory')
         req.onsuccess = () => {
           const db = req.result
           if (!db.objectStoreNames.contains('kv')) {

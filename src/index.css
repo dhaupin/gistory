@@ -3186,6 +3186,12 @@ textarea::placeholder {
 
 .lander-footer a {
   color: var(--text-dim);
+  /* Keep the visual line height but give the link a 32px tap target: the
+     footer is a real navigation row, and 16-20px text-height links fail the
+     harness's target-size audit on mobile. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
 }
 
 .lander-footer a:hover {
