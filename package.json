@@ -58,6 +58,7 @@
     "eyestruct": "1.5.0",
     "freestruct": "^1.5.0",
     "globals": "^15.14.0",
+    "js-yaml": "^5.6.0",
     "lucide-react": "^1.17.0",
     "packstruct": "1.1.5",
     "prestruct": "^1.6.0",

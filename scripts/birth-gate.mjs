@@ -26,7 +26,8 @@
 // Exit contract mirrors the family's framework gate: 0 = every row
 // PASS/SKIP (skips carry a named reason and never color the verdict),
 // 1 = at least one FAIL, 2 = setup. No runtime dependencies of its own:
-// the YAML parser is js-yaml, which rides package-lock transitively.
+// the YAML parser is js-yaml, declared as a devDependency so the gate never
+// depends on a transitive hoist that npm is free to nest.
 
 'use strict'
 
@@ -80,7 +81,7 @@ function checkWorkflows() {
     emit({
       state: 'FAIL',
       name: 'workflow syntax',
-      reason: 'js-yaml is not resolvable - it rides package-lock transitively; without a real parser this check cannot certify parseability',
+      reason: 'js-yaml is not resolvable - it is a declared devDependency; without a real parser this check cannot certify parseability',
     })
     // Fall through to the structural layer so the operator sees what the
     // cheap layer catches on this roll, but the verdict above stands.
