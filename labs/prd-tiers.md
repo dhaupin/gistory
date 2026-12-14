@@ -47,7 +47,7 @@ The software stays open source. The relay is the paid surface, not the client. A
 - Settings surface: plan, usage bars, limits, upgrade path.
 - Billing integration, receipts, cancellation, refunds, tax (TBD).
 - Grandfathering and migration of existing data.
-- Abuse controls: per-IP flood, Turnstile/PoW, anomaly limits.
+- Abuse controls: per-IP flood, Turnstile (proof-of-work only as a self-host fallback), anomaly limits.
 - Self-host configuration for limits and optional billing.
 
 ## 5. Dependencies
