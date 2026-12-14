@@ -13,11 +13,13 @@
 // whole content objects — a reorder touches one key, so a concurrent edit to
 // that thread's name can never be clobbered by a reorder on another device.
 //
-// Merge rule: per key, the entry with the newer `updatedAt` wins; equal
-// timestamps break on the larger sender deviceId, exactly like content, so both
-// devices independently reach the same answer.
+// Merge rule: per key, the memstruct total order decides (memstruct SPEC §4.2)
+// — the newer `updatedAt` wins, and equal timestamps break on the record's
+// canonical-JSON SHA-256, exactly like content, so every device independently
+// reaches the same answer.
 
 import { stGetString, stSetString } from './idb'
+import { pickRecord } from './order'
 
 export interface ItemView {
   /** Manual drag order. Lower sorts first. Absent = "use the natural sort". */
@@ -80,14 +82,15 @@ export function viewTime(entry?: ItemView): number {
 }
 
 /**
- * Merge an incoming view map key-by-key. `sender`/`myDeviceId` only matter for
- * the equal-timestamp tie-break, which keeps both devices in agreement.
+ * Merge an incoming view map key-by-key. The trailing arguments are accepted
+ * for source compatibility and ignored: the equal-timestamp tie-break is a
+ * function of the entry, not of the sender.
  */
 export function mergeView(
   local: ViewState,
   incoming?: Partial<ViewState> | null,
-  sender = '',
-  myDeviceId = '',
+  _sender = '',
+  _myDeviceId = '',
 ): ViewState {
   const next: ViewState = { ...local }
   if (!incoming) return next
@@ -96,13 +99,7 @@ export function mergeView(
     const candidate = normalizeView({ [key]: raw })[key]
     if (!candidate) continue
     const current = next[key]
-    if (!current) {
-      next[key] = candidate
-      continue
-    }
-    const ct = viewTime(current)
-    const nt = viewTime(candidate)
-    if (nt > ct || (nt === ct && sender > myDeviceId)) next[key] = candidate
+    if (!current || pickRecord(current, candidate) === candidate) next[key] = candidate
   }
   return next
 }

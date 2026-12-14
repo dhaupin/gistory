@@ -22,6 +22,21 @@ import {
   decryptPayload,
 } from '../src/sync/agent'
 import { emptyDeleted, mergePayload, type SyncData, type SyncPayload } from '../src/sync/merge'
+import {
+  canonicalize,
+  contentHash,
+  isVisible,
+  mergeStores,
+  pickRecord,
+  sha256Hex,
+  type MemstructStore,
+} from '../src/sync/order'
+import syncProfile from '../src/sync/profile'
+import {
+  canonicalize as memstructCanonicalize,
+  contentHash as memstructContentHash,
+  mergeStores as memstructMergeStores,
+} from 'memstruct/merge'
 import { normalizeVariables, tombstoneDeadScopes } from '../src/lib/variables'
 import { describeDecryptFailures, errorMessage } from '../src/sync/errors'
 import { SyncError, newWriteSecret, retryAfterFrom } from '../src/sync/agent'
@@ -325,23 +340,38 @@ const newer = mergePayload(
 )
 check('later timestamp wins', newer.threads[0].name === 'new')
 
-const tieWinner = mergePayload(
-  { ...base(), threads: [thread('t1', 100, 'local')] },
-  { threads: [thread('t1', 100, 'remote')], senderDeviceId: 'devZ' },
+// memstruct §4.2: equal clocks break on the greater canonical-JSON SHA-256,
+// a function of the record alone. The winner must not depend on the sender or
+// on which side is local, so the merge converges for any device and order.
+const tieLocal = thread('t1', 100, 'local')
+const tieRemote = thread('t1', 100, 'remote')
+const tieExpected = contentHash(tieLocal) > contentHash(tieRemote) ? 'local' : 'remote'
+
+const tieForward = mergePayload(
+  { ...base(), threads: [tieLocal] },
+  { threads: [tieRemote], senderDeviceId: 'devZ' },
   'devA',
 )
 check(
-  'equal timestamps break on the larger deviceId',
-  tieWinner.threads[0].name === 'remote',
-  tieWinner.threads[0].name,
+  'equal timestamps resolve to the content-hash winner',
+  tieForward.threads[0].name === tieExpected,
+  `${tieForward.threads[0].name} (expected ${tieExpected})`,
 )
 
-const tieLoser = mergePayload(
-  { ...base(), threads: [thread('t1', 100, 'local')] },
-  { threads: [thread('t1', 100, 'remote')], senderDeviceId: 'devA' },
+const tieBackward = mergePayload(
+  { ...base(), threads: [tieRemote] },
+  { threads: [tieLocal], senderDeviceId: 'devA' },
   'devZ',
 )
-check('equal timestamps keep the local copy when our id is larger', tieLoser.threads[0].name === 'local')
+check(
+  'equal timestamps converge regardless of sender or direction',
+  tieBackward.threads[0].name === tieExpected,
+  tieBackward.threads[0].name,
+)
+check(
+  'the content tie-break picks the lexicographically greater hash',
+  tieExpected === (contentHash(tieLocal) > contentHash(tieRemote) ? 'local' : 'remote'),
+)
 
 const tombstoned = mergePayload(
   { ...base(), threads: [thread('t1', 100)], deleted: emptyDeleted() },
@@ -500,21 +530,29 @@ const viewNewerWins = mergeView(
 )
 check('a newer view entry wins the merge', viewNewerWins['message:m1'].collapsed === false)
 
-const viewTieIncoming = mergeView(
-  { 'message:m1': { collapsed: true, updatedAt: 100 } },
-  { 'message:m1': { collapsed: false, updatedAt: 100 } },
+const viewTieA = { collapsed: true, updatedAt: 100 }
+const viewTieB = { collapsed: false, updatedAt: 100 }
+const viewTieExpected = pickRecord(viewTieA, viewTieB).collapsed
+const viewTieForward = mergeView(
+  { 'message:m1': viewTieA },
+  { 'message:m1': viewTieB },
   'devZ',
   'devA',
 )
-check('equal view timestamps break on the larger deviceId', viewTieIncoming['message:m1'].collapsed === false)
-
-const viewTieLocal = mergeView(
-  { 'message:m1': { collapsed: true, updatedAt: 100 } },
-  { 'message:m1': { collapsed: false, updatedAt: 100 } },
+const viewTieBackward = mergeView(
+  { 'message:m1': viewTieB },
+  { 'message:m1': viewTieA },
   'devA',
   'devZ',
 )
-check('equal view timestamps keep the local copy when our id is larger', viewTieLocal['message:m1'].collapsed === true)
+check(
+  'equal view timestamps resolve to the content-hash winner',
+  viewTieForward['message:m1'].collapsed === viewTieExpected,
+)
+check(
+  'equal view timestamps converge regardless of sender or direction',
+  viewTieBackward['message:m1'].collapsed === viewTieExpected,
+)
 
 const viewThroughPayload = mergePayload(
   { ...base(), threads: [thread('t1', 100)] },
@@ -604,12 +642,27 @@ const varLocalKept = mergePayload(
 )
 check('a local variable edit is not dragged backwards', varLocalKept.variables?.['global:label']?.value === 'new')
 
+const varTieMine = { name: 'label', value: 'mine', updatedAt: 200 }
+const varTieTheirs = { name: 'label', value: 'theirs', updatedAt: 200 }
+const varTieExpected = pickRecord(varTieMine, varTieTheirs).value
 const varTie = mergePayload(
-  { ...base(), variables: { 'global:label': { name: 'label', value: 'mine', updatedAt: 200 } } },
-  { variables: { 'global:label': { name: 'label', value: 'theirs', updatedAt: 200 } }, senderDeviceId: 'devB' },
+  { ...base(), variables: { 'global:label': varTieMine } },
+  { variables: { 'global:label': varTieTheirs }, senderDeviceId: 'devB' },
   'devA',
 )
-check('an exact variable tie breaks on the larger deviceId', varTie.variables?.['global:label']?.value === 'theirs')
+const varTieBackward = mergePayload(
+  { ...base(), variables: { 'global:label': varTieTheirs } },
+  { variables: { 'global:label': varTieMine }, senderDeviceId: 'devA' },
+  'devZ',
+)
+check(
+  'an exact variable tie resolves to the content-hash winner',
+  varTie.variables?.['global:label']?.value === varTieExpected,
+)
+check(
+  'an exact variable tie converges regardless of sender or direction',
+  varTieBackward.variables?.['global:label']?.value === varTieExpected,
+)
 
 // Deletion is a tombstone INSIDE the entry (an absent key carries no
 // freshness to merge on). A deleted entry newer than the local save hides it;
@@ -850,6 +903,106 @@ check(
   deletedThreadRemote.messages.t2?.length === 1,
   JSON.stringify(deletedThreadRemote.messages.t2?.map(m => m.id)),
 )
+
+// --- 2g. memstruct conformance (the packstruct sync profile) -----------------
+
+section('2g. memstruct conformance — the sync profile')
+
+// FIPS 180-4 vectors: the synchronous hash must match the platform's.
+check(
+  'sha256 of "abc" matches the FIPS vector',
+  sha256Hex('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  sha256Hex('abc'),
+)
+check(
+  'sha256 of the empty string matches the FIPS vector',
+  sha256Hex('') === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+)
+
+// Canonical JSON and the content hash must be byte-identical to memstruct's
+// reference: the conformance cases are pinned to its hash, so a drift here
+// would flip a tie winner silently.
+const orderSamples: unknown[] = [
+  undefined,
+  null,
+  0,
+  1,
+  -1,
+  1.5,
+  true,
+  false,
+  '',
+  'héllo 🌍',
+  [],
+  [1, 'a', null],
+  {},
+  { b: 1, a: 2 },
+  { a: [1, { z: 1, y: 2 }] },
+  { a: undefined, b: null },
+  { id: 'r2', createdAt: 100, updatedAt: 100, body: 'alpha' },
+  { id: 'r2', createdAt: 100, updatedAt: 100, body: 'beta' },
+]
+check(
+  'canonicalize agrees with memstruct on every sample shape',
+  orderSamples.every(value => canonicalize(value) === memstructCanonicalize(value)),
+)
+check(
+  'contentHash agrees with memstruct on every sample shape',
+  orderSamples.every(value => contentHash(value) === memstructContentHash(value)),
+)
+
+// The bundled cases: local/remote/expected. The harness runs the merge BOTH
+// ways — the order-independence leg that names a non-deterministic merge
+// instead of passing it.
+const caseRoot = new URL('./memstruct-cases/', import.meta.url)
+const caseNames = readdirSync(caseRoot, { withFileTypes: true })
+  .filter(entry => entry.isDirectory())
+  .map(entry => entry.name)
+  .sort()
+check('the memstruct case set is present', caseNames.length === 5, caseNames.join(','))
+
+for (const caseName of caseNames) {
+  const dir = new URL(`${caseName}/`, caseRoot)
+  const read = (file: string) => JSON.parse(readFileSync(new URL(file, dir), 'utf8'))
+  const local = read('local.json') as MemstructStore
+  const remote = read('remote.json') as MemstructStore
+  const expected = read('expected.json')
+  const forward = mergeStores(local, remote)
+  const backward = mergeStores(remote, local)
+  check(`${caseName}: forward merge equals expected`, canonicalize(forward) === canonicalize(expected))
+  check(`${caseName}: reverse merge equals expected`, canonicalize(backward) === canonicalize(expected))
+  check(
+    `${caseName}: agrees with the memstruct reference`,
+    canonicalize(forward) === canonicalize(memstructMergeStores(local, remote)),
+  )
+}
+
+// The profile binding is the shipped merge, not a parallel copy.
+check('the sync profile binds the shipped mergeStores', syncProfile.merge === mergeStores)
+
+// Associativity: three stores converge regardless of grouping.
+const storeA: MemstructStore = {
+  memstruct: 1,
+  records: [{ id: 'x', createdAt: 10, updatedAt: 10, body: 'a' }],
+}
+const storeB: MemstructStore = {
+  memstruct: 1,
+  records: [{ id: 'x', createdAt: 10, updatedAt: 10, body: 'b' }],
+}
+const storeC: MemstructStore = {
+  memstruct: 1,
+  records: [{ id: 'x', createdAt: 10, updatedAt: 30, body: 'c' }],
+}
+check(
+  'three stores merge associatively (order-independent)',
+  canonicalize(mergeStores(mergeStores(storeA, storeB), storeC)) ===
+    canonicalize(mergeStores(storeA, mergeStores(storeB, storeC))),
+)
+
+// Tombstone semantics: hidden until a later edit, then resurrected.
+const hidden = { id: 'x', createdAt: 10, updatedAt: 20, deletedAt: 20 }
+check('a tombstone hides its record', isVisible(hidden) === false)
+check('an edit after the deletion resurrects it', isVisible({ ...hidden, updatedAt: 30 }) === true)
 
 // --- 2b. importData (local backup merge) -------------------------------------
 

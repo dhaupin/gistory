@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed (2026-12-14): the merge tie-break is the record, not the sender
+
+- **Equal timestamps now break on the record's canonical-JSON SHA-256** instead of the sender's device id (memstruct SPEC §4.2). The hash is a function of the record alone, so the winner does not depend on who sent it or on which side is local — the property the packstruct `sync` profile requires. Payloads stay compatible: `mergePayload(local, remote, myDeviceId)` still accepts its third argument and ignores it, and every synced field keeps its old shape.
+- **`syncProfile` binds the packstruct `sync` profile.** `export default { merge(local, remote) }` reconciles two memstruct stores through the same total order, and `mergeStores`/`pickRecord`/`contentHash` are exported for hosts that want the primitives. The record-level merge is graded by memstruct's five `audit-merge` cases, run both ways in `tests/sync-smoke.ts` §2g; `memstruct` is a devDependency (the validator), never a runtime dependency.
+- **`src/sync/order.ts` carries the dependency-free mirror** of memstruct's reference merge, including a synchronous SHA-256. The smoke test pins it against FIPS vectors and against the installed package's `canonicalize`/`contentHash`, so a drift turns red before a tie winner can change silently.
+
 ### Changed (2026-12-02)
 
 - **The `eyestruct` devDependency moves to 1.4.0.** The EYES-ART and EYES-MEM legs now run the session-canon cut; 1.4.0 is additive, so the existing gate surface and the committed ledger read unchanged. The `ci.yml` pin comment names the exact pin the lock resolves.

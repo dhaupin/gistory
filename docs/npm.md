@@ -84,9 +84,9 @@ Every non-2xx from the relay (or a network failure) throws `SyncError`, a plain 
 
 ## Merge
 
-`mergePayload(local, remote, myDeviceId, myBase?)` folds one incoming payload into local state. The rules are the same used inside `pull()`, exposed so import and service-worker paths run the identical logic:
+`mergePayload(local, remote)` folds one incoming payload into local state. The rules are the same used inside `pull()`, exposed so import and service-worker paths run the identical logic:
 
-- Threads, projects, and messages replace whole items when the remote side is newer — `updatedAt ?? createdAt` compared on each item, falling back to a lexicographic device-id tie-break on equal timestamps.
+- Threads, projects, and messages replace whole items when the remote side is newer — `updatedAt ?? createdAt` compared on each item, falling back to the greater canonical-JSON SHA-256 of the record on equal timestamps (memstruct §4.2). The tie-break is a function of the record alone, so it does not depend on the sender or the merge direction. The old third `myDeviceId` argument is still accepted for source compatibility and ignored.
 - Deletions are tombstones (`id → deletedAt`) merged by max timestamp; a newer edit resurrects a deleted item, and a message whose thread is gone is dropped rather than floated as an orphan.
 - Settings and variables merge per key with the same LWW rules, so an optional field added in a newer package version merges into an older client's copy instead of fighting it.
 
@@ -110,7 +110,7 @@ Top-level constants: `PUSH_DEBOUNCE_MS`, `RETRY_BASE_MS`, `RETRY_MAX_MS`, plus `
 
 ## View state
 
-The arrangement layer behind dragging rows, pinning, and collapsing: a `ViewState` map of per-item `rank`/`collapsed` entries merged with the same LWW-plus-tie-break rules as content, with fractional ranks so two devices reordering different rows do not fight. Relevant exports: `applyOrder`, `applyFullOrder` (the filtered-view variant), `moveItem`, `moveWithinSubset`, `sequentialRanks`, `rankBetween`, `needsRebalance`, `viewKeyItem` (the key-namespacing helper everything touching the map must use), `pruneView`, `mergeView`, `normalizeView`, and the `ItemView`/`ViewState` types.
+The arrangement layer behind dragging rows, pinning, and collapsing: a `ViewState` map of per-item `rank`/`collapsed` entries merged with the same memstruct total order as content (clock, then content hash), with fractional ranks so two devices reordering different rows do not fight. Relevant exports: `applyOrder`, `applyFullOrder` (the filtered-view variant), `moveItem`, `moveWithinSubset`, `sequentialRanks`, `rankBetween`, `needsRebalance`, `viewKeyItem` (the key-namespacing helper everything touching the map must use), `pruneView`, `mergeView`, `normalizeView`, and the `ItemView`/`ViewState` types.
 
 ## Storage (`idb`)
 

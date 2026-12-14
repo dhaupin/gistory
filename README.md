@@ -12,6 +12,7 @@ import {
   ensureStorageReady, // IndexedDB storage, localStorage fallback
   pruneView,          // synced arrangement: ranks + collapsed states
   emptyVariables,     // global + per-thread {{variable}} pools
+  syncProfile,        // packstruct `sync` profile: { merge(local, remote) }
 } from 'gistory-sync'
 ```
 
@@ -20,7 +21,8 @@ import {
 This package is the **sync engine only** — the exact code the app and its service worker run, shipped as one ESM bundle with TypeScript declarations:
 
 - **`SyncAgent`** — derives your AES-GCM key from `passphrase + chainId` (PBKDF2), encrypts full state, pushes/pulls opaque blobs against a relay, and mints/parses `GS1-…` pairing tokens.
-- **`mergePayload`** — pure last-write-wins merge (timestamps, with a deterministic deviceId tie-breaker), tombstones for safe deletes, and view-state for synced drag-order/collapse.
+- **`mergePayload`** — pure last-write-wins merge (timestamps, then a canonical-content hash tie-breaker), tombstones for safe deletes, and view-state for synced drag-order/collapse.
+- **`syncProfile`** — the [packstruct `sync` profile](https://github.com/dhaupin/packstruct/blob/main/profiles/sync.md) entry: `{ merge(local, remote) }` reconciles two [memstruct](https://github.com/dhaupin/memstruct) stores with the same total order `mergePayload` uses. The merge contract is memstruct §4 (convergence, determinism, tombstones, monotonicity), graded by memstruct's `audit-merge` cases in `tests/sync-smoke.ts`.
 - **`SyncQos`** — the client scheduler: debounced pushes, mid-push coalescing, exponential backoff that honors the server's `Retry-After`, never drops a failed push.
 - **Storage seam** — IndexedDB with a localStorage fallback; reads `typeof indexedDB` / `typeof localStorage` at call time, so the same bundle runs in Node ≥ 18, any web worker, and the browser.
 - **Shared models** — `Thread`, `Project`, `Message`, variables, deleted registries, and the settings/variables/view merge helpers.
