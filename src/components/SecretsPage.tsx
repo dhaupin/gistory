@@ -141,6 +141,26 @@ function statusClass(status: SecretRecord['status']): string {
   return `secret-status ${status}`
 }
 
+const STATUS_LABELS: Record<SecretRecord['status'], string> = {
+  active: 'Active',
+  claimed: 'Revealed',
+  expired: 'Expired',
+  revoked: 'Revoked',
+}
+
+function statusLabel(status: SecretRecord['status']): string {
+  return STATUS_LABELS[status] || status
+}
+
+function formatAgo(ts: number | null | undefined): string {
+  if (!ts) return ''
+  const delta = Math.max(0, Date.now() - ts)
+  if (delta < 60_000) return 'just now'
+  if (delta < 60 * 60_000) return `${Math.max(1, Math.round(delta / 60_000))}m ago`
+  if (delta < 24 * 60 * 60_000) return `${Math.round(delta / (60 * 60_000))}h ago`
+  return `${Math.round(delta / (24 * 60 * 60_000))}d ago`
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KiB`
@@ -234,6 +254,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [deskNotice, setDeskNotice] = useState<string | null>(null)
+  const [statusNotice, setStatusNotice] = useState<string | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const [statusCheckedAt, setStatusCheckedAt] = useState<number | null>(null)
   const autoConnected = useRef(Boolean(token))
   const connectingRef = useRef(false)
   const creatingRef = useRef(false)
@@ -368,6 +391,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       )
       const byId = new Map(remote.map(row => [String(row.id), row]))
       let changed = false
+      const transitions: string[] = []
       // Re-read after the await: a delete, create, password edit, or merge can
       // land while the status request is in flight. Mapping the captured list
       // would resurrect a deleted record or discard a newer one.
@@ -390,6 +414,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
           views: Number(row.views) || 0,
           updatedAt: Date.now(),
         }
+        if (updated.status !== record.status) {
+          transitions.push(`${record.label || 'A secret'} is now ${statusLabel(updated.status)}`)
+        }
         if (
           updated.status !== record.status ||
           updated.version !== record.version ||
@@ -410,10 +437,18 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         saveSecretRegistry(next)
         commitRecords(next)
       }
+      if (transitions.length === 1) setStatusNotice(transitions[0])
+      else if (transitions.length > 1) {
+        setStatusNotice(
+          `${transitions.length} secrets changed status: ${transitions.slice(0, 3).join('; ')}${transitions.length > 3 ? '; …' : ''}`,
+        )
+      }
+      setStatusCheckedAt(Date.now())
+      setStatusError(null)
       await refreshQuota(token)
     } catch (err) {
       if (err instanceof SecretsError && err.status === 401) expireSession()
-      /* otherwise the next refresh or reveal will catch up */
+      else setStatusError('Could not check secret status. Showing the last known state.')
     } finally {
       refreshBusyRef.current = false
       if (!silent) setRefreshing(false)
@@ -424,6 +459,14 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     refreshStatusesRef.current = refreshStatuses
     recordsRef.current = records
   })
+
+  useEffect(() => {
+    const onOnline = () => {
+      void refreshStatusesRef.current(true)
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [])
 
   // Hydration finishes after mount; the token effect above ran while the
   // registry was still empty, so this is what gives the first live status
@@ -977,6 +1020,17 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                 <AlertTriangle size={16} aria-hidden="true" /> {deskNotice}
               </p>
             )}
+            {statusNotice && (
+              <p className="secrets-inline" role="status">
+                <ShieldCheck size={16} aria-hidden="true" /> {statusNotice}
+              </p>
+            )}
+            {statusError && (
+              <p className="secrets-inline bad" role="status">
+                <AlertTriangle size={16} aria-hidden="true" /> {statusError}
+                {statusCheckedAt ? ` Last checked ${formatAgo(statusCheckedAt)}.` : ''}
+              </p>
+            )}
             {createdInactive && (
               <p className="secrets-inline bad" role="alert">
                 <AlertTriangle size={16} aria-hidden="true" /> That link is no longer active, so its
@@ -1030,7 +1084,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                 <article key={record.id} className="secret-row">
                   <div className="secret-row-main">
                     <div className="secret-row-title">
-                      <span className={statusClass(record.status)}>{record.status}</span>
+                      <span className={statusClass(record.status)}>{statusLabel(record.status)}</span>
                       <strong>{record.label}</strong>
                     </div>
                     <div className="secret-row-meta">

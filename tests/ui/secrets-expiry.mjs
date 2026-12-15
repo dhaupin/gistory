@@ -180,6 +180,31 @@ export default async function run({ check, baseUrl, browser }) {
     await desk.context.close()
   }
 
+  // A created-link panel must disappear when a sync tombstone removes its
+  // record, not only when the status response flips it to expired.
+  {
+    const desk = await openDesk(browser, baseUrl)
+    const { page } = desk
+    await page.waitForSelector('textarea', { timeout: 15000 })
+    await page.type('textarea', 'tombstoned panel')
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(item =>
+        item.textContent.includes('Create one-time link'),
+      )
+      button?.click()
+    })
+    await page.waitForSelector('.secrets-created', { timeout: 15000 })
+    await page.evaluate(async id => {
+      const mod = await import('/src/lib/secrets-registry.ts')
+      mod.replaceSecretRegistry({ records: [], deleted: { [id]: Date.now() + 1000 } })
+    }, NEW_ID)
+    await page.waitForFunction(() => !document.querySelector('.secrets-created'), { timeout: 5000 })
+    check('a registry tombstone clears the created-link panel', true)
+
+    await page.close()
+    await desk.context.close()
+  }
+
   // A created-link panel must disappear when its record expires.
   {
     const desk = await openDesk(browser, baseUrl)

@@ -36,6 +36,10 @@ If the network dies mid-reveal, the client retries with the same claim id. A
 successful claim can be retried for a short lease, so a flaky connection does
 not turn a received secret into a lost one. After the lease, the bytes are gone.
 
+The reveal page shows the expiry time from the relay. If the secret expires
+while the page is open, the form switches to a gone message instead of offering
+a reveal that can only fail.
+
 ## What a secret can hold
 
 The payload is a `GSEC1` container: UTF-8 text plus zero or more images. Image

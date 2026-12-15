@@ -93,6 +93,36 @@ export default async function run({ check, eq, baseUrl, browser }) {
 
   {
     const { context, page } = await openWithKeyResponse(browser, baseUrl, {
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        wrappedKey: 'a.b',
+        passwordRequired: false,
+        version: 1,
+        size: 0,
+        expiresAt: Date.now() + 2500,
+        status: 'active',
+      }),
+    })
+    await page.waitForSelector('.share-expiry', { timeout: 10000 })
+    check(
+      'a live secret shows its expiry',
+      (await page.$eval('.share-expiry', el => el.textContent || '')).includes('expires'),
+    )
+    await page.waitForSelector('.share-error-block', { timeout: 5000 })
+    check(
+      'a secret expires while the page is open',
+      (await page.$eval('.share-error-block', el => el.textContent || '')).includes(
+        'expired before it was opened',
+      ),
+    )
+    eq('the reveal button is gone after expiry', (await page.$$('.share-reveal')).length, 0)
+    await page.close()
+    await context.close()
+  }
+
+  {
+    const { context, page } = await openWithKeyResponse(browser, baseUrl, {
       status: 404,
       contentType: 'text/html',
       body: '<!doctype html><title>dev server fallback</title>',

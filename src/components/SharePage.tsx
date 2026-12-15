@@ -58,6 +58,7 @@ export default function SharePage() {
   const [availability, setAvailability] = useState<'checking' | 'available'>(() =>
     parts ? 'checking' : 'available',
   )
+  const [expiresAt, setExpiresAt] = useState<number | null>(null)
   const [gone, setGone] = useState(false)
   const [status, setStatus] = useState<'idle' | 'loading' | 'revealed' | 'error'>('idle')
   const [payload, setPayload] = useState<SecretPayload | null>(null)
@@ -94,6 +95,7 @@ export default function SharePage() {
       .then(info => {
         if (cancelled) return
         setNeedsPassword(info.passwordRequired)
+        setExpiresAt(info.expiresAt)
         setAvailability('available')
       })
       .catch(err => {
@@ -118,6 +120,16 @@ export default function SharePage() {
       cancelled = true
     }
   }, [parts])
+
+  useEffect(() => {
+    if (!parts || gone || status === 'revealed' || expiresAt == null) return
+    const timer = window.setTimeout(() => {
+      setGone(true)
+      setStatus('error')
+      setError('This secret expired before it was opened.')
+    }, Math.max(0, expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [expiresAt, gone, parts, status])
 
   useEffect(() => {
     const hide = () => setCurtain(true)
@@ -242,6 +254,12 @@ export default function SharePage() {
                 copy what you need after it appears.
               </p>
             </div>
+
+            {expiresAt && (
+              <p className="share-expiry">
+                This secret expires {new Date(expiresAt).toLocaleString()}.
+              </p>
+            )}
 
             {needsPassword && (
               <label className="share-password">

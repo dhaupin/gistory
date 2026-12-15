@@ -21,6 +21,7 @@ export default async function run({ check, baseUrl, browser }) {
   const page = await context.newPage()
   let statusCalls = 0
   let quotaCalls = 0
+  let statusFails = false
 
   await page.evaluateOnNewDocument(({ id }) => {
     const now = Date.now()
@@ -63,6 +64,14 @@ export default async function run({ check, baseUrl, browser }) {
     const url = new URL(request.url())
     if (url.pathname === '/api/secrets/status') {
       statusCalls++
+      if (statusFails) {
+        void request.respond({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'status unavailable' }),
+        })
+        return
+      }
       void request.respond({
         status: 200,
         contentType: 'application/json',
@@ -108,9 +117,10 @@ export default async function run({ check, baseUrl, browser }) {
   )
   // Let the mount-time refresh settle so the periodic tick is not skipped by
   // the in-flight gate. The mount refresh is what first shows "Claimed".
-  await page.waitForFunction(
-    () => document.body.textContent.includes('Claimed') || document.body.textContent.includes('claimed'),
-    { timeout: 15000 },
+  await page.waitForFunction(() => document.querySelector('.secret-status.claimed'), { timeout: 15000 })
+  check(
+    'a status transition is announced',
+    await page.evaluate(() => document.body.textContent.includes('Live status is now Revealed')),
   )
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)))
   const interval = await page.evaluate(() => window.__gistoryIntervals[0])
@@ -132,6 +142,23 @@ export default async function run({ check, baseUrl, browser }) {
   }
   check('the periodic tick refreshes creator status', statusCalls > before, `${before} -> ${statusCalls}`)
   check('the periodic tick also refreshes quota', quotaCalls > beforeQuota, `${beforeQuota} -> ${quotaCalls}`)
+
+  // A failed tick must not silently leave the old state looking fresh.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)))
+  statusFails = true
+  const failedAt = statusCalls
+  await page.evaluate(() => {
+    for (const entry of window.__gistoryIntervals) entry.fn()
+  })
+  const failDeadline = Date.now() + 5000
+  while (statusCalls <= failedAt && Date.now() < failDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  await page.waitForFunction(
+    () => document.body.textContent.includes('Could not check secret status'),
+    { timeout: 5000 },
+  )
+  check('a failed status tick surfaces a stale-state warning', true)
 
   await page.close()
   await context.close()
