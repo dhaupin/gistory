@@ -20,6 +20,9 @@ import { copyText as copyToClipboard } from '../lib/clipboard'
 
 const IDLE_LOCK_MS = 60_000
 const PROBE_SLOW_MS = 5_000
+// Browsers clamp longer setTimeout delays to 1ms; long self-hosted TTLs need
+// chunked rechecks instead of one oversized timer.
+const MAX_TIMER_MS = 2_147_483_647
 
 function messageFor(error: SecretsError): string {
   if (error.code === 'wrong_password') return 'Wrong password. Try again.'
@@ -71,6 +74,7 @@ export default function SharePage() {
   const [copied, setCopied] = useState(false)
   const [revealedAt, setRevealedAt] = useState<number | null>(null)
   const revealing = useRef(false)
+  const revealedRef = useRef(false)
   const claimId = useRef(newClaimId())
 
   const imageUrls = useMemo(() => {
@@ -102,13 +106,13 @@ export default function SharePage() {
     }, PROBE_SLOW_MS)
     void fetchSecretKey(parts.id, 15_000)
       .then(info => {
-        if (cancelled) return
+        if (cancelled || revealedRef.current || revealing.current) return
         setNeedsPassword(info.passwordRequired)
         setExpiresAt(info.expiresAt)
         setAvailability('available')
       })
       .catch(err => {
-        if (cancelled) return
+        if (cancelled || revealedRef.current || revealing.current) return
         const secretError = err instanceof SecretsError ? err : new SecretsError('unknown', String(err))
         // A real relay refusal carries a JSON body. A dev server or a proxy
         // with no /api route answers 404 with HTML; that is not proof the
@@ -134,11 +138,18 @@ export default function SharePage() {
 
   useEffect(() => {
     if (!parts || gone || status === 'revealed' || expiresAt == null) return
-    const timer = window.setTimeout(() => {
-      setGone(true)
-      setStatus('error')
-      setError('This secret expired before it was opened.')
-    }, Math.max(0, expiresAt - Date.now()))
+    let timer = 0
+    const check = () => {
+      const remaining = expiresAt - Date.now()
+      if (remaining <= 0) {
+        setGone(true)
+        setStatus('error')
+        setError('This secret expired before it was opened.')
+        return
+      }
+      timer = window.setTimeout(check, Math.min(remaining, MAX_TIMER_MS))
+    }
+    check()
     return () => window.clearTimeout(timer)
   }, [expiresAt, gone, parts, status])
 
@@ -193,6 +204,7 @@ export default function SharePage() {
       })
       setPayload(revealed.payload)
       setRevealedAt(Date.now())
+      revealedRef.current = true
       setStatus('revealed')
       setNeedsPassword(false)
       // The URL key is no longer useful: the payload is gone from the relay.

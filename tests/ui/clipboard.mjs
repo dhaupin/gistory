@@ -59,6 +59,18 @@ export default async function run({ check, eq, baseUrl, browser }) {
   })
   check('a blocked prompt returns false instead of throwing', sandboxed === false)
 
+  const getter = await page.evaluate(async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      get() { throw new Error('clipboard blocked') },
+      configurable: true,
+    })
+    let prompted = ''
+    window.prompt = (_message, value) => { prompted = value; return null }
+    const mod = await import('/src/lib/clipboard.ts')
+    return { ok: await mod.copyText('getter text'), prompted }
+  })
+  check('a throwing clipboard getter still reaches the prompt', getter.ok && getter.prompted === 'getter text')
+
   await page.close()
   await context.close()
 }

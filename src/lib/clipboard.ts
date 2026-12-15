@@ -6,10 +6,13 @@
  * of throwing inside a click handler.
  */
 export async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  if (typeof navigator !== 'undefined') {
     try {
-      await navigator.clipboard.writeText(text)
-      return true
+      const clipboard = navigator.clipboard
+      if (clipboard?.writeText) {
+        await clipboard.writeText(text)
+        return true
+      }
     } catch {
       /* fall through to the prompt */
     }

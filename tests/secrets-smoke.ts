@@ -205,7 +205,11 @@ async function makeSecret(token: string, overrides: Record<string, unknown> = {}
   })
 }
 
-async function replayCreate(token: string, created: Awaited<ReturnType<typeof makeSecret>>) {
+async function replayCreate(
+  token: string,
+  created: Awaited<ReturnType<typeof makeSecret>>,
+  overrides: { wrappedKey?: string } = {},
+) {
   const ciphertext = await sealSecret(payload, created.fileKey)
   return fetch('https://local.test/api/secrets', {
     method: 'POST',
@@ -214,7 +218,7 @@ async function replayCreate(token: string, created: Awaited<ReturnType<typeof ma
       'Content-Type': 'application/octet-stream',
       'X-Gistry-Secret-Id': created.id,
       'X-Gistry-Key-Check': created.keyCheck,
-      'X-Gistry-Wrapped-Key': created.wrappedKey,
+      'X-Gistry-Wrapped-Key': overrides.wrappedKey || created.wrappedKey,
       'X-Gistry-Expires-At': '0',
       'X-Gistry-Password': '0',
     },
@@ -376,6 +380,12 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
   const otherCreator = await enrollDevice({ deviceId: 'device-smoke-replay-other' })
   const foreignReplay = await replayCreate(otherCreator.token, created)
   check('a different creator cannot replay an id', foreignReplay.status === 409)
+  const differentWrap = await wrapFileKey(
+    created.fileKey,
+    await deriveWrapKey('a'.repeat(43), created.id, 'different password'),
+  )
+  const wrongWrapReplay = await replayCreate(ent.token, created, { wrappedKey: differentWrap })
+  check('a different wrapped key is not treated as a replay', wrongWrapReplay.status === 409)
 
   const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
   check('reveal returns the text', revealed.payload.text === payload.text)

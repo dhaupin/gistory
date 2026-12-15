@@ -75,6 +75,84 @@ export default async function run({ check, eq, baseUrl, browser }) {
   }
 
   {
+    // A slow key probe may answer after the recipient has already revealed.
+    // That stale 410 must not replace the revealed payload with a gone screen.
+    const context = await browser.createBrowserContext()
+    const page = await context.newPage()
+    await page.setRequestInterception(true)
+    let keyCalls = 0
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === `/api/secrets/${ID}/key`) {
+        keyCalls += 1
+        const metadata = {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            wrappedKey: WRAPPED_KEY,
+            passwordRequired: false,
+            version: 1,
+            size: CIPHERTEXT.length,
+            expiresAt: null,
+            status: 'active',
+          }),
+        }
+        if (keyCalls === 1) {
+          setTimeout(() => {
+            void request.respond({
+              status: 410,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: 'This secret is no longer available' }),
+            })
+          }, 6000)
+        } else {
+          void request.respond(metadata)
+        }
+        return
+      }
+      if (url.pathname === `/api/secrets/${ID}/claim`) {
+        void request.respond({ status: 200, contentType: 'application/octet-stream', body: CIPHERTEXT })
+        return
+      }
+      void request.continue()
+    })
+    await page.goto(`${baseUrl}/s/${ID}#k=${KEY}&p=1`, { waitUntil: 'networkidle2', timeout: 60000 })
+    await page.waitForSelector('.share-reveal', { timeout: 10000 })
+    await page.click('.share-reveal')
+    await page.waitForSelector('.share-content', { timeout: 10000 })
+    await new Promise(resolve => setTimeout(resolve, 2000))
+    check(
+      'a stale probe does not overwrite revealed content',
+      (await page.$$('.share-content')).length === 1 && (await page.$$('.share-error-block')).length === 0,
+    )
+    await page.close()
+    await context.close()
+  }
+
+  {
+    const { context, page } = await openWithKeyResponse(browser, baseUrl, {
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        wrappedKey: 'a.b',
+        passwordRequired: false,
+        version: 1,
+        size: 0,
+        expiresAt: Date.now() + 365 * 24 * 60 * 60_000,
+        status: 'active',
+      }),
+    })
+    await page.waitForSelector('.share-reveal', { timeout: 10000 })
+    await new Promise(resolve => setTimeout(resolve, 150))
+    check(
+      'a long TTL does not make the share page expire immediately',
+      (await page.$$('.share-reveal')).length === 1,
+    )
+    await page.close()
+    await context.close()
+  }
+
+  {
     const { context, page } = await openWithKeyResponse(browser, baseUrl, {
       status: 200,
       contentType: 'application/json',

@@ -643,7 +643,7 @@ export async function createSecret(input: {
     // client id; the relay replays the metadata when the creator and key match.
     const retryable =
       (err instanceof SecretsError && (err.status === 0 || err.status >= 500)) ||
-      (err instanceof TypeError && /fetch|network/i.test(err.message))
+      err instanceof TypeError
     if (!retryable) throw err
     created = await post()
   }

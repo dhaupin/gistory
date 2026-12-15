@@ -84,7 +84,8 @@ export const onRequestPost = withBreaker(
     const id = requestedId || newSecretId()
     const existing = await db
       .prepare(
-        `SELECT creator_subject, size, expires_at, version, key_check, status
+        `SELECT creator_subject, size, expires_at, version, key_check, wrapped_key,
+                password_required, status
          FROM secrets WHERE id = ?`,
       )
       .bind(id)
@@ -96,6 +97,10 @@ export const onRequestPost = withBreaker(
       if (
         existing.creator_subject === entitlement.subject &&
         existing.key_check === keyCheck &&
+        existing.wrapped_key === wrappedKey &&
+        Number(existing.password_required) === (passwordFlag === '1' ? 1 : 0) &&
+        Number(existing.size) === bytes.byteLength &&
+        (existing.expires_at == null ? null : Number(existing.expires_at)) === expires.value &&
         existing.status === 'active' &&
         (existing.expires_at == null || Number(existing.expires_at) > Date.now())
       ) {

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): secrets and share hardening pass
+
+- **Lost create responses are now truly idempotent.** The client retries once with the same client id, and the relay replays metadata only for an exact match: same creator, key check, wrapped key, password flag, size, expiry, and an active unexpired row. The replay runs before the quota check, so a spent daily budget cannot turn a successful create into a false failure.
+- **Expired active rows are not replayed.** A row whose `expires_at` has passed answers `409` even if the sweep has not run yet.
+- **Active entitlement tokens are bounded.** Issuing a token prunes expired subject rows and keeps the 20 newest active tokens, preserving the token just minted on a same-millisecond tie.
+- **The share page survives slow probes and long TTLs.** A stale key probe cannot replace revealed content, the form appears after 5 seconds, and expiry timers are chunked so a 365-day self-hosted TTL does not fire immediately.
+- **Clipboard access has one guarded path.** A shared helper falls back to a prompt when the Clipboard API is missing, denied, or throws on property access, and a blocked prompt returns `false` instead of throwing.
+- **Cross-browser create retry.** Any fetch `TypeError` is retried, including Safari's `Load failed`, not just errors whose message says fetch or network.
+
+The npm bundle exports `src/lib/secrets.ts`, so this is a patch-cut candidate (`1.1.2`) after the hardening wave settles. No exported API shape changed.
+
 ### Changed (2026-12-14): poststruct now guards dashes, docs source, and prose packs
 
 - **The dash rule is back on.** `language/dash-class` was `off` because the house voice used em dashes; the audit was green while 103 em dashes shipped. It is `fail` again, and the 28 baked-page and 75 docs-source dashes are gone, along with the em dashes in the app's user-facing copy.
