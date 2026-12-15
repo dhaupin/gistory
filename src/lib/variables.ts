@@ -61,7 +61,10 @@ export function normalizeVariables(input?: Partial<Variables> | null): Variables
       value,
       updatedAt: typeof updatedAt === 'number' && Number.isFinite(updatedAt) ? updatedAt : 0,
       deletedAt:
-        typeof (raw as VarEntry).deletedAt === 'number' ? (raw as VarEntry).deletedAt : undefined,
+        typeof (raw as VarEntry).deletedAt === 'number' &&
+        Number.isFinite((raw as VarEntry).deletedAt)
+          ? (raw as VarEntry).deletedAt
+          : undefined,
     }
   }
   return out
@@ -76,7 +79,9 @@ export function liveVariables(vars: Variables, threadId?: string): Variables {
       out[key] = entry
       continue
     }
-    const scope = key.slice(0, key.indexOf(':'))
+    const at = key.indexOf(':')
+    if (at < 0) continue
+    const scope = key.slice(0, at)
     if (scope === GLOBAL_SCOPE || scope === threadId) out[key] = entry
   }
   return out
@@ -118,9 +123,20 @@ export function tombstoneDeadScopes(vars: Variables, aliveThreadIds: Set<string>
     if (at < 0) continue
     const scope = key.slice(0, at)
     if (scope === GLOBAL_SCOPE || aliveThreadIds.has(scope)) continue
+    // Already tombstoned: rewriting the clock here made every merge look like
+    // a content change, so two devices could tombstone the same dead pool
+    // back and forth forever. A resurrection (deletedAt < updatedAt) still
+    // needs a fresh tombstone.
+    if (entry.deletedAt != null && entry.deletedAt >= entry.updatedAt) continue
     // +1 keeps the tombstone strictly newer than any edit that ever landed
     // (in-progress saves from the same ms lose), so a dead pool cannot resurrect.
-    out[key] = { ...entry, deletedAt: entry.updatedAt + 1, updatedAt: Date.now() }
+    const now = Date.now()
+    const base = Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0
+    out[key] = {
+      ...entry,
+      deletedAt: Math.max(base + 1, now),
+      updatedAt: now,
+    }
   }
   return out
 }
@@ -132,15 +148,25 @@ export function groupVariables(
   const groups = new Map<string, { entries: VarEntry[]; keys: string[] }>()
   for (const [key, entry] of Object.entries(vars)) {
     if (entry.deletedAt != null) continue
-    const scope = key.slice(0, key.indexOf(':'))
+    const at = key.indexOf(':')
+    if (at < 0) continue
+    const scope = key.slice(0, at)
     const group = groups.get(scope) || { entries: [], keys: [] }
     group.entries.push(entry)
     group.keys.push(key)
     groups.set(scope, group)
   }
-  return Array.from(groups.entries()).map(([scope, g]) => ({
-    scope,
-    entries: g.entries.sort((a, b) => a.name.localeCompare(b.name)),
-    keys: g.keys,
-  }))
+  return Array.from(groups.entries()).map(([scope, g]) => {
+    // Sort keys and entries together: callers render `keys[i]` beside
+    // `entries[i]`, so sorting only one array would edit/delete the wrong row.
+    const pairs = g.keys.map((key, i) => ({ key, entry: g.entries[i] }))
+    pairs.sort((a, b) =>
+      a.entry.name.localeCompare(b.entry.name) || a.key.localeCompare(b.key),
+    )
+    return {
+      scope,
+      entries: pairs.map(pair => pair.entry),
+      keys: pairs.map(pair => pair.key),
+    }
+  })
 }

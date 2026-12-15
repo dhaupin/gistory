@@ -64,6 +64,10 @@ const TURNSTILE_SITE_KEY =
   (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || ''
 
 const TOKEN_KEY = 'gistory_secrets_token'
+// Live-ish creator status. A recipient can claim at any time; 30s keeps the
+// desk current without spending the status budget on every render. The
+// request itself is idempotent and only reads metadata.
+const STATUS_REFRESH_MS = 30_000
 
 type ShareContext = { threadId: string; messageId: string }
 type StatusFilter = 'all' | 'active' | 'claimed' | 'expired' | 'revoked'
@@ -229,11 +233,27 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [deskNotice, setDeskNotice] = useState<string | null>(null)
   const autoConnected = useRef(Boolean(token))
+  const connectingRef = useRef(false)
   const creatingRef = useRef(false)
+  const passwordSavingRef = useRef(false)
+  const refreshBusyRef = useRef(false)
+  const refreshStatusesRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
+  const recordsRef = useRef(records)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Update the ref with the state in the same turn: an in-flight status
+  // response must see a just-created or just-deleted record, not the previous
+  // render's list.
+  function commitRecords(next: SecretRecord[]) {
+    recordsRef.current = next
+    setRecords(next)
+  }
+
   async function connect(code = '', turnstile = turnstileToken) {
+    if (connectingRef.current) return
+    connectingRef.current = true
     setConnecting(true)
     setConnectError(null)
     try {
@@ -256,6 +276,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Could not connect to the secrets relay')
     } finally {
+      connectingRef.current = false
       setConnecting(false)
     }
   }
@@ -265,14 +286,14 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   useEffect(() => {
     let cancelled = false
     void ensureStorageReady().then(() => {
-      if (!cancelled) setRecords(loadSecretRegistry())
+      if (!cancelled) commitRecords(loadSecretRegistry())
     })
     return () => {
       cancelled = true
     }
   }, [])
 
-  useEffect(() => onSecretRegistryChange(() => setRecords(loadSecretRegistry())), [])
+  useEffect(() => onSecretRegistryChange(() => commitRecords(loadSecretRegistry())), [])
 
   // A thread/message "Share once" lands here with ?thread=&message=. Load the
   // snapshot locally: text plus the device-local image bytes, never the URL.
@@ -335,17 +356,22 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     }
   }
 
-  async function refreshStatuses() {
-    if (!token || records.length === 0) return
-    setRefreshing(true)
+  async function refreshStatuses(silent = false) {
+    const current = recordsRef.current
+    if (!token || current.length === 0 || refreshBusyRef.current) return
+    refreshBusyRef.current = true
+    if (!silent) setRefreshing(true)
     try {
       const remote = await fetchSecretStatus(
         token,
-        records.map(record => record.id),
+        current.map(record => record.id),
       )
       const byId = new Map(remote.map(row => [String(row.id), row]))
       let changed = false
-      const next = records.map(record => {
+      // Re-read after the await: a delete, create, password edit, or merge can
+      // land while the status request is in flight. Mapping the captured list
+      // would resurrect a deleted record or discard a newer one.
+      const next = recordsRef.current.map(record => {
         const row = byId.get(record.id)
         if (!row) return record
         const status = String(row.status) as SecretRecord['status']
@@ -353,6 +379,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
           ...record,
           status,
           version: Number(row.version) || record.version,
+          size: row.size == null ? record.size : Number(row.size),
+          expiresAt: row.expiresAt == null ? record.expiresAt : Number(row.expiresAt),
+          passwordRequired:
+            typeof row.passwordRequired === 'boolean' ? row.passwordRequired : record.passwordRequired,
           claimedAt: row.claimedAt == null ? record.claimedAt : Number(row.claimedAt),
           claimIp: String(row.claimIp || record.claimIp || ''),
           claimUa: String(row.claimUa || record.claimUa || ''),
@@ -363,6 +393,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         if (
           updated.status !== record.status ||
           updated.version !== record.version ||
+          updated.size !== record.size ||
+          updated.expiresAt !== record.expiresAt ||
+          updated.passwordRequired !== record.passwordRequired ||
           updated.claimedAt !== record.claimedAt ||
           updated.claimIp !== record.claimIp ||
           updated.claimUa !== record.claimUa ||
@@ -375,16 +408,42 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       })
       if (changed) {
         saveSecretRegistry(next)
-        setRecords(next)
+        commitRecords(next)
       }
       await refreshQuota(token)
     } catch (err) {
       if (err instanceof SecretsError && err.status === 401) expireSession()
       /* otherwise the next refresh or reveal will catch up */
     } finally {
-      setRefreshing(false)
+      refreshBusyRef.current = false
+      if (!silent) setRefreshing(false)
     }
   }
+
+  useEffect(() => {
+    refreshStatusesRef.current = refreshStatuses
+    recordsRef.current = records
+  })
+
+  // Hydration finishes after mount; the token effect above ran while the
+  // registry was still empty, so this is what gives the first live status
+  // pass once records are actually loaded.
+  useEffect(() => {
+    if (token && records.length > 0) void refreshStatusesRef.current(true)
+  }, [token, records.length])
+
+  useEffect(() => {
+    if (!token) return
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void refreshStatusesRef.current(true)
+    }
+    const interval = window.setInterval(refreshIfVisible, STATUS_REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [token])
 
   useEffect(() => {
     if (!token) return
@@ -403,6 +462,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setCreating(true)
     setCreateError(null)
     setCreatedUrl(null)
+    setDeskNotice(null)
+    setPasswordEdit(null)
+    setNewPassword('')
     try {
       const textBytes = new TextEncoder().encode(text).length
       if (textBytes > limits.textBytes) {
@@ -416,6 +478,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       for (const file of files) {
         if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
           throw new SecretsError('bad_image', 'Use PNG, JPEG, WebP, or GIF images (SVG is not safe)')
+        }
+        if (file.size > limits.imageBytes) {
+          throw new SecretsError('too_large', `${file.name} is larger than your plan allows`)
         }
         const normalized = await normalizeSecretImage(file)
         if (normalized.bytes.byteLength > limits.imageBytes) {
@@ -454,7 +519,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         messageId: shareContext.messageId || undefined,
         threadName: contextName || undefined,
       }
-      setRecords(upsertSecretRecord(record))
+      commitRecords(upsertSecretRecord(record))
       setCreatedUrl(created.url)
       setText('')
       setFiles([])
@@ -487,32 +552,38 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   }
 
   function openPasswordEditor(record: SecretRecord) {
+    setDeskNotice(null)
+    if (createdInactive) setCreatedUrl(null)
     setPasswordEdit(record)
     setNewPassword('')
     setShowNewPassword(false)
     setPasswordError(null)
   }
 
-  async function savePasswordChange() {
-    if (!passwordEdit) return
+  async function handleSavePassword() {
+    const edit = passwordEdit
+      ? records.find(record => record.id === passwordEdit.id && record.status === 'active') ?? null
+      : null
+    if (!edit || passwordSavingRef.current) return
+    passwordSavingRef.current = true
     setPasswordSaving(true)
     setPasswordError(null)
     try {
       const version = await changeSecretPassword({
         token,
-        id: passwordEdit.id,
-        urlKey: passwordEdit.urlKey,
-        fileKey: fileKeyFromBase64Url(passwordEdit.fileKey),
+        id: edit.id,
+        urlKey: edit.urlKey,
+        fileKey: fileKeyFromBase64Url(edit.fileKey),
         password: newPassword || undefined,
-        version: passwordEdit.version,
+        version: edit.version,
       })
       const updated: SecretRecord = {
-        ...passwordEdit,
+        ...edit,
         version,
         passwordRequired: Boolean(newPassword),
         updatedAt: Date.now(),
       }
-      setRecords(upsertSecretRecord(updated))
+      commitRecords(upsertSecretRecord(updated))
       if (createdUrl && createdUrl.includes(updated.id)) {
         setCreatedUrl(
           buildSecretUrl(
@@ -530,24 +601,33 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         expireSession()
         return
       }
+      if (err instanceof SecretsError && (err.status === 410 || err.status === 404)) {
+        setPasswordEdit(null)
+        setNewPassword('')
+        setDeskNotice('That secret is no longer available, so its password cannot be changed.')
+        return
+      }
       if (err instanceof SecretsError && err.status === 409) {
         setPasswordError('This secret changed on another device. Refreshing the list.')
         await refreshStatuses()
-        const fresh = loadSecretRegistry().find(record => record.id === passwordEdit.id)
+        const fresh = loadSecretRegistry().find(record => record.id === edit.id)
         if (fresh) setPasswordEdit(fresh)
       } else {
         setPasswordError(err instanceof Error ? err.message : 'Could not change the password')
       }
     } finally {
+      passwordSavingRef.current = false
       setPasswordSaving(false)
     }
   }
 
   async function handleRevoke(record: SecretRecord) {
     if (!window.confirm('Revoke this secret? The payload is deleted and the link stops working.')) return
+    setDeskNotice(null)
+    setPasswordEdit(null)
     try {
       await revokeSecret(token, record.id)
-      setRecords(
+      commitRecords(
         upsertSecretRecord({ ...record, status: 'revoked', version: record.version + 1, updatedAt: Date.now() }),
       )
       if (createdUrl?.includes(record.id)) setCreatedUrl(null)
@@ -563,9 +643,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function handleDelete(record: SecretRecord) {
     if (!window.confirm('Delete this secret and its record? This cannot be undone.')) return
+    setDeskNotice(null)
+    setPasswordEdit(null)
     try {
       await deleteSecretRecord(token, record.id)
-      setRecords(removeSecretRecord(record.id))
+      commitRecords(removeSecretRecord(record.id))
       if (createdUrl?.includes(record.id)) setCreatedUrl(null)
       await refreshQuota(token)
     } catch (err) {
@@ -612,6 +694,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     return true
   })
   const createdRecord = createdUrl ? records.find(record => createdUrl.includes(record.id)) : null
+  const createdInactive = Boolean(createdUrl && (!createdRecord || createdRecord.status !== 'active'))
+  const passwordEditRecord = passwordEdit
+    ? records.find(record => record.id === passwordEdit.id && record.status === 'active') ?? null
+    : null
   const statusTabs: { key: StatusFilter; label: string }[] = [
     { key: 'active', label: 'Active' },
     { key: 'claimed', label: 'Revealed' },
@@ -769,7 +855,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
               )}
             </button>
 
-            {createdUrl && (
+            {createdUrl && createdRecord?.status === 'active' && (
               <div className="secrets-created">
                 <p>
                   <ShieldCheck size={16} aria-hidden="true" /> Created. Copy the link now - the key is
@@ -781,9 +867,13 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     type="button"
                     className="btn btn-secondary"
                     onClick={() => {
-                      void navigator.clipboard
-                        .writeText(createdUrl)
-                        .catch(() => window.prompt('Copy this secret link:', createdUrl))
+                      void (async () => {
+                        try {
+                          await navigator.clipboard.writeText(createdUrl)
+                        } catch {
+                          window.prompt('Copy this secret link:', createdUrl)
+                        }
+                      })()
                     }}
                   >
                     <Copy size={16} aria-hidden="true" /> Copy
@@ -810,7 +900,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     {shareContext.messageId ? ' · message snapshot' : ''}
                   </p>
                 )}
-                {createdRecord && (
+                {createdRecord && createdRecord.status === 'active' && (
                   <div className="secrets-created-actions">
                     <button
                       type="button"
@@ -882,6 +972,23 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                       ? 'Creator registry sync is unavailable; changes are saved on this device.'
                       : 'Local registry. Enable sync to manage the same secrets from every device.'}
             </p>
+            {deskNotice && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> {deskNotice}
+              </p>
+            )}
+            {createdInactive && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> That link is no longer active, so its
+                copy and QR panel was cleared.
+              </p>
+            )}
+            {passwordEdit && !passwordEditRecord && (
+              <p className="secrets-inline bad" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" /> That secret is no longer active, so its
+                password cannot be changed.
+              </p>
+            )}
             {filterThreadId && (
               <div className="secrets-context">
                 <span>
@@ -999,7 +1106,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         </>
       )}
 
-      {passwordEdit && (
+      {passwordEditRecord && (
         <div className="secrets-modal-overlay" role="presentation">
           <div
             className="secrets-modal"
@@ -1050,7 +1157,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => void savePasswordChange()}
+                onClick={() => void handleSavePassword()}
                 disabled={passwordSaving}
               >
                 {passwordSaving ? (

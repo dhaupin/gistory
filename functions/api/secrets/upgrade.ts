@@ -10,11 +10,21 @@ import {
   readEntitlement,
   tierFromProCode,
 } from '../../_shared/secrets'
-import { POLICIES, guardRoute, inspectBody, withBreaker } from '../../_shared/guards'
+import {
+  guardFlood,
+  guardRoute,
+  inspectBody,
+  POLICIES,
+  withBreaker,
+} from '../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
 export const onRequestPost = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const entitlement = await readEntitlement(db, context.request)
   if (!entitlement) return errorResponse('Unauthorized', 401)
 
@@ -23,6 +33,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretEnroll,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 

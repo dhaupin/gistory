@@ -328,6 +328,9 @@ section('Password wrap and password change')
   )
   check('wrong password cannot unwrap', wrongPassword !== null)
 
+  const passwordStatus = await fetchSecretStatus(ent.token, [created.id])
+  check('status carries the password flag', passwordStatus[0]?.passwordRequired === true)
+
   const changedVersion = await changeSecretPassword({
     token: ent.token,
     id: created.id,
@@ -572,6 +575,14 @@ const secretRecord = (
     { records: [], deleted: { a: 200 } },
   )
   check('tombstones merge by max timestamp', maxed.deleted.a === 300)
+  const prototypeName = mergeSecretRegistrySnapshot(
+    { records: [secretRecord('propertyIsEnumerable', 100)], deleted: {} },
+    { records: [], deleted: {} },
+  )
+  check(
+    'a prototype-named record is not read as a tombstone',
+    prototypeName.records.length === 1 && prototypeName.deleted.propertyIsEnumerable == null,
+  )
 }
 
 {
@@ -759,6 +770,34 @@ section('R2 payload path')
   const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
   check('R2 claim decrypts', revealed.payload.text === payload.text)
 
+  // A payload read failure must not burn the secret. The old order marked it
+  // claimed first, so a transient R2 miss returned 500 and every retry after
+  // the 60s lease answered 410 even though no bytes were ever served.
+  const fragile = await makeSecret(ent.token)
+  const fragileRow = (await db
+    .prepare('SELECT object_key FROM secrets WHERE id = ?')
+    .bind(fragile.id)
+    .first()) as { object_key: string } | null
+  const originalGet = bucket.get.bind(bucket)
+  let hidePayload = true
+  bucket.get = async (key: string) =>
+    hidePayload && key === fragileRow?.object_key ? null : originalGet(key)
+  const fragileParts = parseSecretUrl(fragile.url)
+  const failedClaim = await expectStatus(
+    revealSecret({ id: fragile.id, urlKey: fragileParts.urlKey }),
+    500,
+  )
+  check('an unavailable payload returns 500', failedClaim !== null)
+  const fragileState = (await db
+    .prepare('SELECT status FROM secrets WHERE id = ?')
+    .bind(fragile.id)
+    .first()) as { status: string } | null
+  check('a payload read failure leaves the secret active', fragileState?.status === 'active', String(fragileState?.status))
+  hidePayload = false
+  const retried = await revealSecret({ id: fragile.id, urlKey: fragileParts.urlKey })
+  check('the retry after the payload returns reveals the secret', retried.payload.text === payload.text)
+  bucket.get = originalGet
+
   env.GISTRY_MAINTENANCE_TOKEN = 'smoke-maintenance'
   await db
     .prepare('UPDATE secrets SET claimed_at = ? WHERE id = ?')
@@ -894,6 +933,31 @@ section('Unauthenticated create')
     401,
   )
   check('missing entitlement is refused', unauth !== null)
+}
+
+section('Pre-auth flood guard')
+{
+  // The entitlement lookup is a D1 read, so it must sit BEHIND the per-IP
+  // flood bucket: otherwise a token-guessing flood reaches the database on
+  // every request without ever touching a guard.
+  const ip = '203.0.113.77'
+  const key = `flood:${ip}`
+  await db
+    .prepare('INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, ?)')
+    .bind(key, Date.now(), 1200)
+    .run()
+  const res = await fetch('https://local.test/api/secrets', {
+    method: 'POST',
+    headers: {
+      'cf-connecting-ip': ip,
+      'content-type': 'application/octet-stream',
+      authorization: 'Bearer not-a-real-token',
+    },
+    body: new Uint8Array([1, 2, 3]),
+  })
+  check('an exhausted flood bucket refuses before entitlement lookup', res.status === 429, String(res.status))
+  check('the pre-auth 429 is no-store', res.headers.get('cache-control') === 'no-store')
+  await db.prepare('DELETE FROM rate_limits WHERE key = ?').bind(key).run()
 }
 
 // --- report ------------------------------------------------------------------

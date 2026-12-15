@@ -82,16 +82,26 @@ export const onRequestPost = withBreaker(async (db, context) => {
     .all<SecretPayloadRow & { id: string }>()
 
   for (const row of results || []) {
-    await deleteSecretPayload(context.env, row)
+    // Tombstone the row BEFORE deleting bytes. If the metadata update fails,
+    // the row (and its bytes) stay intact for the next sweep; the old order
+    // deleted first, so a failed update left an active row with no payload.
     await db
       .prepare(
+        // Clear object_key with the payload: the row is a tombstone now, and
+        // if the object delete below fails, no row references the object so
+        // the orphan pass can reclaim it instead of treating it as live.
         `UPDATE secrets
-         SET payload = NULL, payload_deleted_at = ?,
+         SET payload = NULL, payload_deleted_at = ?, object_key = '',
              status = CASE WHEN status = 'active' THEN 'expired' ELSE status END
          WHERE id = ?`,
       )
       .bind(now, row.id)
       .run()
+    try {
+      await deleteSecretPayload(context.env, row)
+    } catch {
+      /* tombstoned; the orphan pass reclaims an object left behind */
+    }
   }
 
   await db.prepare('DELETE FROM secret_entitlements WHERE expires_at < ?').bind(now).run()

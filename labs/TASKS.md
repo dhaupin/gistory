@@ -555,3 +555,58 @@ Every family project publishes to npm; the project's own surfaces did not always
 - **Named exceptions.** `language/space-before-punct` is off because Markdown inline code becomes a space in the prose view, and `language/code-residue` is off because docs legitimately name files and npm commands.
 - **Proof.** `poststruct audit` 0 fail / 0 warn (7 pages + docs source), `typecheck`, `lint`, `npm test` 74, `test:ui` 41/41, `ui:audit` 144 states / 0 findings.
 - **No version bump.**
+
+### 2026-12-14 (cont.) - session: the throttle that admits exactly once, and the public row factory
+
+- **Exact admission.** `consumeLimit`/`consumeLimitUnits` now decide and increment in one conditional `UPDATE` (the `WHERE` is the admission test, the `SET` carries the window reset), then create a missing row with `INSERT OR IGNORE` and retry. A refused request matches no row and leaves the counter untouched, so the stored count is exact instead of over-counting concurrent bursts. The weighted variant refuses an oversized single charge before touching D1.
+- **Pre-auth flood.** The secrets routes charge the per-IP flood bucket BEFORE the entitlement lookup, then pass `skipFlood: true` to the route bucket. The entitlement read is a D1 query, so a token-guessing flood used to reach storage without touching a guard.
+- **One flood per request.** `/sync/push` and `/sync/attach` have two identity buckets; they now charge the IP bucket once and skip it on both, instead of halving the per-IP budget per request.
+- **Wake-target cap.** `subscribe` needs no write secret by design, so a public chain id was an unbounded D1 row factory. A chain now holds at most 100 wake targets: an existing endpoint can refresh, a new one is refused, and a foreign endpoint cannot move into a full chain.
+- **Handshake race.** `setChainPushHash` returns whether its conditional UPDATE landed; the loser of a two-device create gets 409 instead of proceeding with a secret the chain never accepted.
+- **Proof.** `typecheck` (all three configs), `lint`, `sync:smoke` 509, `secrets:smoke` 125, `npm test` 80, `db:migrate:check`, `db:maintain:check`, `crashtest:run` 77 (74 refused, 0 exploited, 3 bounded), `build:lib` + `build-sw`.
+- **No version bump.**
+
+
+### 2026-12-14 (cont.) - session: the share page stops asking for a dead secret, and the desk goes live-ish
+
+- **Recipient probe.** `SharePage` now calls `GET /api/secrets/:id/key` before rendering. A claimed/expired/revoked 410 hides the password box and says the secret is gone; server metadata clears a stale `p=1` hint, and adds a password field when the URL did not carry one. A 404 with no JSON body (backendless dev server) still shows the form. New `tests/ui/share-status.mjs` pins all four shapes.
+- **Live status.** The creator desk refreshes status every 30s and on visibility return, silently and through one in-flight gate; it re-reads the registry after the await so a delete/create during the request is not resurrected. Hydration now triggers the first status pass instead of waiting 30s. New `tests/ui/secrets-refresh.mjs` captures the timer and proves the tick refreshes status and quota.
+- **Storage migration.** `gistory_secrets_registry` and `gistory_secrets_deleted` were missing from `SYNC_KEYS`, so a localStorage-era upgrade hydrated an empty map and the desk lost every record. Both keys now migrate; `tests/ui/storage-migration.mjs` pins them.
+- **Status detail.** The status response carries `passwordRequired` (and the desk updates size/expiry), so a password change on another device updates the copy-link hint. `secrets:smoke` pins the flag.
+- **Small hardening.** `loadSecretDeletes` returns a null-prototype map even when empty, so a record id like `propertyIsEnumerable` cannot read `Object.prototype` as a tombstone; duplicate connect clicks are gated by `connectingRef`; duplicate password saves are gated by `passwordSavingRef`; a just-created record reaches an in-flight status refresh through the synchronous `recordsRef` commit.
+- **Stability edges.** Secrets fetches carry a 60s timeout (120s for payload transfers), so a hung status request cannot wedge the desk. A successful reveal survives a `history.replaceState` refusal in a sandboxed frame. The created-link copy falls back to a prompt when the Clipboard API is absent. Oversized images are rejected before decoding, and the server allows the 16KB GSEC/AES envelope over a plan's plaintext cap so a max-size secret is not accepted by the client and then refused by the relay.
+- **Proof.** `typecheck` (all three configs), `lint`, `secrets:smoke` 127, `sync:smoke` 509, `npm test` 80, full `test:ui` green (new share-status, secrets-refresh, secrets-expiry, and migration checks), `ui:audit` 144 states / 0 findings, `crashtest:run` 77 (0 exploited), `db:migrate:check`, `db:maintain:check`, `build` green.
+- **No version bump.**
+
+### 2026-12-14 (cont.) - docket: secrets expiry, live status, and residual edges
+
+Recorded from the expiry audit so a crash does not lose the list. Nothing below is claimed fixed yet.
+
+**Creator desk expiry**
+- [x] **SEC-EXP-1 (high) - stale "Created" panel after claim, expiry, or remote delete.** `createdUrl` is cleared only by local revoke/delete. After a status refresh flips the record to `claimed`/`expired`, or a sync tombstone removes it, the panel still shows the URL, Copy button, and QR and still says "Created. Copy the link now." Fix: derive the panel from `createdRecord`; when it is missing or not `active`, clear `createdUrl` or replace copy/QR with the current status. Files: `src/components/SecretsPage.tsx`; pin in `tests/ui/secrets-refresh.mjs` or a new desk-expiry suite. **Done:** the panel clears when its record is missing or not `active`; `tests/ui/secrets-expiry.mjs` pins the expired path.
+- [x] **SEC-EXP-2 (high) - open password modal is a stale snapshot.** `passwordEdit` is not reconciled when status refresh changes the record. If the secret expires or is claimed while the modal is open, Save returns 410 and the modal stays open. Fix: reconcile `passwordEdit` against `records`; close it with a clear status message when missing or non-active, and refresh it when only `version` changed. Files: `src/components/SecretsPage.tsx`; UI test with a status tick while the modal is open. **Done:** status changes reconcile or close the modal, a 410/404 on save also closes it, and `tests/ui/secrets-expiry.mjs` pins the claimed path.
+- [ ] **SEC-EXP-3 (medium) - no transition notice.** A claim or expiry while the user is elsewhere changes the row silently. With the `Active` filter on, the row simply disappears, which reads like deletion. Fix: a toast or `aria-live` announcement, and keep the transition visible long enough to notice. Files: `src/components/SecretsPage.tsx`; a11y/UX test.
+- [ ] **SEC-EXP-4 (medium) - silent status failures.** A 429, 500, or offline tick leaves the previous state and shows no "last checked" or stale marker, so an `active` link can already be refused by the relay. Fix: record the last successful check, mark stale after N failures, add an `online` listener, and keep the 30s retry. Files: `src/components/SecretsPage.tsx`; test with a failing status stub.
+- [ ] **SEC-EXP-5 (low) - cross-device delete and claim leave the created panel behind.** This is the sync-tombstone half of SEC-EXP-1; pin it explicitly so a remote delete, not just a local one, clears the panel. Files: `src/components/SecretsPage.tsx`, `tests/ui/secrets-refresh.mjs`.
+- [ ] **SEC-EXP-6 (low) - `claimed` badge vs `Revealed` tab.** The row badge says `claimed` while the filter is labelled `Revealed`. Pick one user-facing word and use it in both places. Files: `src/components/SecretsPage.tsx`.
+- [ ] **SEC-EXP-7 (low) - status refresh cost at the registry ceiling.** 2,000 records means 20 status requests plus quota every 30s. One desk is fine; many open tabs multiply it. Fix: longer interval or a cheaper changed-since probe for large registries. Files: `src/components/SecretsPage.tsx`, `functions/api/secrets/status.ts`.
+
+**Recipient share page**
+- [ ] **SEC-SHARE-1 (medium) - no expiry indicator or countdown.** The key response already carries `expiresAt`; the page probes once and then waits for a click. Fix: store `expiresAt` from the probe, show "expires in ...", and switch to the gone state on a timer. Files: `src/components/SharePage.tsx`; `tests/ui/share-status.mjs`.
+- [ ] **SEC-SHARE-2 (medium) - revealed content has no idle lock.** The curtain hides on blur, visibility change, and print only. An unattended visible tab keeps the secret on screen. Fix: an idle timer that shows the curtain, with an explicit "Show again" action. Files: `src/components/SharePage.tsx`; UI test.
+- [ ] **SEC-SHARE-3 (low) - the probe blocks the form for up to 15s.** On a slow or dead relay the recipient sees only "Checking this secret...". Fix: show the form with a non-blocking status after a shorter threshold, or keep the probe but surface a retry sooner. Files: `src/components/SharePage.tsx`.
+- [ ] **SEC-SHARE-4 (low) - the 410 message is generic.** The key route deliberately does not distinguish claimed, expired, and revoked. That is acceptable for privacy; the heading could still be more useful without leaking state. Decide whether to keep the generic copy. Files: `functions/api/secrets/[id]/key.ts`, `src/components/SharePage.tsx`.
+
+**Residual from the earlier broad pass**
+- [ ] **SEC-GAP-1 (low) - other clipboard handlers still assume `navigator.clipboard` exists.** `Settings.tsx` (`copyChainId`, `PairingModal.handleCopy`) and `ThreadView.tsx` (`handleCopy`, `confirmFill`) can throw synchronously in a non-secure context. The secrets copy paths now fall back to a prompt. Files: `src/components/Settings.tsx`, `src/components/ThreadView.tsx`.
+- [ ] **SEC-GAP-2 (medium) - a create whose response is lost can leave an active orphan.** The server may have created the row, but the client has no local record and no id to retry. Fix: retry with the same client-generated id and treat a 409 for that id as the lost-response case, or add an idempotency key. Files: `src/lib/secrets.ts`, `functions/api/secrets/index.ts`; smoke test.
+- [ ] **SEC-GAP-3 (low) - `secret_entitlements` active rows can accumulate.** Expired rows are swept daily, but active tokens live for 30 days and a subject can issue more. Decide whether to cap active tokens per subject or clean up on issue. Files: `functions/_shared/secrets.ts`, `functions/api/secrets/sweep.ts`.
+
+**Picked up in this pass**
+- `SEC-EXP-1` and `SEC-EXP-2` are fixed in `src/components/SecretsPage.tsx`. The created-link panel clears on a missing/non-active record; the password modal reconciles against refreshed records and closes on a status change or a 410/404 save response. Both paths raise a visible `role="alert"` notice.
+- New `tests/ui/secrets-expiry.mjs` (6 checks) covers the open-modal claim and the created-panel expiry. Full `test:ui` is green with the new suite; `typecheck`, `lint`, `ui:audit` (0 findings), and `build` are green.
+
+**Verified expiry behavior to preserve**
+- The key, claim, and password routes answer 410 for expired rows; `secrets:smoke` pins key/claim/password 410 and the sweep's expired marking.
+- `status` maps `active` + past `expires_at` to `expired` on read, so the desk does not need to wait for the sweep.
+- The desk refreshes every 30s while visible and on visibility return, with one in-flight request and a synchronous `recordsRef` commit.

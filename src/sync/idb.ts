@@ -65,6 +65,12 @@ export const SYNC_KEYS = [
   'gistory_sync_key',
   'gistory_chain_id',
   'gistory_write_secret',
+  // Creator-side secrets registry and tombstones. They ride the sync payload
+  // and use the same stGetString/stSetString layer, so they must migrate with
+  // the rest of the sync state. Without these entries an upgrade from the
+  // localStorage era would show an empty desk and orphan every created link.
+  'gistory_secrets_registry',
+  'gistory_secrets_deleted',
   // Background-sync wake target (rollout step 3): the endpoint this device
   // subscribed with, so it can unsubscribe when sync is disabled.
   'gistory_push_endpoint',
@@ -111,7 +117,21 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
       if (!db.objectStoreNames.contains(ATTACHMENT_STORE)) db.createObjectStore(ATTACHMENT_STORE)
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      // A newer tab (a deploy that bumps DB_VERSION) cannot upgrade while this
+      // handle is open. Close on request so it does not block the upgrade;
+      // the next write reopens at the new version.
+      db.onversionchange = () => {
+        try {
+          db.close()
+        } catch {
+          /* already closing */
+        }
+        if (cachedDb === db) cachedDb = null
+      }
+      resolve(db)
+    }
     request.onerror = () => reject(request.error)
     request.onblocked = () => reject(new Error('IndexedDB blocked by another tab'))
   })
@@ -318,12 +338,25 @@ export function stSetString(key: string, value: string | null): void {
 // with a fresh open in writeThrough. One open per write burst saves the most
 // common small churn (draft autosaves) from fetching the database every time.
 let cachedDb: IDBDatabase | null = null
+// Concurrent first writes must not race two opens: whichever connection
+// finished last would commit its (older) value last, silently reverting the
+// newer write. All callers await the same in-flight open instead.
+let opening: Promise<IDBDatabase | null> | null = null
 
 async function conn(): Promise<IDBDatabase | null> {
   if (cachedDb) return cachedDb
-  const db = await openDatabase().catch(() => null)
-  if (db) cachedDb = db
-  return cachedDb
+  if (!opening) {
+    opening = openDatabase()
+      .catch(() => null)
+      .then((db) => {
+        if (db) cachedDb = db
+        return db
+      })
+      .finally(() => {
+        opening = null
+      })
+  }
+  return opening
 }
 
 function dropConn(): void {

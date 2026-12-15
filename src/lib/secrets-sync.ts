@@ -66,6 +66,12 @@ export function startSecretsRegistrySync(
         deviceName: stGetString('gistory_device_name') || suggestDeviceName(),
         chainId,
         writeSecret,
+        // This surface merges only the secrets registry. Sharing the app's
+        // watermark would advance it past content blobs this desk discarded,
+        // so a later app boot would never pull them. Its own key starts from
+        // the app's watermark (the local stores already reflect it) and then
+        // advances independently.
+        watermarkKey: `gistory_secrets_seq_${chainId}`,
       })
       try {
         await next.init()

@@ -4,7 +4,7 @@
 // not required because the creator registry holds the key material. The server
 // uses the version for optimistic concurrency.
 
-import { errorResponse, json, preflight, readJson } from '../../../_shared/sync'
+import { constantTimeEqualHex, errorResponse, json, preflight, readJson } from '../../../_shared/sync'
 import {
   isValidKeyCheck,
   isValidSecretId,
@@ -12,9 +12,10 @@ import {
   readEntitlement,
 } from '../../../_shared/secrets'
 import {
-  POLICIES,
+  guardFlood,
   guardRoute,
   inspectBody,
+  POLICIES,
   withBreaker,
 } from '../../../_shared/guards'
 
@@ -29,6 +30,10 @@ interface PasswordRow {
 }
 
 export const onRequestPost = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const id = context.params?.id || ''
   if (!isValidSecretId(id)) return errorResponse('Invalid secret id')
 
@@ -40,6 +45,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretPassword,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 
@@ -93,6 +99,6 @@ export const onRequestPost = withBreaker(async (db, context) => {
   if (Number(row.version) !== version) {
     return errorResponse('Password changed on another device — refresh and try again', 409)
   }
-  if (row.key_check !== keyCheck) return errorResponse('Wrong key check', 403)
+  if (!constantTimeEqualHex(row.key_check, keyCheck)) return errorResponse('Wrong key check', 403)
   return errorResponse('Could not update the password', 409)
 })

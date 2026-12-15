@@ -39,6 +39,24 @@ const MIGRATION_SEED = {
   gistory_messages: {},
   gistory_projects: [],
   gistory_deleted: { threads: {}, messages: {}, projects: {} },
+  // The creator-side secrets registry uses the same storage layer and must
+  // migrate with it; missing SYNC_KEYS entries showed an empty desk on upgrade.
+  gistory_secrets_registry: JSON.stringify([
+    {
+      id: 'secret-migrate-01',
+      urlKey: 'a'.repeat(43),
+      fileKey: 'b'.repeat(43),
+      label: 'Migrated secret',
+      createdAt: 1700000020000,
+      expiresAt: null,
+      passwordRequired: false,
+      version: 1,
+      size: 0,
+      status: 'active',
+      updatedAt: 1700000020000,
+    },
+  ]),
+  gistory_secrets_deleted: JSON.stringify({ 'old-secret': 1700000000000 }),
 }
 
 /** Read the gistory IndexedDB kv store from inside the page. */
@@ -100,6 +118,16 @@ export default async function run({ check, baseUrl, browser }) {
     'gistory_threads migrated into IndexedDB',
     !!after && /t-migrate/.test(after.rows['gistory_threads'] || ''),
     after && Object.keys(after.rows).join(','),
+  )
+  check(
+    'the secrets registry migrated into IndexedDB',
+    !!after && /secret-migrate-01/.test(after.rows['gistory_secrets_registry'] || ''),
+    after && JSON.stringify(after.rows['gistory_secrets_registry']),
+  )
+  check(
+    'the secrets tombstones migrated into IndexedDB',
+    !!after && /old-secret/.test(after.rows['gistory_secrets_deleted'] || ''),
+    after && JSON.stringify(after.rows['gistory_secrets_deleted']),
   )
   check(
     'the per-chain watermark migrated into IndexedDB',

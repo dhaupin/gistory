@@ -22,6 +22,7 @@ import { ensureStorageReady, stGetString, stSetString } from '../sync/idb'
 import { SyncAgent } from '../sync/agent'
 import { emptyDeleted, mergePayload, normalizeDeleted, syncFingerprint, type SyncData } from '../sync/merge'
 import { normalizeVariables } from '../lib/variables'
+import { loadData } from '../lib/store'
 import { loadView, saveView } from '../sync/view-state'
 import { loadSecretDeletes, loadSecretRegistry, replaceSecretRegistry } from '../lib/secrets-registry'
 
@@ -53,10 +54,13 @@ function loadSnapshot(): SyncData {
       return fallback
     }
   }
+  // Use the page's loader so the worker and the page sanitize a corrupt or
+  // hand-edited row the same way (nested messages included).
+  const content = loadData()
   return {
-    threads: parse(KEY_THREADS, [] as SyncData['threads']),
-    messages: parse(KEY_MESSAGES, {} as SyncData['messages']),
-    projects: parse(KEY_PROJECTS, [] as SyncData['projects']),
+    threads: content.threads,
+    messages: content.messages,
+    projects: content.projects,
     deleted: normalizeDeleted(parse(KEY_DELETED, emptyDeleted())),
     view: loadView(),
     settings: parse(KEY_SETTINGS, {} as SyncData['settings']),

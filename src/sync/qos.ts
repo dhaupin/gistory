@@ -94,6 +94,28 @@ export function isTerminalPushFailure(err: unknown): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
+/** The last successful push, keyed by the chain it landed on. */
+export interface PushMark {
+  chainId: string
+  fingerprint: string
+}
+
+/**
+ * Whether a push would repeat the exact content already sent to this chain.
+ *
+ * The chain id is part of the mark, not just the fingerprint: turning sync off
+ * and on again mints a NEW chain in the same session, and the local content is
+ * usually identical. A fingerprint-only mark would skip the seed push and leave
+ * the new chain empty.
+ */
+export function pushAlreadySent(
+  mark: PushMark | null | undefined,
+  chainId: string,
+  fingerprint: string,
+): boolean {
+  return mark != null && mark.chainId === chainId && mark.fingerprint === fingerprint
+}
+
 // --- Coalescing push scheduler ----------------------------------------------
 
 export type QosStatus = 'idle' | 'scheduled' | 'pushing' | 'backing-off'
@@ -189,6 +211,9 @@ export class SyncQos {
     }
 
     this.pending = true
+    // A new edit during a backoff must not shorten the server's wait (or the
+    // exponential curve) back to the debounce interval.
+    if (this.failures > 0 && this.dueAt !== null) return
     this.arm(this.debounceMs)
   }
 
@@ -237,8 +262,13 @@ export class SyncQos {
     try {
       await this.options.onPush()
       this.failures = 0
+      this.lastRetryAfterMs = undefined
     } catch (err) {
       this.failures += 1
+      // Never let a hint from an earlier throttle outlive the failure that
+      // carried it: a later non-SyncError must use the exponential curve.
+      this.lastRetryAfterMs =
+        err instanceof SyncError && err.throttled ? err.retryAfterMs : undefined
       // A terminal refusal (write auth, payload too large) cannot succeed on
       // retry, so stop the automatic loop: go idle with the error already
       // surfaced by the `onPush` caller. The change itself is not lost — it is

@@ -49,14 +49,20 @@ export const onRequestGet = withBreaker(async (db, context) => {
 
   if (!(await chainExists(db, chainId))) return errorResponse('Unknown sync chain', 404)
 
+  // Read the head BEFORE the page and never return rows above it. A push that
+  // lands between the two statements must be invisible to this response: the
+  // client jumps its watermark to `serverSeq` on a short page, so a head read
+  // afterwards would let it skip a blob it never received (data loss, not just
+  // a delayed sync). The next pull sees anything above this head.
+  const head = await serverSeq(db, chainId)
   const { results } = await db
     .prepare(
       `SELECT seq, device_id, data, created_at FROM blobs
-       WHERE chain_id = ? AND seq > ? AND device_id <> ?
+       WHERE chain_id = ? AND seq > ? AND seq <= ? AND device_id <> ?
        ORDER BY seq ASC
        LIMIT ?`,
     )
-    .bind(chainId, since, deviceId, limit)
+    .bind(chainId, since, head, deviceId, limit)
     .all<BlobRow>()
 
   return json({
@@ -66,6 +72,6 @@ export const onRequestGet = withBreaker(async (db, context) => {
       data: row.data,
       createdAt: Number(row.created_at) || 0,
     })),
-    serverSeq: await serverSeq(db, chainId),
+    serverSeq: head,
   })
 })

@@ -7,7 +7,12 @@ import {
   readEntitlement,
   type SecretPayloadRow,
 } from '../../../_shared/secrets'
-import { POLICIES, guardRoute, withBreaker } from '../../../_shared/guards'
+import {
+  guardFlood,
+  guardRoute,
+  POLICIES,
+  withBreaker,
+} from '../../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -17,6 +22,10 @@ interface RevokeRow extends SecretPayloadRow {
 }
 
 export const onRequestPost = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const id = context.params?.id || ''
   if (!isValidSecretId(id)) return errorResponse('Invalid secret id')
 
@@ -28,6 +37,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretRevoke,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 
@@ -41,15 +51,25 @@ export const onRequestPost = withBreaker(async (db, context) => {
   }
   if (row.status === 'revoked') return json({ id, status: 'revoked' })
 
-  await deleteSecretPayload(context.env, row)
+  // Mark it revoked FIRST so no claim can observe an active row after its
+  // bytes were deleted (the old order returned 500 on every claim when the
+  // status update failed). The object delete is then best-effort: an R2
+  // orphan is reclaimed by the sweep, while a missing payload on an active
+  // row was permanent data loss.
   await db
     .prepare(
       `UPDATE secrets
-       SET status = 'revoked', payload = NULL, payload_deleted_at = ?, version = version + 1
+       SET status = 'revoked', payload = NULL, payload_deleted_at = ?, object_key = '',
+           version = version + 1
        WHERE id = ? AND creator_subject = ?`,
     )
     .bind(Date.now(), id, entitlement.subject)
     .run()
+  try {
+    await deleteSecretPayload(context.env, row)
+  } catch {
+    /* revoked already; the orphan sweep reclaims the object */
+  }
 
   return json({ id, status: 'revoked' })
 })

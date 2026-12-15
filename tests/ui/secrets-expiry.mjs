@@ -1,0 +1,212 @@
+// The desk must follow a record that expires or is claimed underneath an open
+// modal or a created-link panel. Both are snapshots in component state, so a
+// status refresh has to reconcile them.
+
+const LIMITS = {
+  textBytes: 262144,
+  images: 6,
+  imageBytes: 4194304,
+  totalBytes: 12582912,
+  activeSecrets: 25,
+  activeBytes: 104857600,
+  createsPerDay: 25,
+  bytesPerDay: 157286400,
+}
+const OLD_ID = 'secretexpiry00001'
+const NEW_ID = 'secretexpiry00002'
+
+function record(id, label) {
+  const now = Date.now()
+  return {
+    id,
+    urlKey: 'a'.repeat(43),
+    fileKey: 'b'.repeat(43),
+    label,
+    createdAt: now,
+    expiresAt: null,
+    passwordRequired: false,
+    version: 1,
+    size: 0,
+    status: 'active',
+    updatedAt: now,
+  }
+}
+
+async function openDesk(browser, baseUrl, { records = [] } = {}) {
+  const context = await browser.createBrowserContext()
+  const page = await context.newPage()
+  let statusMode = 'active'
+  let statusCalls = 0
+
+  await page.evaluateOnNewDocument(({ records }) => {
+    localStorage.setItem('gistory_secrets_token', 'test-token')
+    localStorage.setItem('gistory_secrets_registry', JSON.stringify(records))
+    const originalSetInterval = window.setInterval.bind(window)
+    const originalClearInterval = window.clearInterval.bind(window)
+    window.__gistoryIntervals = []
+    window.setInterval = (fn, ms, ...args) => {
+      if (ms === 30000) {
+        window.__gistoryIntervals.push({ fn, ms })
+        return -12345
+      }
+      return originalSetInterval(fn, ms, ...args)
+    }
+    window.clearInterval = id => {
+      if (id !== -12345) originalClearInterval(id)
+    }
+  }, { records })
+
+  await page.setRequestInterception(true)
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/secrets/status') {
+      statusCalls++
+      let ids = []
+      try {
+        const body = JSON.parse(request.postData() || '{}')
+        ids = Array.isArray(body.ids) ? body.ids : []
+      } catch {
+        /* invalid body is not this test's concern */
+      }
+      void request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          secrets: ids.map(id => ({
+            id,
+            status: statusMode,
+            version: statusMode === 'active' ? 1 : 2,
+            size: 0,
+            expiresAt: null,
+            passwordRequired: false,
+            claimedAt: statusMode === 'claimed' ? Date.now() : null,
+            claimIp: '',
+            claimUa: '',
+            claimCountry: '',
+            views: statusMode === 'claimed' ? 1 : 0,
+          })),
+        }),
+      })
+      return
+    }
+    if (url.pathname === '/api/secrets/quota') {
+      void request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          tier: 'free',
+          limits: LIMITS,
+          usage: {},
+          subject: 'device:expiry-test',
+          expiresAt: Date.now() + 60_000,
+        }),
+      })
+      return
+    }
+    if (url.pathname === '/api/secrets' && request.method() === 'POST') {
+      void request.respond({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: NEW_ID,
+          size: 128,
+          expiresAt: Date.now() + 86_400_000,
+          version: 1,
+          tier: 'free',
+          limits: LIMITS,
+        }),
+      })
+      return
+    }
+    void request.continue()
+  })
+
+  await page.goto(`${baseUrl}/secrets`, { waitUntil: 'networkidle2', timeout: 60000 })
+  await page.waitForFunction(
+    () => document.body.textContent.includes('Your secrets') && window.__gistoryIntervals.length > 0,
+    { timeout: 15000 },
+  )
+  return {
+    context,
+    page,
+    get statusCalls() {
+      return statusCalls
+    },
+    setStatusMode(mode) {
+      statusMode = mode
+    },
+  }
+}
+
+async function tick(page) {
+  await page.evaluate(() => {
+    for (const entry of window.__gistoryIntervals) entry.fn()
+  })
+}
+
+export const name = 'secrets-expiry'
+
+export default async function run({ check, baseUrl, browser }) {
+  // An open password modal must close when the record is claimed.
+  {
+    const desk = await openDesk(browser, baseUrl, {
+      records: [record(OLD_ID, 'Expiring modal')],
+    })
+    const { page } = desk
+    await page.waitForFunction(() => document.body.textContent.includes('Expiring modal'), {
+      timeout: 15000,
+    })
+    await page.waitForFunction(() => document.body.textContent.includes('Active'), { timeout: 15000 })
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)))
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('.secret-row-actions button')].find(
+        item => item.textContent.trim() === 'Password',
+      )
+      button?.click()
+    })
+    await page.waitForSelector('.secrets-modal', { timeout: 5000 })
+    check('the password modal opens for an active secret', true)
+
+    desk.setStatusMode('claimed')
+    await tick(page)
+    await page.waitForFunction(() => !document.querySelector('.secrets-modal'), { timeout: 5000 })
+    check('a claimed record closes the open password modal', true)
+    check(
+      'the desk explains why the modal closed',
+      await page.evaluate(() => document.body.textContent.includes('no longer active')),
+    )
+
+    await page.close()
+    await desk.context.close()
+  }
+
+  // A created-link panel must disappear when its record expires.
+  {
+    const desk = await openDesk(browser, baseUrl)
+    const { page } = desk
+    await page.waitForSelector('textarea', { timeout: 15000 })
+    await page.type('textarea', 'expiring panel')
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(item =>
+        item.textContent.includes('Create one-time link'),
+      )
+      button?.click()
+    })
+    await page.waitForSelector('.secrets-created', { timeout: 15000 })
+    check('the created-link panel appears after create', true)
+    // The create-triggered status pass may still hold the in-flight gate.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 800)))
+
+    desk.setStatusMode('expired')
+    await tick(page)
+    await page.waitForFunction(() => !document.querySelector('.secrets-created'), { timeout: 5000 })
+    check('an expired record clears the created-link panel', true)
+    check(
+      'the desk explains why the link panel cleared',
+      await page.evaluate(() => document.body.textContent.includes('copy and QR panel was cleared')),
+    )
+
+    await page.close()
+    await desk.context.close()
+  }
+}

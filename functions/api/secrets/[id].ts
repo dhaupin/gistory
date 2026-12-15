@@ -7,7 +7,12 @@ import {
   readEntitlement,
   type SecretPayloadRow,
 } from '../../_shared/secrets'
-import { POLICIES, guardRoute, withBreaker } from '../../_shared/guards'
+import {
+  guardFlood,
+  guardRoute,
+  POLICIES,
+  withBreaker,
+} from '../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -16,6 +21,10 @@ interface DeleteRow extends SecretPayloadRow {
 }
 
 export const onRequestDelete = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const id = context.params?.id || ''
   if (!isValidSecretId(id)) return errorResponse('Invalid secret id')
 
@@ -27,6 +36,7 @@ export const onRequestDelete = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretRevoke,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 
@@ -39,10 +49,18 @@ export const onRequestDelete = withBreaker(async (db, context) => {
     return errorResponse('This secret belongs to another subject', 403)
   }
 
-  await deleteSecretPayload(context.env, row)
+  // Remove the metadata row FIRST. If that fails, the payload is still there
+  // and the delete can be retried; the reverse order left an ACTIVE row whose
+  // bytes were already gone, so a claim answered 500 forever. A payload-delete
+  // failure after the row is gone is an R2 orphan, which the sweep reclaims.
   await db
     .prepare('DELETE FROM secrets WHERE id = ? AND creator_subject = ?')
     .bind(id, entitlement.subject)
     .run()
+  try {
+    await deleteSecretPayload(context.env, row)
+  } catch {
+    /* metadata is gone; the orphan sweep reclaims the object */
+  }
   return json({ ok: true })
 })

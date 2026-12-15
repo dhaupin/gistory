@@ -37,10 +37,10 @@ import {
   contentHash as memstructContentHash,
   mergeStores as memstructMergeStores,
 } from 'memstruct/merge'
-import { normalizeVariables, tombstoneDeadScopes } from '../src/lib/variables'
+import { groupVariables, normalizeVariables, tombstoneDeadScopes } from '../src/lib/variables'
 import { describeDecryptFailures, errorMessage } from '../src/sync/errors'
 import { SyncError, newWriteSecret, retryAfterFrom } from '../src/sync/agent'
-import { SyncQos, backoffDelay, isTerminalPushFailure } from '../src/sync/qos'
+import { SyncQos, backoffDelay, isTerminalPushFailure, pushAlreadySent } from '../src/sync/qos'
 import {
   BREAKER_POLICY,
   MAX_BODY_BYTES,
@@ -62,6 +62,7 @@ import {
   resetLimitSweep,
   retryAfterSeconds,
   shouldSweepLimits,
+  withBreaker,
   type BreakerPolicy,
   type BreakerState,
   type LimitRow,
@@ -340,6 +341,36 @@ const newer = mergePayload(
 )
 check('later timestamp wins', newer.threads[0].name === 'new')
 
+const nullPayload = mergePayload(
+  { ...base(), threads: [thread('t1', 100)] },
+  null as unknown as SyncPayload,
+)
+check('a non-object payload merges as empty, not a throw', nullPayload.threads.length === 1)
+
+const partialLocal = mergePayload(
+  { threads: [thread('t1', 100, 'kept')] } as unknown as SyncData,
+  { threads: [thread('t2', 200, 'added')] },
+)
+check(
+  'a partial local snapshot merges without throwing',
+  partialLocal.threads.length === 2 &&
+    partialLocal.projects.length === 0 &&
+    Object.keys(partialLocal.deleted.threads).length === 0,
+  JSON.stringify(partialLocal.threads.map(t => t.id)),
+)
+
+const malformedMessages = mergePayload(
+  { ...base(), threads: [thread('t1', 100)] },
+  {
+    threads: [thread('t1', 100)],
+    messages: { t1: { not: 'an array' } },
+  } as unknown as SyncPayload,
+)
+check(
+  'a non-array message list is ignored instead of throwing',
+  Array.isArray(malformedMessages.messages.t1) && malformedMessages.messages.t1.length === 0,
+)
+
 // memstruct §4.2: equal clocks break on the greater canonical-JSON SHA-256,
 // a function of the record alone. The winner must not depend on the sender or
 // on which side is local, so the merge converges for any device and order.
@@ -530,6 +561,86 @@ const viewNewerWins = mergeView(
 )
 check('a newer view entry wins the merge', viewNewerWins['message:m1'].collapsed === false)
 
+// A hand-edited backup can carry NaN; Math.max would make the winner depend on
+// argument order, so both directions must agree.
+const nanA = { id: 'n', createdAt: Number.NaN, value: 'a' }
+const nanB = { id: 'n', createdAt: Number.NaN, value: 'b' }
+check(
+  'non-finite clocks keep the total order deterministic',
+  pickRecord(nanA, nanB).value === pickRecord(nanB, nanA).value,
+)
+
+// A decrypted payload is attacker-influenced even though the relay never sees
+// it. A `__proto__` thread key or view key must not rewrite a prototype.
+const protoMessages = JSON.parse(
+  '{"__proto__":[{"id":"m1","threadId":"__proto__","content":"x","createdAt":1}]}',
+)
+const protoMerged = mergePayload(base(), { messages: protoMessages })
+check(
+  'a __proto__ message key is ignored, not assigned',
+  !Object.prototype.hasOwnProperty.call(protoMerged.messages, '__proto__') &&
+    Object.keys(protoMerged.messages).length === 0,
+  JSON.stringify(Object.keys(protoMerged.messages)),
+)
+const protoView = JSON.parse('{"__proto__":{"collapsed":true,"updatedAt":1}}')
+const protoViewMerged = mergeView({}, protoView)
+check(
+  'a __proto__ view key is ignored, not assigned',
+  Object.keys(protoViewMerged).length === 0 &&
+    Object.getPrototypeOf(protoViewMerged) === null,
+  JSON.stringify(Object.keys(protoViewMerged)),
+)
+const protoThreadMerged = mergePayload(base(), {
+  threads: [{ id: '__proto__', name: 'x', projectIds: [], createdAt: 1, updatedAt: 1 }],
+} as unknown as SyncPayload)
+check(
+  'a __proto__ item id is ignored by the list merge',
+  !protoThreadMerged.threads.some(t => t.id === '__proto__'),
+  JSON.stringify(protoThreadMerged.threads.map(t => t.id)),
+)
+const protoOrdered = applyOrder(emptyView(), ['__proto__', 'safe'], 0, 1)
+check(
+  'reordering an unsafe id cannot rewrite Object.prototype',
+  ({} as { polluted?: unknown }).polluted === undefined &&
+    !Object.prototype.hasOwnProperty.call(protoOrdered, '__proto__'),
+  JSON.stringify(Object.keys(protoOrdered)),
+)
+
+// Inherited Object.prototype names are not in UNSAFE_KEY but are just as
+// capable of reading a function where a tombstone/entry was expected. The
+// keyed maps are null-prototype so a `toString` id behaves like any other.
+const inheritedTombstone = mergePayload(
+  { ...base(), threads: [thread('toString', 100)] },
+  { deleted: { threads: { toString: 200 } } },
+)
+check(
+  'a tombstone for an inherited-name id still hides the item',
+  inheritedTombstone.threads.length === 0,
+  JSON.stringify(inheritedTombstone.threads.map(t => t.id)),
+)
+const inheritedView = mergeView({}, { toString: { collapsed: true, updatedAt: 5 } })
+const inheritedEntry = (inheritedView as unknown as Record<string, { collapsed?: boolean }>)[
+  'toString'
+]
+check(
+  'a view entry named toString is stored as an own key',
+  Object.prototype.hasOwnProperty.call(inheritedView, 'toString') &&
+    inheritedEntry?.collapsed === true,
+)
+const inheritedMessage = mergePayload(
+  { ...base(), threads: [thread('toString', 1)] },
+  {
+    messages: {
+      toString: [{ id: 'm1', threadId: 'toString', content: 'x', createdAt: 1 }],
+    },
+  } as unknown as SyncPayload,
+)
+check(
+  'a message list under an inherited-name thread id survives',
+  Array.isArray(inheritedMessage.messages.toString) &&
+    inheritedMessage.messages.toString.length === 1,
+)
+
 const viewTieA = { collapsed: true, updatedAt: 100 }
 const viewTieB = { collapsed: false, updatedAt: 100 }
 const viewTieExpected = pickRecord(viewTieA, viewTieB).collapsed
@@ -709,7 +820,15 @@ check('a dead thread variable pool is tombstoned', deadSweep['t-dead:client']?.d
 check('a dead pool tombstone runs strictly after any edit in it', (deadSweep['t-dead:client']?.deletedAt ?? 0) >= 101)
 check('alive pools survive the sweep untouched', deadSweep['t-alive:lang']?.deletedAt == null)
 check('the global pool never sweeps', deadSweep['global:name']?.deletedAt == null)
-check('a second sweep of the same map stays quiet', tombstoneDeadScopes(deadSweep, new Set(['t-alive']))['t-dead:client']?.deletedAt != null)
+// The second sweep must be a true no-op. Bumping updatedAt on every pass made
+// every merge look like a content change, so two devices could tombstone the
+// same dead pool back and forth forever (the echo-loop class).
+const secondDeadSweep = tombstoneDeadScopes(deadSweep, new Set(['t-alive']))
+check(
+  'a second sweep of the same map is a true no-op',
+  JSON.stringify(secondDeadSweep) === JSON.stringify(deadSweep),
+  JSON.stringify(secondDeadSweep),
+)
 
 // A hand-edited backup could carry a key with no scope prefix. Every reader
 // slices the scope off the first colon, so such a key groups under an empty
@@ -719,6 +838,17 @@ const junkKey = normalizeVariables({
   'noscope': { name: 'n', value: 'v', updatedAt: 2 },
 })
 check('a key without a scope prefix is rejected', junkKey['noscope'] === undefined && junkKey['global:label'] != null)
+
+// The manager renders keys[i] beside entries[i], so a sort must move both.
+const grouped = groupVariables({
+  'global:zebra': { name: 'zebra', value: 'z', updatedAt: 1 },
+  'global:alpha': { name: 'alpha', value: 'a', updatedAt: 2 },
+})
+check(
+  'grouped variable keys stay aligned with their sorted entries',
+  grouped[0].keys.every((key, i) => key.endsWith(':' + grouped[0].entries[i].name)),
+  JSON.stringify(grouped[0]),
+)
 
 check(
   'moveItem relocates without mutating the source',
@@ -1054,6 +1184,63 @@ check(
   !importDeleted.threads.some(t => t.id === 't2'),
 )
 
+// Messages for a thread that is not alive are orphans. The sync merge already
+// drops them; the local import path must not keep a second copy alive.
+const importOrphan = importData(
+  {
+    version: 1,
+    exportedAt: 0,
+    threads: [thread('t2', 10, 'Deleted elsewhere')],
+    messages: { t2: [msg('m-orphan', 10, 'should not land')] },
+    projects: [],
+  },
+  { threads: { t2: 99 }, projects: {}, messages: {} },
+)
+check(
+  'an import drops messages whose thread is tombstoned',
+  importOrphan.messages.t2 === undefined,
+  JSON.stringify(importOrphan.messages.t2),
+)
+
+// Import is a merge, not a replace: opening an older backup must not revert a
+// newer local edit just because it was imported later.
+saveThreads([thread('t1', 10, 'Mine'), thread('t3', 50, 'Newer local')])
+saveMessages({ t1: [msg('m1', 10, 'hello'), msg('m3', 50, 'newer message')] })
+const olderBackup = importData({
+  version: 1,
+  exportedAt: 0,
+  threads: [thread('t3', 10, 'Older backup')],
+  messages: { t1: [msg('m3', 10, 'older message')] },
+  projects: [],
+})
+check(
+  'an older backup does not overwrite a newer local thread',
+  olderBackup.threads.find(t => t.id === 't3')?.name === 'Newer local',
+  olderBackup.threads.find(t => t.id === 't3')?.name,
+)
+check(
+  'an older backup does not overwrite a newer local message',
+  olderBackup.messages.t1.find(m => m.id === 'm3')?.content === 'newer message',
+  olderBackup.messages.t1.find(m => m.id === 'm3')?.content,
+)
+
+// A hand-edited or hostile backup can carry nulls and non-arrays. Those must
+// be skipped, not thrown from a `.map`/property read during the merge.
+const malformedImport = importData({
+  version: 1,
+  exportedAt: 0,
+  threads: [null, thread('t-good', 100, 'Good')],
+  messages: { t1: [null, msg('m-good', 100, 'ok')], bad: 'not an array' },
+  projects: [null],
+} as unknown as Parameters<typeof importData>[0])
+check(
+  'malformed import entries are skipped without crashing the merge',
+  malformedImport.threads.some(t => t.id === 't-good') &&
+    malformedImport.messages.t1.some(m => m.id === 'm-good') &&
+    malformedImport.messages.bad === undefined,
+  JSON.stringify(malformedImport.messages.bad),
+)
+
 // --- 3. end-to-end through the Pages Functions --------------------------------
 
 section('3. End-to-end sync through the Pages Functions (SQLite)')
@@ -1315,6 +1502,53 @@ const limited = await pullGet({
 const limitedBody: any = await limited.json()
 check('an explicit limit caps the page', limitedBody.blobs.length === 2, String(limitedBody.blobs.length))
 check('a capped page still reports the full head', limitedBody.serverSeq === TOTAL, String(limitedBody.serverSeq))
+
+// Race regression: a push landing between the head read and the page query
+// must not be advertised as pulled. The old route read the head AFTER the
+// page, so a short page let the client jump its watermark past a blob it
+// never received. The wrapper inserts a newer blob right before the page
+// query runs; the response must still stop at the head it reported.
+{
+  const racePayload = await encryptPayload(
+    {
+      threads: [thread('race', TOTAL + 1)],
+      messages: {},
+      projects: [],
+      deleted: emptyDeleted(),
+      senderDeviceId: agentP.getDeviceId(),
+      sentAt: TOTAL + 1,
+    },
+    seedKey,
+  )
+  let injected = false
+  const racingDb = {
+    prepare(sql: string) {
+      if (!injected && /ORDER BY seq ASC/.test(sql)) {
+        injected = true
+        sqlite
+          .query(
+            `INSERT INTO blobs (chain_id, seq, device_id, data, created_at)
+             VALUES (?, ?, ?, ?, ?)`,
+          )
+          .run(CHAIN_P, TOTAL + 1, agentP.getDeviceId(), racePayload, Date.now())
+      }
+      return d1.prepare(sql)
+    },
+  }
+  const raced = await pullGet({
+    request: new Request(
+      `https://local.test/sync/pull?chain=${CHAIN_P}&since=0&deviceId=${qId}&limit=2`,
+    ),
+    env: { GISTRY_DB: racingDb as any },
+  })
+  const racedBody: any = await raced.json()
+  check(
+    'a blob pushed after the head read is not skipped by the reported head',
+    racedBody.serverSeq === TOTAL && racedBody.blobs.every((b: { seq: number }) => b.seq <= TOTAL),
+    `head=${racedBody.serverSeq} seqs=${racedBody.blobs.map((b: { seq: number }) => b.seq).join(',')}`,
+  )
+  sqlite.query('DELETE FROM blobs WHERE chain_id = ? AND seq = ?').run(CHAIN_P, TOTAL + 1)
+}
 
 // --- 5. A poisoned blob must not wedge the chain ---------------------------
 
@@ -1799,6 +2033,45 @@ check('the recovered window restarts the count at 1', (await readLimit(d1 as any
 await pruneLimits(d1 as any, t0 + POLICIES.handshake.limit + POLICIES.handshake.windowMs + 11 * 60_000)
 check('pruning drops buckets whose window closed long ago', (await readLimit(d1 as any, 't', 'subject')) === null)
 
+// Admission and increment must be ONE statement. A SELECT-then-upsert admitted
+// every request in a concurrent burst because all of them read count=0 before
+// any write landed; the limit was exceeded by exactly the burst size.
+const burstPolicy = { limit: 5, windowMs: 60_000 }
+const burstStart = t0 + 500_000
+const burst = await Promise.all(
+  Array.from({ length: 20 }, (_, i) =>
+    consumeLimit(d1 as any, 'burst', 'subject', burstPolicy, burstStart + i),
+  ),
+)
+check(
+  'a concurrent burst admits exactly the available slots',
+  burst.filter((outcome) => outcome.ok).length === burstPolicy.limit,
+  String(burst.filter((outcome) => outcome.ok).length),
+)
+check(
+  'a concurrent burst leaves the counter at the limit, not the burst size',
+  (await readLimit(d1 as any, 'burst', 'subject'))?.count === burstPolicy.limit,
+  String((await readLimit(d1 as any, 'burst', 'subject'))?.count),
+)
+
+const unitPolicy = { limit: 10, windowMs: 60_000 }
+const unitBurstStart = t0 + 600_000
+const unitBurst = await Promise.all(
+  Array.from({ length: 20 }, (_, i) =>
+    consumeLimitUnits(d1 as any, 'burst-units', 'subject', unitPolicy, 2, unitBurstStart + i),
+  ),
+)
+check(
+  'a concurrent weighted burst admits only the charges that fit',
+  unitBurst.filter((outcome) => outcome.ok).length === 5,
+  String(unitBurst.filter((outcome) => outcome.ok).length),
+)
+check(
+  'a concurrent weighted burst cannot overshoot the budget',
+  (await readLimit(d1 as any, 'burst-units', 'subject'))?.count === unitPolicy.limit,
+  String((await readLimit(d1 as any, 'burst-units', 'subject'))?.count),
+)
+
 // The byte-budget consumer: the same upsert, but one request can move the
 // counter by more than 1 — `count` reads units spent, not requests. This is
 // the storage-cost backstop for full-state payloads (2026-10-25 incident).
@@ -1827,6 +2100,15 @@ check('a refused byte charge does not advance the counter', (await readLimit(d1 
 const nextDay = await consumeLimitUnits(d1 as any, 'push-chain-bytes', 'chain-budget', BC, 5_000_000, t0 + BC.windowMs)
 check('the byte budget resets with the window', nextDay.ok)
 check('the reset byte counter restarts at the new charge', (await readLimit(d1 as any, 'push-chain-bytes', 'chain-budget'))?.count === 5_000_000)
+const oversizedFirst = await consumeLimitUnits(
+  d1 as any,
+  'push-chain-bytes',
+  'oversized-first',
+  BC,
+  BC.limit + 1,
+  t0,
+)
+check('an over-budget first charge is refused, not inserted', !oversizedFirst.ok)
 
 section('8b. Circuit breaker (pure)')
 
@@ -1875,6 +2157,51 @@ breakerRecord('failure', t0)
 check('one failure leaves budget-1', breakerPeek(t0).budget === BREAKER_POLICY.failures - 1, String(breakerPeek(t0).budget))
 breakerRecord('success', t0)
 check('a success restores the budget after one failure', breakerPeek(t0).budget === BREAKER_POLICY.failures)
+
+// Routes reset the budget on a successful response. Only handshake used to do
+// this, so four failures spread across an otherwise healthy day would make the
+// next single failure open the breaker.
+resetBreaker()
+breakerRecord('failure', t0)
+breakerRecord('failure', t0)
+check('two failures leave a reduced budget', breakerPeek(t0).budget === BREAKER_POLICY.failures - 2)
+const successRoute = withBreaker(async () => new Response('{}', { status: 200 }))
+const successRes = await successRoute({
+  request: new Request('https://local.test/healthy', { method: 'POST' }),
+  env: { GISTRY_DB: d1 },
+})
+check(
+  'a successful route restores the breaker budget',
+  successRes.status === 200 && breakerPeek().budget === BREAKER_POLICY.failures,
+  String(breakerPeek().budget),
+)
+resetBreaker()
+
+// Per-route body caps: /sync/attach carries a 4MB image as ~7.5MB of
+// base64-in-ciphertext, so it cannot use the 6MB push default.
+{
+  const smallCap = withBreaker(async () => new Response('{}'), { maxBodyBytes: 10 })
+  const smallReq = new Request('https://local.test/cap', {
+    method: 'POST',
+    headers: { 'content-length': '11' },
+  })
+  const smallRes = await smallCap({ request: smallReq, env: { GISTRY_DB: d1 } })
+  check('a route-specific body cap refuses over its own limit', smallRes.status === 413, String(smallRes.status))
+
+  const largeCap = withBreaker(async () => new Response('{}'), { maxBodyBytes: 20 })
+  const largeReq = new Request('https://local.test/cap', {
+    method: 'POST',
+    headers: { 'content-length': '15' },
+  })
+  const largeRes = await largeCap({ request: largeReq, env: { GISTRY_DB: d1 } })
+  check('a route-specific body cap admits under its own limit', largeRes.status === 200, String(largeRes.status))
+}
+const attachSource = readFileSync(new URL('../functions/sync/attach.ts', import.meta.url), 'utf8')
+check(
+  'the attach route raises the body cap above the push default',
+  /maxBodyBytes:\s*MAX_ATTACHMENT_BLOB_BYTES\s*\+\s*100_000/.test(attachSource) &&
+    /readJson\(context\.request,\s*MAX_ATTACHMENT_BLOB_BYTES\s*\+\s*100_000\)/.test(attachSource),
+)
 
 // An open breaker must produce a 503 with a Retry-After the client can use.
 resetBreaker()
@@ -2064,7 +2391,7 @@ function fakeTimers() {
   const clock = fakeTimers()
   let attempts = 0
   const qos = new SyncQos({
-    onPush: async () => { attempts++; throw new Error('throttled') },
+    onPush: async () => { attempts++; throw new SyncError('throttled', 429, 4000) },
     debounceMs: 100,
     retryBaseMs: 500,
     retryMaxMs: 10000,
@@ -2080,6 +2407,56 @@ function fakeTimers() {
   check('a server Retry-After is honoured even though it exceeds the curve', attempts === 1, String(attempts))
   await clock.advance(1500)
   check('the retry happens once the server wait has passed', attempts === 2, String(attempts))
+}
+
+// A new edit during a backoff must not reset the wait to the debounce.
+{
+  const clock = fakeTimers()
+  let attempts = 0
+  const qos = new SyncQos({
+    onPush: async () => {
+      attempts++
+      throw new SyncError('Too many push requests', 429, 4000)
+    },
+    debounceMs: 100,
+    retryBaseMs: 500,
+    retryMaxMs: 10_000,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  })
+  qos.schedule()
+  await clock.advance(100)
+  check('the throttled attempt ran', attempts === 1, String(attempts))
+  qos.schedule()
+  await clock.advance(1000)
+  check('an edit during backoff does not shorten the server wait', attempts === 1, String(attempts))
+  await clock.advance(3000)
+  check('the retry still lands after the server wait', attempts === 2, String(attempts))
+}
+
+// A stale hint from an earlier throttle must not outlive a non-throttle error.
+{
+  const clock = fakeTimers()
+  let attempts = 0
+  const qos = new SyncQos({
+    onPush: async () => {
+      attempts++
+      throw new Error('plain failure')
+    },
+    debounceMs: 100,
+    retryBaseMs: 500,
+    retryMaxMs: 10_000,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  })
+  qos.setRetryAfter(5000)
+  qos.schedule()
+  await clock.advance(100)
+  check('the first plain failure ran', attempts === 1, String(attempts))
+  await clock.advance(500)
+  check('the stale throttle hint does not apply to a plain failure', attempts === 2, String(attempts))
 }
 
 // onPush is never re-entered.
@@ -2442,6 +2819,22 @@ check(
   /ensureQos\(\)\.flush\(\)/.test(appSource),
 )
 check(
+  'the push mark is scoped to the chain, so a new chain is seeded',
+  /pushAlreadySent\(lastPushedRef\.current, chain, fp\)/.test(appSource),
+)
+check(
+  'a push mark from another chain never suppresses a seed push',
+  !pushAlreadySent({ chainId: 'chain-a', fingerprint: 'same' }, 'chain-b', 'same'),
+)
+check(
+  'a matching chain and fingerprint still suppresses a duplicate push',
+  pushAlreadySent({ chainId: 'chain-a', fingerprint: 'same' }, 'chain-a', 'same'),
+)
+check(
+  'joining a legacy token clears any stale write secret',
+  /stSetString\('gistory_write_secret', parsed\.writeSecret \?\? null\)/.test(appSource),
+)
+check(
   'no optional chain can skip a push',
   !/qosRef\.current\?\.(flush|schedule)\(/.test(appSource),
 )
@@ -2511,6 +2904,11 @@ check(
   'the device name is read through the shared persistence layer',
   /const storedName = stGetString\(DEVICE_NAME_KEY\)/.test(syncSource),
 )
+check(
+  'inflating a payload is bounded (a compressed bomb cannot exhaust memory)',
+  /streamThrough\(body, 'DecompressionStream', MAX_DECODED_PLAINTEXT_BYTES\)/.test(syncSource) &&
+    /MAX_DECODED_PLAINTEXT_BYTES\s*=\s*64\s*\*\s*1024\s*\*\s*1024/.test(syncSource),
+)
 
 // Echo-loop guards (the 2026-10-25 incident: 1220 full-state pushes per night
 // filled D1 to its ceiling). The wake push-away used to fire whenever a pull
@@ -2525,7 +2923,7 @@ check(
 )
 check(
   'App push no-ops when content matches the last successful push of the session',
-  /fp === lastPushedFpRef\.current/.test(appSource),
+  /pushAlreadySent\(lastPushedRef\.current, chain, fp\)/.test(appSource),
 )
 const pushRoute = readFileSync(new URL('../functions/sync/push.ts', import.meta.url), 'utf8')
 check(
@@ -2536,6 +2934,15 @@ check(
   'the byte budget is charged only after write auth passes',
   pushRoute.indexOf('constantTimeEqualHex') !== -1 &&
     pushRoute.indexOf('constantTimeEqualHex') < pushRoute.indexOf("'push-chain-bytes'", pushRoute.indexOf('consumeLimitUnits')),
+)
+check(
+  'push charges the IP flood bucket once, not once per identity bucket',
+  /guardFlood\(db, context\.request\)/.test(pushRoute) && /skipFlood: true/.test(pushRoute),
+)
+const attachRoute = readFileSync(new URL('../functions/sync/attach.ts', import.meta.url), 'utf8')
+check(
+  'attach charges the IP flood bucket once, not once per identity bucket',
+  /guardFlood\(db, context\.request\)/.test(attachRoute) && /skipFlood: true/.test(attachRoute),
 )
 
 section('9. Maintenance wiring — the limit table sweeps itself')
@@ -2567,7 +2974,8 @@ check('resetLimitSweep restarts the cadence', shouldSweepLimits() === false)
           return stmt
         },
         async first() {
-          return null
+          // The atomic admission statement returns the post-increment row.
+          return { count: 1, window_start: Date.now() }
         },
         async all() {
           return { results: [] }
@@ -2604,9 +3012,10 @@ check('resetLimitSweep restarts the cadence', shouldSweepLimits() === false)
           return stmt
         },
         async first() {
-          // One second in the past: a row stamped "now" during this very
-          // request reads as a future window to the PoP-skew guard, which
-          // would admit the request and make this stub dishonest.
+          // The atomic admission returns no row when the bucket is exhausted;
+          // the follow-up read supplies the retry hint. One second in the past
+          // keeps the PoP-skew guard from treating it as a fresh window.
+          if (/RETURNING/i.test(query)) return null
           return { window_start: Date.now() - 1000, count: 1 }
         },
         async all() {
@@ -2903,6 +3312,60 @@ const badKey = await fetch('https://local.test/sync/subscribe', {
 })
 check('an unusable p256dh is refused', badKey.status === 400, String(badKey.status))
 
+// Storage-fill bound: subscribe needs no write secret, so without a per-chain
+// cap it is an unbounded row factory for anyone who knows a public chain id.
+// Fan-out only ever addresses 50 targets per push; the cap leaves headroom.
+{
+  const capChain = 'cap-chain-01'
+  await d1.prepare('INSERT INTO chains (id, created_at, version) VALUES (?, ?, 1)').bind(capChain, Date.now()).run()
+  for (let i = 0; i < 100; i++) {
+    await d1
+      .prepare(
+        `INSERT INTO push_subscriptions (chain_id, device_id, endpoint, p256dh, auth, created_at, last_seen)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(capChain, `cap-device-${i}`, `https://fcm.googleapis.com/fcm/send/cap-${i}`, KEY_P, KEY_A, Date.now(), Date.now())
+      .run()
+  }
+  const capped = await fetch('https://local.test/sync/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chainId: capChain, deviceId: 'cap-device-new',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/cap-new', keys: { p256dh: KEY_P, auth: KEY_A },
+    }),
+  })
+  check('a chain at its wake-target cap refuses a new endpoint', capped.status === 409, String(capped.status))
+  const capUpdate = await fetch('https://local.test/sync/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chainId: capChain, deviceId: 'cap-device-new',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/cap-0', keys: { p256dh: KEY_P, auth: KEY_A },
+    }),
+  })
+  check('an existing endpoint can still refresh at the cap', capUpdate.status === 200, String(capUpdate.status))
+  await d1
+    .prepare(
+      `INSERT INTO push_subscriptions (chain_id, device_id, endpoint, p256dh, auth, created_at, last_seen)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(CHAIN_A, 'cap-other-device', 'https://fcm.googleapis.com/fcm/send/cap-foreign', KEY_P, KEY_A, Date.now(), Date.now())
+    .run()
+  const capMove = await fetch('https://local.test/sync/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chainId: capChain, deviceId: 'cap-other-device',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/cap-foreign', keys: { p256dh: KEY_P, auth: KEY_A },
+    }),
+  })
+  check('a foreign endpoint cannot move into a capped chain', capMove.status === 409, String(capMove.status))
+  await d1.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind('https://fcm.googleapis.com/fcm/send/cap-foreign').run()
+  await d1.prepare('DELETE FROM push_subscriptions WHERE chain_id = ?').bind(capChain).run()
+  await d1.prepare('DELETE FROM chains WHERE id = ?').bind(capChain).run()
+}
+
 const wrongOwner = await fetch('https://local.test/sync/subscribe', {
   method: 'DELETE',
   headers: { 'Content-Type': 'application/json' },
@@ -2964,6 +3427,12 @@ check('a malformed VAPID_SUBJECT reads as a config error, not a wet fuse',
   vapidFromEnv({ VAPID_PUBLIC_KEY: FAN_PUBLIC, VAPID_PRIVATE_KEY: FAN_PRIVATE, VAPID_SUBJECT: 'dhaupin@example.invalid', GISTRY_DB: d1 }) === null)
 check('an https: subject is a valid RFC 8292 substitute for mailto:',
   vapidFromEnv({ VAPID_PUBLIC_KEY: FAN_PUBLIC, VAPID_PRIVATE_KEY: FAN_PRIVATE, VAPID_SUBJECT: 'https://example.com/contact', GISTRY_DB: d1 }) !== null)
+// Malformed key material is the same failure class as a malformed subject:
+// enabled:true would be a lie, and every wake would fail after the push.
+check('malformed VAPID key material reads as a config error, not a wet fuse',
+  vapidFromEnv({ VAPID_PUBLIC_KEY: 'AAAA', VAPID_PRIVATE_KEY: 'AAAA', VAPID_SUBJECT: 'mailto:gistory@example.invalid', GISTRY_DB: d1 }) === null)
+check('a truncated public key is refused before any wake is attempted',
+  vapidFromEnv({ VAPID_PUBLIC_KEY: FAN_PUBLIC.slice(0, 80), VAPID_PRIVATE_KEY: FAN_PRIVATE, VAPID_SUBJECT: 'mailto:gistory@example.invalid', GISTRY_DB: d1 }) === null)
 
 // The wake handler runs in the ACTUAL service worker context (there is no
 // test harness for a real browser wake), so its process-boundary invariants
@@ -3647,6 +4116,43 @@ const statusMember = await statusGet({
 const statusMemberBody: any = await statusMember.json()
 check('a caller with the write secret sees the roster', statusMemberBody.devices?.length === 2, JSON.stringify(statusMemberBody.devices))
 
+
+// --- 21. Dedicated pull watermark for the secrets desk ----------------------
+
+section('21. A side-channel surface must not advance the app watermark')
+
+useDevice('Watermark')
+const WM_CHAIN = 'chain-watermark-0001'
+const WM_SHARED = `gistory_seq_${WM_CHAIN}`
+const WM_OWN = `gistory_secrets_seq_${WM_CHAIN}`
+localStorage.setItem(WM_SHARED, '7')
+const wmAgent = new SyncAgent({
+  passphrase: PASS,
+  deviceName: 'Watermark',
+  chainId: WM_CHAIN,
+  watermarkKey: WM_OWN,
+})
+await wmAgent.init()
+check('a dedicated watermark with no value of its own seeds from the app watermark', wmAgent.getLastSeq() === 7, String(wmAgent.getLastSeq()))
+localStorage.setItem(WM_OWN, '3')
+const wmAgent2 = new SyncAgent({
+  passphrase: PASS,
+  deviceName: 'Watermark',
+  chainId: WM_CHAIN,
+  watermarkKey: WM_OWN,
+})
+await wmAgent2.init()
+check('an existing dedicated watermark is authoritative (no reseed)', wmAgent2.getLastSeq() === 3, String(wmAgent2.getLastSeq()))
+
+const secretsSyncSource = readFileSync(new URL('../src/lib/secrets-sync.ts', import.meta.url), 'utf8')
+check(
+  'the secrets desk passes its own watermark key',
+  /watermarkKey: `gistory_secrets_seq_\$\{chainId\}`/.test(secretsSyncSource),
+)
+check(
+  'SyncAgent persists the pull watermark through watermarkKey()',
+  /stSetString\(this\.watermarkKey\(\), String\(this\.lastSeq\)\)/.test(syncSource),
+)
 
 // --- summary -----------------------------------------------------------------
 

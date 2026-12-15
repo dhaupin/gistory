@@ -78,6 +78,12 @@ export function vapidFromEnv(env: unknown): VapidConfig | null {
   // instead: fan-out stays off and GET /sync/subscribe answers
   // enabled:false, which sends the operator back to the variable.
   if (subject.length > 512 || !/^(mailto:[^\s]*|https:\/\/[^\s]*)$/.test(subject)) return null
+  // Shape check now, not at wake time: a malformed key pair makes every wake
+  // fail after the push has already returned. GET /sync/subscribe would still
+  // answer enabled:true, which is the "subscribed but never woken" failure the
+  // subject check above exists to prevent. A P-256 public point is 65 bytes
+  // (0x04 || X || Y); the private scalar is 32.
+  if (!validVapidMaterial(publicKey, privateKey)) return null
   return { publicKey, privateKey, subject }
 }
 
@@ -93,6 +99,17 @@ const b64urlEncode = (bytes: Uint8Array): string => {
   let bin = ''
   for (const b of bytes) bin += String.fromCharCode(b)
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Cheap shape validation; importKey still proves the point is on the curve. */
+function validVapidMaterial(publicKey: string, privateKey: string): boolean {
+  try {
+    const pub = b64urlDecode(publicKey)
+    const priv = b64urlDecode(privateKey)
+    return pub.length === 65 && pub[0] === 4 && priv.length === 32
+  } catch {
+    return false
+  }
 }
 
 function importVapidKeys(config: VapidConfig): Promise<{ privImported: CryptoKey; pubRaw: Uint8Array }> {

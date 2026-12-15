@@ -29,11 +29,12 @@ import {
 } from '../_shared/sync'
 import { sendFanOut } from '../_shared/push-fanout'
 import {
-  POLICIES,
   chargeFailure,
   consumeLimitUnits,
+  guardFlood,
   guardRoute,
   inspectBody,
+  POLICIES,
   throttledResponse,
   withBreaker,
 } from '../_shared/guards'
@@ -64,11 +65,16 @@ export const onRequestPost = withBreaker(async (db, context) => {
   // Both buckets, because they defend against different things: the device one
   // stops one runaway client, the chain one stops a *set* of clients (or one
   // holding a stolen secret) filling storage that every other device must pull.
+  // One flood charge for the whole request: the per-device and per-chain
+  // buckets below are separate, but the IP bucket is not two budgets.
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   for (const [scope, subject, policy] of [
     ['push', deviceId, POLICIES.push],
     ['push-chain', chainId, POLICIES.pushChain],
   ] as const) {
-    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request })
+    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
     if (!verdict.ok) return verdict.response
   }
 
@@ -141,13 +147,24 @@ export const onRequestPost = withBreaker(async (db, context) => {
     return errorResponse('Could not allocate a sequence number', 500)
   }
 
-  await touchDevice(db, chainId, deviceId, clientIp(context.request))
+  // The blob is already committed. A failed presence update must not turn a
+  // successful write into a 503 the client retries (which would append the
+  // same snapshot again and spend the byte budget twice).
+  try {
+    await touchDevice(db, chainId, deviceId, clientIp(context.request))
+  } catch {
+    /* presence is best-effort; the next push refreshes it */
+  }
 
   // Background-sync fan-out (labs/prd-sync.md step 4): wake this chain's OTHER
-  // subscribed devices so their service workers can pull without any open
-  // tab. Entirely fire-and-behind its own budget and error guard: a fan-out
-  // problem delays this response by at most its work and can never fail it.
-  await sendFanOut(db, chainId, deviceId, 1, context.env)
+  // subscribed devices so their service workers can pull without any open tab.
+  // It runs AFTER the response in production: each wake is bounded at 30s, and
+  // awaiting them here would put that tail on every push. `waitUntil` keeps
+  // the isolate alive for the fan-out without holding the writer's request
+  // open. Tests (no waitUntil) await it so their assertions stay synchronous.
+  const fanOut = sendFanOut(db, chainId, deviceId, 1, context.env)
+  if (typeof context.waitUntil === 'function') context.waitUntil(fanOut)
+  else await fanOut
 
   return json({ seq, serverSeq: seq })
 })

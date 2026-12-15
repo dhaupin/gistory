@@ -37,11 +37,12 @@ import {
 } from '../_shared/sync'
 import { sendFanOut } from '../_shared/push-fanout'
 import {
-  POLICIES,
   chargeFailure,
   consumeLimitUnits,
+  guardFlood,
   guardRoute,
   inspectBody,
+  POLICIES,
   throttledResponse,
   withBreaker,
 } from '../_shared/guards'
@@ -51,7 +52,9 @@ export const onRequestOptions = async () => preflight()
 // --- PUT (upload is the primary verb; GET is the mirror below) --------------
 
 export const onRequestPost = withBreaker(async (db, context) => {
-  const body = await readJson(context.request)
+  // Same larger cap as the wrapper below: readJson's default is the 6MB push
+  // bound, and a 4MB image is ~7.5MB once base64-wrapped in ciphertext.
+  const body = await readJson(context.request, MAX_ATTACHMENT_BLOB_BYTES + 100_000)
   if (!body) return errorResponse('Invalid JSON body')
 
   const chainId = typeof body.chainId === 'string' ? body.chainId.trim() : ''
@@ -75,11 +78,16 @@ export const onRequestPost = withBreaker(async (db, context) => {
   // Request-rate guards: same double-bucket shape as push — per device stops
   // one runaway client, per chain stops a set of clients (or one holding a
   // stolen secret) filling the shared attachment table.
+  // One flood charge for the whole request: the per-device and per-chain
+  // buckets below are separate, but the IP bucket is not two budgets.
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   for (const [scope, subject, policy] of [
     ['attach', deviceId, POLICIES.attach],
     ['attach-chain', chainId, POLICIES.attachChain],
   ] as const) {
-    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request })
+    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
     if (!verdict.ok) return verdict.response
   }
 
@@ -152,14 +160,22 @@ export const onRequestPost = withBreaker(async (db, context) => {
     return errorResponse('Could not store the attachment', 500)
   }
 
-  await touchDevice(db, chainId, deviceId, clientIp(context.request))
+  try {
+    await touchDevice(db, chainId, deviceId, clientIp(context.request))
+  } catch {
+    /* the bytes are committed; presence is best-effort */
+  }
 
   // Same fire-and-break wake as push: other devices' pages pull and run their
-  // replication pass, which finds the new attachments by id.
-  await sendFanOut(db, chainId, deviceId, 1, context.env)
+  // replication pass, which finds the new attachments by id. Like push, it
+  // runs after the response in production so a slow push service cannot hold
+  // an image upload open for its 30s wake timeout.
+  const fanOut = sendFanOut(db, chainId, deviceId, 1, context.env)
+  if (typeof context.waitUntil === 'function') context.waitUntil(fanOut)
+  else await fanOut
 
   return json({ ok: true, attId, size: data.length })
-})
+}, { maxBodyBytes: MAX_ATTACHMENT_BLOB_BYTES + 100_000 })
 
 // --- GET --------------------------------------------------------------------
 

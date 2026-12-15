@@ -9,6 +9,7 @@ import { errorResponse, json, preflight } from '../../_shared/sync'
 import {
   D1_PAYLOAD_MAX_BYTES,
   MAX_SECRET_BODY_BYTES,
+  SECRET_ENVELOPE_OVERHEAD,
   checkCreateQuota,
   deleteSecretPayload,
   isValidKeyCheck,
@@ -20,12 +21,20 @@ import {
   recordSecretUsage,
   secretsBucket,
 } from '../../_shared/secrets'
-import { POLICIES, guardRoute, withBreaker } from '../../_shared/guards'
+import {
+  guardFlood,
+  guardRoute,
+  POLICIES,
+  withBreaker,
+} from '../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
 export const onRequestPost = withBreaker(
   async (db, context) => {
+    const flood = await guardFlood(db, context.request)
+    if (!flood.ok) return flood.response
+
     const entitlement = await readEntitlement(db, context.request)
     if (!entitlement) return errorResponse('Missing or expired secrets entitlement', 401)
 
@@ -34,6 +43,7 @@ export const onRequestPost = withBreaker(
       subject: entitlement.subject,
       policy: POLICIES.secretCreate,
       request: context.request,
+      skipFlood: true,
     })
     if (!verdict.ok) return verdict.response
 
@@ -57,7 +67,7 @@ export const onRequestPost = withBreaker(
     if (bytes.byteLength > MAX_SECRET_BODY_BYTES) {
       return errorResponse('Encrypted payload is too large', 413)
     }
-    if (bytes.byteLength > entitlement.limits.totalBytes) {
+    if (bytes.byteLength > entitlement.limits.totalBytes + SECRET_ENVELOPE_OVERHEAD) {
       return errorResponse('This secret is larger than your plan allows', 413)
     }
     if (!secretsBucket(context.env) && bytes.byteLength > D1_PAYLOAD_MAX_BYTES) {

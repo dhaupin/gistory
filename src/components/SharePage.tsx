@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy, Download, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
 import {
   SecretsError,
+  fetchSecretKey,
   newClaimId,
   parseSecretUrl,
   revealSecret,
@@ -50,6 +51,14 @@ export default function SharePage() {
   // The `p=1` hint can be stale; it prompts early, but the server metadata
   // still decides whether a password is actually required.
   const [needsPassword, setNeedsPassword] = useState(() => Boolean(parts?.passwordRequired))
+  // Probe the key endpoint before showing the form. It does not burn the
+  // secret, and it is the only way to tell a live password prompt from one
+  // whose secret was already revealed, expired, or revoked. Without it the
+  // stale `p=1` hint showed a password box for a secret that was already gone.
+  const [availability, setAvailability] = useState<'checking' | 'available'>(() =>
+    parts ? 'checking' : 'available',
+  )
+  const [gone, setGone] = useState(false)
   const [status, setStatus] = useState<'idle' | 'loading' | 'revealed' | 'error'>('idle')
   const [payload, setPayload] = useState<SecretPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +86,38 @@ export default function SharePage() {
   }, [imageUrls])
 
   useEffect(() => setNoIndexPage('One-time secret · Gistory'), [])
+
+  useEffect(() => {
+    if (!parts) return
+    let cancelled = false
+    void fetchSecretKey(parts.id, 15_000)
+      .then(info => {
+        if (cancelled) return
+        setNeedsPassword(info.passwordRequired)
+        setAvailability('available')
+      })
+      .catch(err => {
+        if (cancelled) return
+        const secretError = err instanceof SecretsError ? err : new SecretsError('unknown', String(err))
+        // A real relay refusal carries a JSON body. A dev server or a proxy
+        // with no /api route answers 404 with HTML; that is not proof the
+        // secret is gone, so let the reveal attempt speak for itself.
+        const serverSaysGone =
+          secretError.status === 410 ||
+          (secretError.status === 404 && secretError.body != null)
+        if (serverSaysGone) {
+          setGone(true)
+          setStatus('error')
+          setError(messageFor(secretError))
+        } else {
+          setAvailability('available')
+          if (secretError.status === 429) setError(messageFor(secretError))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [parts])
 
   useEffect(() => {
     const hide = () => setCurtain(true)
@@ -113,7 +154,13 @@ export default function SharePage() {
       setStatus('revealed')
       setNeedsPassword(false)
       // The URL key is no longer useful: the payload is gone from the relay.
-      window.history.replaceState({}, '', window.location.pathname)
+      // Best effort: a sandboxed frame can refuse replaceState, and that must
+      // not turn a successful reveal into an error that hides the content.
+      try {
+        window.history.replaceState({}, '', window.location.pathname)
+      } catch {
+        /* keep the fragment; the payload is already in memory */
+      }
     } catch (err) {
       const secretError = err instanceof SecretsError ? err : new SecretsError('unknown', String(err))
       if (secretError.code === 'password_required' || secretError.code === 'wrong_password') {
@@ -121,6 +168,9 @@ export default function SharePage() {
         setStatus('idle')
         setError(messageFor(secretError))
         return
+      }
+      if (secretError.status === 410 || (secretError.status === 404 && secretError.body != null)) {
+        setGone(true)
       }
       setStatus('error')
       setError(messageFor(secretError))
@@ -174,7 +224,15 @@ export default function SharePage() {
           </div>
         )}
 
-        {parts && status !== 'revealed' && status !== 'error' && (
+        {parts && availability === 'checking' && status !== 'error' && (
+          <div className="share-intro">
+            <Loader2 size={28} className="spin" aria-hidden="true" />
+            <h1>Checking this secret…</h1>
+            <p>Confirming it is still available. This does not use it up.</p>
+          </div>
+        )}
+
+        {parts && availability === 'available' && status !== 'revealed' && status !== 'error' && (
           <>
             <div className="share-intro">
               <Lock size={28} aria-hidden="true" />
@@ -242,10 +300,10 @@ export default function SharePage() {
         {status === 'error' && error && (
           <div className="share-error-block">
             <AlertTriangle size={28} aria-hidden="true" />
-            <h1>Not available</h1>
+            <h1>{gone ? 'This secret is no longer available' : 'Not available'}</h1>
             <p>{error}</p>
             <div className="share-error-actions">
-              {parts && (
+              {parts && !gone && (
                 <button type="button" className="btn btn-primary" onClick={() => void handleReveal()}>
                   Try again
                 </button>

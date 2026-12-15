@@ -78,8 +78,10 @@ action. Both open the desk with the thread (and message) already attached. The
 desk prefills the message text and any images that are stored on this device,
 then records the secret in the creator's local registry with the thread name.
 The list can be filtered by status and by thread, and a revealed secret shows
-its claim time, IP, country, and user agent as a receipt. The registry is
-synced with the chain, but it is not part of the prompt-library JSON export.
+its claim time, IP, country, and user agent as a receipt. The desk refreshes
+status while it is visible, so a claim or expiry on another device updates the
+receipt without a manual refresh. The registry is synced with the chain, but it
+is not part of the prompt-library JSON export.
 
 ## From the terminal
 

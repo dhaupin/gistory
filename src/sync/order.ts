@@ -122,7 +122,11 @@ export function recordClock(record: {
   updatedAt?: number | null
   deletedAt?: number | null
 }): number {
-  return Math.max(record.updatedAt ?? record.createdAt ?? 0, record.deletedAt ?? 0)
+  // A hand-edited backup (or a malicious chain member) can carry NaN; Math.max
+  // would propagate it and make the total order depend on argument position.
+  const clock = (value: number | null | undefined): number =>
+    typeof value === 'number' && Number.isFinite(value) ? value : 0
+  return Math.max(clock(record.updatedAt ?? record.createdAt), clock(record.deletedAt))
 }
 
 /** A tombstone hides a record unless a later edit lifts it. */

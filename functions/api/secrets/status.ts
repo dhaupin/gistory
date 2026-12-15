@@ -3,9 +3,10 @@
 import { errorResponse, json, preflight, readJson } from '../../_shared/sync'
 import { isValidSecretId, readEntitlement } from '../../_shared/secrets'
 import {
-  POLICIES,
+  guardFlood,
   guardRoute,
   inspectBody,
+  POLICIES,
   withBreaker,
 } from '../../_shared/guards'
 
@@ -18,6 +19,7 @@ interface StatusRow {
   size: number
   created_at: number
   expires_at: number | null
+  password_required: number
   claimed_at: number | null
   claim_ip: string | null
   claim_ua: string | null
@@ -26,6 +28,10 @@ interface StatusRow {
 }
 
 export const onRequestPost = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const entitlement = await readEntitlement(db, context.request)
   if (!entitlement) return errorResponse('Missing or expired secrets entitlement', 401)
 
@@ -34,6 +40,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretStatus,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 
@@ -50,8 +57,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
   const placeholders = ids.map(() => '?').join(', ')
   const { results } = await db
     .prepare(
-      `SELECT id, status, version, size, created_at, expires_at, claimed_at,
-              claim_ip, claim_ua, claim_country, views
+      `SELECT id, status, version, size, created_at, expires_at, password_required,
+              claimed_at, claim_ip, claim_ua, claim_country, views
        FROM secrets
        WHERE creator_subject = ? AND id IN (${placeholders})`,
     )
@@ -70,6 +77,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
       size: Number(row.size) || 0,
       createdAt: Number(row.created_at) || 0,
       expiresAt: row.expires_at == null ? null : Number(row.expires_at),
+      passwordRequired: Number(row.password_required) === 1,
       claimedAt: row.claimed_at == null ? null : Number(row.claimed_at),
       claimIp: row.claim_ip || '',
       claimUa: row.claim_ua || '',

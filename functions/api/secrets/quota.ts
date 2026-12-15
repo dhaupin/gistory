@@ -2,11 +2,20 @@
 
 import { errorResponse, json, preflight } from '../../_shared/sync'
 import { readEntitlement, readUsage } from '../../_shared/secrets'
-import { POLICIES, guardRoute, withBreaker } from '../../_shared/guards'
+import {
+  guardFlood,
+  guardRoute,
+  POLICIES,
+  withBreaker,
+} from '../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
 export const onRequestGet = withBreaker(async (db, context) => {
+
+  const flood = await guardFlood(db, context.request)
+  if (!flood.ok) return flood.response
+
   const entitlement = await readEntitlement(db, context.request)
   if (!entitlement) return errorResponse('Missing or expired secrets entitlement', 401)
 
@@ -15,6 +24,7 @@ export const onRequestGet = withBreaker(async (db, context) => {
     subject: entitlement.subject,
     policy: POLICIES.secretStatus,
     request: context.request,
+    skipFlood: true,
   })
   if (!verdict.ok) return verdict.response
 

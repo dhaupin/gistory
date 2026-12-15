@@ -30,6 +30,7 @@ import { dirname, join } from 'node:path'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MIGRATIONS_DIR = join(ROOT, 'migrations')
+const SCHEMA_FILE = join(ROOT, 'schema.sql')
 
 /** Ledger of migrations a database has applied. */
 const LEDGER = `
@@ -108,6 +109,72 @@ async function openSqlite() {
   }
 }
 
+/** Normalize SQLite's stored DDL enough to compare schema.sql with migrations. */
+function normalizeDdl(sql) {
+  return String(sql || '')
+    .replace(/"/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([(),])\s*/g, '$1')
+    .trim()
+}
+
+/**
+ * Compare the flattened schema.sql with the shape the migration history builds.
+ *
+ * `--check` used to apply the migrations and report success without ever
+ * reading schema.sql, so a table added by a migration could be missing from
+ * the fresh-install path indefinitely. This is the assertion the docs already
+ * claimed: a database built from schema.sql must have the same tables and
+ * indexes as one built from migrations/.
+ */
+async function checkSchemaParity() {
+  if (!existsSync(SCHEMA_FILE)) return
+  const { Database, db: migrated, query } = await openSqlite()
+  migrated.exec(LEDGER)
+  for (const m of loadMigrations()) migrated.exec(m.sql)
+
+  const schema = new Database(':memory:')
+  schema.exec(readFileSync(SCHEMA_FILE, 'utf8'))
+
+  const shape = (db) =>
+    query(
+      db,
+      `SELECT type, name, sql FROM sqlite_master
+       WHERE type IN ('table', 'index')
+         AND name NOT LIKE 'sqlite_%'
+         AND name <> '_migrations'
+       ORDER BY type, name`,
+    ).map((row) => ({
+      type: row.type,
+      name: row.name,
+      sql: normalizeDdl(row.sql),
+    }))
+
+  const expected = shape(migrated)
+  const actual = shape(schema)
+  const key = (row) => `${row.type}:${row.name}`
+  const expectedByKey = new Map(expected.map((row) => [key(row), row]))
+  const actualByKey = new Map(actual.map((row) => [key(row), row]))
+
+  const missing = expected.filter((row) => !actualByKey.has(key(row)))
+  const extra = actual.filter((row) => !expectedByKey.has(key(row)))
+  const changed = expected.filter((row) => {
+    const other = actualByKey.get(key(row))
+    return other && other.sql !== row.sql
+  })
+
+  if (missing.length || extra.length || changed.length) {
+    console.error('\n  schema.sql has drifted from the migration history:')
+    for (const row of missing) console.error(`    missing from schema.sql: ${key(row)}`)
+    for (const row of extra) console.error(`    only in schema.sql:      ${key(row)}`)
+    for (const row of changed) console.error(`    different DDL:           ${key(row)}`)
+    console.error('\n  Update schema.sql so a fresh install matches migrations/.\n')
+    process.exit(1)
+  }
+
+  console.log('  schema.sql matches the migration-built shape.')
+}
+
 function parseArgs(argv) {
   const check = argv.includes('--check')
   const remote = argv.includes('--remote')
@@ -151,6 +218,7 @@ async function main() {
       .map((r) => r.name)
     console.log(`  ${migrations.length} migration(s) applied to a fresh database cleanly.`)
     console.log(`  tables: ${tables.join(', ')}`)
+    await checkSchemaParity()
     console.log('')
     return
   }

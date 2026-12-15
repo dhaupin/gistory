@@ -21,7 +21,7 @@ import { describeDecryptFailures } from './sync/errors'
 import { errorMessage } from './sync/errors'
 import { SyncError } from './sync/agent'
 import { ensureStorageReady, stGetString, stSetString } from './sync/idb'
-import { SyncQos } from './sync/qos'
+import { SyncQos, pushAlreadySent, type PushMark } from './sync/qos'
 import {
   loadSecretDeletes,
   loadSecretRegistry,
@@ -295,15 +295,21 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     setSettings(settingsRef.current)
   }, [])
 
-  // The content fingerprint of the state this page last pushed successfully.
-  // Session-scoped on purpose (never persisted): a reloaded page pushes its
-  // full state once — the old behavior, and what re-seeds a chain after a
-  // restore — while an echo loop, which fires WITHIN a session, is what gets
-  // stopped by the skip below. The no-op push this prevents is real: unmerge
-  // it and a merge that changed nothing still transitions every state ref,
-  // the schedule effect fires, and the device ships a fresh `sentAt` envelope
-  // the other devices now treat as "new" — repeat, forever.
-  const lastPushedFpRef = useRef<string | null>(null)
+  // The content fingerprint of the state this page last pushed successfully,
+  // together with the chain it landed on. Session-scoped on purpose (never
+  // persisted): a reloaded page pushes its full state once — the old behavior,
+  // and what re-seeds a chain after a restore — while an echo loop, which fires
+  // WITHIN a session, is what gets stopped by the skip below. The chain id is
+  // part of the mark so disabling sync and creating a new chain in the same
+  // session still seeds that chain.
+  const lastPushedRef = useRef<PushMark | null>(null)
+  // The last failed push, if any. Kept separate from the pull error because a
+  // periodic sync that pulls cleanly must not erase a write-auth failure with
+  // `setSyncError(null)` after the push path already surfaced it.
+  const pushErrorRef = useRef<unknown>(null)
+  // The pull-side error currently displayed. A successful push must not clear
+  // it (the push has nothing to say about blobs this device cannot decrypt).
+  const pullErrorRef = useRef<string | null>(null)
 
   /**
    * Push the current snapshot. Throws on failure so the QoS scheduler can
@@ -318,14 +324,18 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     async (agent: SyncAgent) => {
       const data = snapshot()
       const fp = syncFingerprint(data)
-      if (lastPushedFpRef.current !== null && fp === lastPushedFpRef.current) {
+      const chain = agent.getChainId()
+      if (pushAlreadySent(lastPushedRef.current, chain, fp)) {
+        pushErrorRef.current = null
+        if (!pullErrorRef.current) setSyncError(null)
         setSyncStatus('idle')
         return
       }
       await agent.push(data)
-      lastPushedFpRef.current = fp
+      lastPushedRef.current = { chainId: chain, fingerprint: fp }
+      pushErrorRef.current = null
       setLastSync(Date.now())
-      setSyncError(null)
+      if (!pullErrorRef.current) setSyncError(null)
       setSyncStatus('idle')
     },
     [snapshot],
@@ -342,6 +352,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         // Hand the server's `Retry-After` to the scheduler so its next retry
         // waits exactly as long as the server asked, instead of guessing.
         if (err instanceof SyncError) qosRef.current?.setRetryAfter(err.retryAfterMs)
+        pushErrorRef.current = err
         setSyncError(errorMessage(err))
         setSyncStatus('error')
         throw err
@@ -430,20 +441,33 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       // tampering": the pull attributes failures per sender, so the message can
       // name WHICH device writes an unreadable key — or say that THIS device is
       // the one out of key with the chain — and give the fix.
-      setSyncError(
-        failures > 0
-          ? describeDecryptFailures({
-              failBy: decryptFailuresByDevice,
-              okBy: decryptOkByDevice,
-              myDeviceId,
-              devices: deviceList,
-              failures,
-            })
-          : null,
-      )
-      setSyncStatus(failures > 0 ? 'error' : 'idle')
+      const pullMessage = failures > 0
+        ? describeDecryptFailures({
+            failBy: decryptFailuresByDevice,
+            okBy: decryptOkByDevice,
+            myDeviceId,
+            devices: deviceList,
+            failures,
+          })
+        : null
+      pullErrorRef.current = pullMessage
+      if (pullMessage) {
+        setSyncError(pullMessage)
+        setSyncStatus('error')
+      } else if (pushErrorRef.current) {
+        // The pull succeeded, but the push path (scheduled or flushed during
+        // this call) failed. Do not clear its message with the clean-pull
+        // branch: a write-auth or payload-too-large error would vanish.
+        setSyncError(errorMessage(pushErrorRef.current))
+        setSyncStatus('error')
+      } else {
+        setSyncError(null)
+        setSyncStatus('idle')
+      }
     } catch (err) {
-      setSyncError(errorMessage(err))
+      const message = errorMessage(err)
+      pullErrorRef.current = message
+      setSyncError(message)
       setSyncStatus('error')
     } finally {
       syncBusyRef.current = false
@@ -498,7 +522,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
 
     stSetString('gistory_sync_key', passphrase)
     stSetString('gistory_chain_id', chain)
-    if (parsed.writeSecret) stSetString('gistory_write_secret', parsed.writeSecret)
+    // A legacy token carries no write secret. Clear any secret left from a
+    // previous chain instead of letting a stale value mint an invalid pairing
+    // code or be handed to the restored agent.
+    stSetString('gistory_write_secret', parsed.writeSecret ?? null)
     setSyncKey(passphrase)
     setChainId(chain)
 
@@ -525,6 +552,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     setLastSync(null)
     setSyncStatus('idle')
     setSyncError(null)
+    pushErrorRef.current = null
+    pullErrorRef.current = null
   }
 
   // Rename this device and let the chain learn it. The name is persisted
@@ -1121,10 +1150,17 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const deleteMessage = useCallback((msgId: string) => {
     tombstone('messages', [msgId])
     forgetView([msgId])
-    setMessages(prev => ({
-      ...prev,
-      [currentThreadId]: prev[currentThreadId]?.filter(m => m.id !== msgId) || []
-    }))
+    setMessages(prev => {
+      const next = {
+        ...prev,
+        [currentThreadId]: (prev[currentThreadId] || []).filter(m => m.id !== msgId),
+      }
+      messagesRef.current = next
+      // The message's images are device-local; drop any whose last reference
+      // just went away instead of waiting for the next merge or reload.
+      void sweepAttachmentBytes(next)
+      return next
+    })
   }, [currentThreadId, tombstone, forgetView])
 
   /** Bulk delete: one tombstone call for all ids, then one filter across the
@@ -1138,9 +1174,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     setMessages(prev => {
       const next: MessagesByThread = {}
       for (const [threadId, msgs] of Object.entries(prev)) {
-        const kept = msgs.filter(m => !gone.has(m.id))
-        next[threadId] = kept
+        next[threadId] = msgs.filter(m => !gone.has(m.id))
       }
+      messagesRef.current = next
+      void sweepAttachmentBytes(next)
       return next
     })
   }, [tombstone, forgetView])

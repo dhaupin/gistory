@@ -74,6 +74,22 @@ CREATE TABLE IF NOT EXISTS attachments (
 CREATE INDEX IF NOT EXISTS idx_attachments_chain_created
   ON attachments (chain_id, created_at);
 
+-- Background-sync wake targets (migrations/0005_push_subscriptions.sql).
+-- One row per browser push endpoint; the relay uses it to wake closed tabs.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  chain_id   TEXT NOT NULL,
+  device_id  TEXT NOT NULL,
+  endpoint   TEXT NOT NULL,
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen  INTEGER NOT NULL,
+  PRIMARY KEY (endpoint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_chain
+  ON push_subscriptions (chain_id);
+
 -- One-time share metadata and entitlement tokens (migrations/0006_secrets.sql).
 -- Payload bytes live in R2 when bound; `payload` is the D1 fallback.
 CREATE TABLE IF NOT EXISTS secrets (

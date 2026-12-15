@@ -73,7 +73,13 @@ export const onRequestPost = withBreaker(async (db, context) => {
   await ensureChain(db, chainId)
 
   if (isNew) {
-    await setChainPushHash(db, chainId, await hashWriteSecret(secret))
+    const installed = await setChainPushHash(db, chainId, await hashWriteSecret(secret))
+    // Two devices can race to create the same id. The UPDATE only lands while
+    // the hash is NULL, so the loser must not proceed with a secret the chain
+    // never accepted (every later push would be a confusing 401).
+    if (!installed) {
+      return errorResponse('This chain was just created by another device — use its pairing code', 409)
+    }
   }
 
   // Report the chain's ACTUAL write-auth state, after any secret this call

@@ -283,10 +283,35 @@ export async function readLimit(
 }
 
 /**
+ * The retry hint for a refused request. The row is read only after the atomic
+ * admission statement has already refused it, so this cannot admit anyone.
+ */
+async function limitDenied(
+  db: D1Database,
+  scope: string,
+  subject: string,
+  policy: RatePolicy,
+  now: number,
+): Promise<LimitOutcome> {
+  const row = await readLimit(db, scope, subject)
+  const inside =
+    row !== null && row.window_start <= now && now - row.window_start < policy.windowMs
+  return {
+    ok: false,
+    retryAfterMs: inside
+      ? Math.max(policy.windowMs - (now - row!.window_start), 1)
+      : 1,
+  }
+}
+
+/**
  * Count this request against a bucket and report whether it is allowed.
  *
- * The counter is written with a single upsert, so a concurrent burst cannot let
- * two requests both read count=0 and both be admitted.
+ * Admission and increment are ONE atomic conditional UPDATE. A SELECT followed
+ * by a write looked atomic but was not: a concurrent burst could all read
+ * count=0 and all be admitted, so the limit was exceeded by the burst size. The
+ * UPDATE increments only while the current window still has room and matches no
+ * row when it does not, so a refused request leaves the counter untouched.
  */
 export async function consumeLimit(
   db: D1Database,
@@ -296,41 +321,77 @@ export async function consumeLimit(
   now = Date.now(),
 ): Promise<LimitOutcome> {
   const key = `${scope}:${subject}`
-  const existing = await readLimit(db, scope, subject)
-  const outcome = evaluateLimit(existing, policy, now)
+  // Admission and increment are ONE atomic conditional UPDATE. A SELECT
+  // followed by a write looked atomic but was not: a concurrent burst could
+  // all read count=0 and all be admitted, so the limit was exceeded by the
+  // burst size. The UPDATE's WHERE carries the decision; a denied request
+  // matches no row and therefore leaves the counter untouched.
+  //
+  // The predicate is on a normal UPDATE rather than `ON CONFLICT ... DO UPDATE
+  // ... WHERE`: the crashtest FakeD1 subset rejects a WHERE on the conflict
+  // clause, and the adversarial campaign must exercise these exact statements.
+  const update = () =>
+    db
+      .prepare(
+        `UPDATE rate_limits
+         SET count = CASE
+               WHEN window_start <= ? AND ? - window_start < ? THEN count + 1
+               ELSE 1 END,
+             window_start = CASE
+               WHEN window_start <= ? AND ? - window_start < ? THEN window_start
+               ELSE ? END
+         WHERE key = ?
+           AND (window_start > ? OR ? - window_start >= ? OR count < ?)
+         RETURNING count, window_start`,
+      )
+      .bind(
+        now,
+        now,
+        policy.windowMs,
+        now,
+        now,
+        policy.windowMs,
+        now,
+        key,
+        now,
+        now,
+        policy.windowMs,
+        policy.limit,
+      )
+      .first<LimitRow>()
 
-  // A denied request does not advance the counter. Charging it would make a
-  // caller that keeps hammering the door unable to recover until the counter
-  // happened to roll over exactly, which reads as "permanently banned" and is
-  // far harsher than the policy intends.
-  if (!outcome.ok) return outcome
+  let row = await update()
+  if (!row) {
+    // No row means either "first request for this bucket" or "denied". The
+    // INSERT OR IGNORE only creates the row; it never decides admission, so a
+    // race between two first requests still resolves through the UPDATE above.
+    // A denied bucket makes the INSERT a no-op and the retry still matches no
+    // row, which is what tells limitDenied the counter is at its ceiling.
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO rate_limits (key, window_start, count)
+         VALUES (?, ?, 0)`,
+      )
+      .bind(key, now)
+      .run()
+    row = await update()
+    if (!row) return limitDenied(db, scope, subject, policy, now)
+  }
 
-  // One statement, because the alternative — SELECT then INSERT/UPDATE — races:
-// two concurrent requests would both read count=0 and both be allowed, so a
-// burst would slip past the limit by exactly the burst size.
-//
-// The CASE is the reset rule: if the window we computed is the window already
-// stored, this is another hit in the same window, so increment; if it differs,
-// `evaluateLimit` decided the old window was finished and this is the first hit
-// of a new one, so start at 1. `window_start` on the right-hand side is the
-// *existing* row's value during an upsert, which is what makes this work.
-await db
-    .prepare(
-      `INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)
-       ON CONFLICT(key) DO UPDATE SET
-         count = CASE WHEN window_start = ? THEN count + 1 ELSE 1 END,
-         window_start = ?`,
-    )
-    .bind(key, outcome.decision.windowStart, outcome.decision.windowStart, outcome.decision.windowStart)
-    .run()
-
-  return outcome
+  const count = Number(row.count) || 0
+  return {
+    ok: true,
+    decision: {
+      remaining: Math.max(policy.limit - count, 0),
+      windowStart: Number(row.window_start),
+    },
+  }
 }
 
 /**
  * Charge a WEIGHTED amount against a bucket — the byte-budget variant.
  *
- * Same single upsert and same reset rule as `consumeLimit`; the only
+ * Same conditional UPDATE and reset rule as `consumeLimit`; the only
  * difference is that one request can move the counter by more than 1, so the
  * stored `count` reads "units spent in this window" rather than requests.
  * The first charge of a window starts AT `units`, not 1.
@@ -345,31 +406,68 @@ export async function consumeLimitUnits(
   units: number,
   now = Date.now(),
 ): Promise<LimitOutcome> {
-  const safeUnits = Math.max(1, Math.floor(units))
+  const safeUnits = Number.isFinite(units) ? Math.max(1, Math.floor(units)) : 1
+  if (safeUnits > policy.limit) {
+    return { ok: false, retryAfterMs: policy.windowMs }
+  }
   const key = `${scope}:${subject}`
-  const existing = await readLimit(db, scope, subject)
-  const outcome = evaluateLimit(existing, policy, now)
-  if (!outcome.ok) return outcome
+  // Same conditional UPDATE as consumeLimit, weighted by `units`. The WHERE
+  // both admits and bounds the stored value, so a denied charge never advances
+  // the counter.
+  const update = () =>
+    db
+      .prepare(
+        `UPDATE rate_limits
+         SET count = CASE
+               WHEN window_start <= ? AND ? - window_start < ? THEN count + ?
+               ELSE ? END,
+             window_start = CASE
+               WHEN window_start <= ? AND ? - window_start < ? THEN window_start
+               ELSE ? END
+         WHERE key = ?
+           AND (window_start > ? OR ? - window_start >= ? OR count + ? <= ?)
+         RETURNING count, window_start`,
+      )
+      .bind(
+        now,
+        now,
+        policy.windowMs,
+        safeUnits,
+        safeUnits,
+        now,
+        now,
+        policy.windowMs,
+        now,
+        key,
+        now,
+        now,
+        policy.windowMs,
+        safeUnits,
+        policy.limit,
+      )
+      .first<LimitRow>()
 
-  await db
-    .prepare(
-      `INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET
-         count = CASE WHEN window_start = ? THEN count + ? ELSE ? END,
-         window_start = ?`,
-    )
-    .bind(
-      key,
-      outcome.decision.windowStart,
-      safeUnits,
-      outcome.decision.windowStart,
-      safeUnits,
-      safeUnits,
-      outcome.decision.windowStart,
-    )
-    .run()
+  let row = await update()
+  if (!row) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO rate_limits (key, window_start, count)
+         VALUES (?, ?, 0)`,
+      )
+      .bind(key, now)
+      .run()
+    row = await update()
+    if (!row) return limitDenied(db, scope, subject, policy, now)
+  }
 
-  return outcome
+  const count = Number(row.count) || 0
+  return {
+    ok: true,
+    decision: {
+      remaining: Math.max(policy.limit - count, 0),
+      windowStart: Number(row.window_start),
+    },
+  }
 }
 
 /**
@@ -708,9 +806,13 @@ export function clientIp(request?: Request): string | null {
 }
 
 /**
- * Run the breaker and the throttle, in that order, before a route does any
- * work. Returns the response to send when the request must be refused, or
- * `{ ok: true }` to proceed.
+ * Run the breaker and the per-IP flood bucket, in that order. Returns the
+ * response to send when the request must be refused, or `{ ok: true }`.
+ *
+ * Split out from `guardRoute` for routes whose own bucket needs an
+ * authenticated subject (the secrets routes): they must check the IP bucket
+ * BEFORE the entitlement lookup, then pass `skipFlood: true` to avoid charging
+ * the same request twice. `guardRoute` calls this itself for every other route.
  *
  * Breaker first because it is free: when the database is down the throttle's
  * own read would also fail, so checking the breaker first is what turns an
@@ -721,9 +823,9 @@ export function clientIp(request?: Request): string | null {
  * still the thing that decides. `guardRoute` is not a security boundary on its
  * own — write auth in `push.ts` is.
  */
-export async function guardRoute(
+export async function guardFlood(
   db: D1Database,
-  options: { scope: string; subject: string; policy: RatePolicy; request?: Request },
+  request?: Request,
 ): Promise<{ ok: true } | { ok: false; response: Response }> {
   const verdict = breakerPeek()
   if (verdict.retryAfterMs > 0) {
@@ -733,7 +835,7 @@ export async function guardRoute(
   // The per-IP flood bucket, FIRST — before the route's own bucket. Identity
   // buckets are all keyed by client-supplied values, so this is the only guard
   // a rotating flood cannot walk around. See POLICIES.flood.
-  const ip = clientIp(options.request)
+  const ip = clientIp(request)
   if (ip) {
     try {
       const flood = await consumeLimit(db, 'flood', ip, POLICIES.flood)
@@ -750,6 +852,31 @@ export async function guardRoute(
       // D1 unavailable: degrade to allow and let the route's own work hit the
       // same wall — the breaker is what turns an outage into fast 503s.
     }
+  }
+  return { ok: true }
+}
+
+export async function guardRoute(
+  db: D1Database,
+  options: {
+    scope: string
+    subject: string
+    policy: RatePolicy
+    request?: Request
+    /** The caller already ran `guardFlood` before auth; do not charge it twice. */
+    skipFlood?: boolean
+  },
+): Promise<{ ok: true } | { ok: false; response: Response }> {
+  // Breaker first even when the caller already checked the flood bucket: a
+  // route that passed `skipFlood` must still get the fast 503 on an outage.
+  const verdict = breakerPeek()
+  if (verdict.retryAfterMs > 0) {
+    return { ok: false, response: breakerResponse(verdict.retryAfterMs) }
+  }
+
+  if (!options.skipFlood) {
+    const flood = await guardFlood(db, options.request)
+    if (!flood.ok) return flood
   }
 
   try {
@@ -799,13 +926,18 @@ export async function guardRoute(
  * The response is a 503 rather than a 500 because it is temporary and the
  * client should retry — which is precisely what `SyncQos` does with it.
  */
+type RouteContext = {
+  request: Request
+  env: unknown
+  params?: Record<string, string>
+  /** Pages Functions extends the request lifetime with this; tests omit it. */
+  waitUntil?: (promise: Promise<unknown>) => void
+}
+
 export function withBreaker(
-  handler: (
-    db: D1Database,
-    context: { request: Request; env: unknown; params?: Record<string, string> },
-  ) => Promise<Response>,
+  handler: (db: D1Database, context: RouteContext) => Promise<Response>,
   options: { maxBodyBytes?: number } = {},
-): (context: { request: Request; env: unknown; params?: Record<string, string> }) => Promise<Response> {
+): (context: RouteContext) => Promise<Response> {
   const maxBodyBytes = options.maxBodyBytes ?? MAX_BODY_BYTES
   return async (context) => {
     // Reject an oversized body on its declared length, before the handler runs.
@@ -823,17 +955,19 @@ export function withBreaker(
       // Missing binding is a configuration error, not an outage: it will not
       // fix itself, so charging it against the breaker would only ever delay
       // the (correct) 500 the route returns anyway.
-      return new Response(JSON.stringify({ error: 'Sync storage is not configured' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      })
+      return errorResponse('Sync storage is not configured', 500)
     }
 
     try {
       const response = await handler(db, context)
       // A 500 the handler produced on purpose (e.g. "could not allocate a
-      // sequence number") still means storage is not working.
+      // sequence number") still means storage is not working. A 2xx is proof
+      // it is: reset the consecutive-failure budget, otherwise four failures
+      // spread across a healthy day would make the next one open the breaker.
+      // 4xx is deliberately neutral — a validation refusal may never have
+      // reached D1, so it is neither evidence of health nor of failure.
       if (response.status >= 500) breakerRecord('failure')
+      else if (response.status < 400) breakerRecord('success')
       return response
     } catch {
       breakerRecord('failure')

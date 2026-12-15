@@ -40,18 +40,23 @@ const VIEW_KEY = 'gistory_view'
 export const RANK_STEP = 1024
 
 export function emptyView(): ViewState {
-  return {}
+  return Object.create(null)
 }
 
+const UNSAFE_KEY = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function normalizeView(input?: Partial<ViewState> | null): ViewState {
-  const out: ViewState = {}
+  // Null prototype: view keys are item ids, so `toString` must not resolve to
+  // an inherited function when a key is absent.
+  const out: ViewState = Object.create(null)
   if (!input || typeof input !== 'object') return out
   for (const [key, raw] of Object.entries(input)) {
+    if (UNSAFE_KEY.has(key)) continue
     if (!raw || typeof raw !== 'object') continue
     const entry: ItemView = {}
     if (typeof raw.rank === 'number' && Number.isFinite(raw.rank)) entry.rank = raw.rank
     if (typeof raw.collapsed === 'boolean') entry.collapsed = raw.collapsed
-    if (typeof raw.updatedAt === 'number') entry.updatedAt = raw.updatedAt
+    if (typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)) entry.updatedAt = raw.updatedAt
     out[key] = entry
   }
   return out
@@ -70,7 +75,7 @@ export function loadView(): ViewState {
 
 export function saveView(state: ViewState) {
   try {
-    stSetString(VIEW_KEY, JSON.stringify(state))
+    stSetString(VIEW_KEY, JSON.stringify(normalizeView(state)))
   } catch {
     /* storage unavailable — arrangement still works in memory */
   }
@@ -92,7 +97,7 @@ export function mergeView(
   _sender = '',
   _myDeviceId = '',
 ): ViewState {
-  const next: ViewState = { ...local }
+  const next: ViewState = normalizeView(local)
   if (!incoming) return next
   for (const [key, raw] of Object.entries(incoming)) {
     if (!raw || typeof raw !== 'object') continue
@@ -176,9 +181,10 @@ export function applyFullOrder(
   orderedIds: string[],
   now: number,
 ): ViewState {
-  const next: ViewState = { ...current }
+  const next: ViewState = normalizeView(current)
   sequentialRanks(orderedIds.length).forEach((rank, i) => {
     const id = orderedIds[i]
+    if (!id || UNSAFE_KEY.has(id)) return
     next[id] = { ...next[id], rank, updatedAt: now }
   })
   return next
@@ -201,11 +207,17 @@ export function applyOrder(
   movedIndex: number,
   now: number,
 ): ViewState {
-  const next: ViewState = { ...current }
-  const fullyRanked = orderedIds.every(id => typeof next[id]?.rank === 'number')
+  const next: ViewState = normalizeView(current)
+  const rankOf = (id: string | undefined): number | undefined => {
+    if (!id || UNSAFE_KEY.has(id)) return undefined
+    const rank = next[id]?.rank
+    return typeof rank === 'number' ? rank : undefined
+  }
+  const fullyRanked = orderedIds.every(id => rankOf(id) !== undefined)
   const renumber = () => {
     sequentialRanks(orderedIds.length).forEach((rank, i) => {
       const id = orderedIds[i]
+      if (!id || UNSAFE_KEY.has(id)) return
       next[id] = { ...next[id], rank, updatedAt: now }
     })
   }
@@ -216,10 +228,10 @@ export function applyOrder(
   }
 
   const movedId = orderedIds[movedIndex]
-  if (!movedId) return next
+  if (!movedId || UNSAFE_KEY.has(movedId)) return next
 
-  const before = movedIndex > 0 ? next[orderedIds[movedIndex - 1]]?.rank : undefined
-  const after = movedIndex < orderedIds.length - 1 ? next[orderedIds[movedIndex + 1]]?.rank : undefined
+  const before = movedIndex > 0 ? rankOf(orderedIds[movedIndex - 1]) : undefined
+  const after = movedIndex < orderedIds.length - 1 ? rankOf(orderedIds[movedIndex + 1]) : undefined
 
   if (needsRebalance(before, after)) {
     renumber()
@@ -250,9 +262,13 @@ export function viewKeyItem(key: string): string | null {
 /** Forget arrangement for keys that no longer exist (deleted items). */
 export function pruneView(view: ViewState, ids: Iterable<string>): ViewState {
   const alive = new Set(ids)
-  const next: ViewState = {}
+  const next: ViewState = Object.create(null)
   let changed = false
   for (const [key, entry] of Object.entries(view)) {
+    if (UNSAFE_KEY.has(key)) {
+      changed = true
+      continue
+    }
     const item = viewKeyItem(key)
     // `section:*` keys are UI regions, not items, and are never pruned.
     if (item !== null && !alive.has(item)) {

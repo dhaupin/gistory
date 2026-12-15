@@ -13,6 +13,7 @@ const DELETED_KEY = 'gistory_secrets_deleted'
 const CHANGE_EVENT = 'gistory-secrets-changed'
 const MAX_RECORDS = 2000
 const MAX_DELETES = 5000
+const UNSAFE_KEY = new Set(['__proto__', 'constructor', 'prototype'])
 
 export type SecretRecordStatus = 'active' | 'claimed' | 'expired' | 'revoked'
 export type SecretDeletes = Record<string, number>
@@ -50,14 +51,17 @@ function isRecord(value: unknown): value is SecretRecord {
   const record = value as SecretRecord
   return (
     typeof record?.id === 'string' &&
+    !UNSAFE_KEY.has(record.id) &&
     typeof record.urlKey === 'string' &&
     typeof record.fileKey === 'string' &&
     typeof record.label === 'string' &&
-    typeof record.createdAt === 'number' &&
-    typeof record.version === 'number' &&
-    typeof record.updatedAt === 'number' &&
-    (record.expiresAt === undefined || record.expiresAt === null || typeof record.expiresAt === 'number') &&
-    (record.size === undefined || typeof record.size === 'number') &&
+    Number.isFinite(record.createdAt) &&
+    Number.isFinite(record.version) &&
+    Number.isFinite(record.updatedAt) &&
+    (record.expiresAt === undefined ||
+      record.expiresAt === null ||
+      Number.isFinite(record.expiresAt)) &&
+    (record.size === undefined || Number.isFinite(record.size)) &&
     (record.passwordRequired === undefined || typeof record.passwordRequired === 'boolean') &&
     (record.threadId === undefined || typeof record.threadId === 'string') &&
     (record.messageId === undefined || typeof record.messageId === 'string') &&
@@ -70,17 +74,19 @@ function isRecord(value: unknown): value is SecretRecord {
 }
 
 function normalizeDeletes(input: unknown): SecretDeletes {
-  const out: SecretDeletes = {}
+  // Null prototype: a secret id is caller-controlled, and an id like
+  // `toString` must not read Object.prototype's function as a tombstone.
+  const out: SecretDeletes = Object.create(null)
   if (!input || typeof input !== 'object' || Array.isArray(input)) return out
   for (const [id, ts] of Object.entries(input)) {
+    if (UNSAFE_KEY.has(id)) continue
     if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) continue
     out[id] = ts
   }
-  return Object.fromEntries(
-    Object.entries(out)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, MAX_DELETES),
-  )
+  const kept = Object.entries(out)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_DELETES)
+  return Object.assign(Object.create(null), Object.fromEntries(kept)) as SecretDeletes
 }
 
 function normalizeSnapshot(input: SecretRegistrySnapshot): SecretRegistrySnapshot {
@@ -103,16 +109,18 @@ function sameSnapshot(a: SecretRegistrySnapshot, b: SecretRegistrySnapshot): boo
 }
 
 export function emptySecretRegistry(): SecretRegistrySnapshot {
-  return { records: [], deleted: {} }
+  return { records: [], deleted: Object.create(null) }
 }
 
 export function loadSecretDeletes(): SecretDeletes {
   const raw = stGetString(DELETED_KEY)
-  if (!raw) return {}
+  // Null-prototype even when empty: a record id like `propertyIsEnumerable`
+  // must not read Object.prototype's function as a tombstone.
+  if (!raw) return Object.create(null)
   try {
     return normalizeDeletes(JSON.parse(raw))
   } catch {
-    return {}
+    return Object.create(null)
   }
 }
 

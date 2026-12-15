@@ -84,6 +84,8 @@ export interface RevealedSecret {
 export class SecretsError extends Error {
   code: string
   status: number
+  /** Parsed JSON error body, when the relay supplied one. */
+  body?: { error?: unknown; code?: unknown } | null
   constructor(code: string, message: string, status = 0) {
     super(message)
     this.name = 'SecretsError'
@@ -101,6 +103,7 @@ const MAX_NAME_BYTES = 256
 const MAX_MIME_BYTES = 128
 const MAX_TEXT_BYTES = 8 * 1024 * 1024
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+const MAX_CONTAINER_BYTES = 64 * 1024 * 1024
 const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
   'image/jpeg',
@@ -195,6 +198,9 @@ export function encodeSecretContainer(payload: SecretPayload): Uint8Array {
   let size = MAGIC.length + 1 + 1 + 4 + text.length + 2
   for (const image of images) {
     size += 2 + image.mime.length + 2 + image.name.length + 4 + image.bytes.length
+  }
+  if (size > MAX_CONTAINER_BYTES) {
+    throw new SecretsError('too_large', 'The secret is too large')
   }
 
   const out = new Uint8Array(size)
@@ -433,8 +439,14 @@ export function parseSecretUrl(raw: string): SecretUrlParts {
   if (!/^[A-Za-z0-9_-]{43}$/.test(urlKey)) {
     throw new SecretsError('bad_url', 'The secret key is missing from the link')
   }
+  let id: string
+  try {
+    id = decodeURIComponent(match[1])
+  } catch {
+    throw new SecretsError('bad_url', 'That secret link is malformed')
+  }
   return {
-    id: decodeURIComponent(match[1]),
+    id,
     urlKey,
     passwordRequired: params.get('p') === '1',
   }
@@ -476,14 +488,51 @@ async function readError(response: Response): Promise<SecretsError> {
   const message = typeof body?.error === 'string' ? body.error : `Request failed (${response.status})`
   const code = typeof body?.code === 'string' ? body.code : 'request_failed'
   const error = new SecretsError(code, message, response.status)
-  ;(error as SecretsError & { body?: unknown }).body = body
+  error.body = body
   return error
 }
 
-async function apiJson<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBase()}${path}`, init)
-  if (!response.ok) throw await readError(response)
-  return (await response.json()) as T
+const API_TIMEOUT_MS = 60_000
+
+/**
+ * A secrets request that never settles would hold the desk's in-flight status
+ * gate forever and silence every later refresh. 60s is far above a normal
+ * request and below a stuck connection; payload transfers use twice that.
+ */
+function timedRequest(init?: RequestInit, timeoutMs = API_TIMEOUT_MS): {
+  signal: AbortSignal
+  clear: () => void
+} {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  return {
+    signal: init?.signal ?? controller.signal,
+    clear: () => clearTimeout(timer),
+  }
+}
+
+function timedFailure(err: unknown): never {
+  if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') {
+    throw new SecretsError('timeout', 'The secrets relay did not respond. Try again.')
+  }
+  throw err
+}
+
+async function apiJson<T>(
+  path: string,
+  init: RequestInit,
+  timeoutMs = API_TIMEOUT_MS,
+): Promise<T> {
+  const timed = timedRequest(init, timeoutMs)
+  try {
+    const response = await fetch(`${apiBase()}${path}`, { ...init, signal: timed.signal })
+    if (!response.ok) throw await readError(response)
+    return (await response.json()) as T
+  } catch (err) {
+    timedFailure(err)
+  } finally {
+    timed.clear()
+  }
 }
 
 export interface EntitlementResponse {
@@ -558,22 +607,31 @@ export async function createSecret(input: {
     'X-Gistry-Password': input.password ? '1' : '0',
   }
 
-  const response = await fetch(`${apiBase()}`, {
-    method: 'POST',
-    headers,
-    body: ciphertext.buffer.slice(
-      ciphertext.byteOffset,
-      ciphertext.byteOffset + ciphertext.byteLength,
-    ) as ArrayBuffer,
-  })
-  if (!response.ok) throw await readError(response)
-  const created = (await response.json()) as {
+  const timed = timedRequest(undefined, API_TIMEOUT_MS * 2)
+  let created: {
     id: string
     version: number
     size?: number
     expiresAt: number | null
     tier: SecretTier
     limits: SecretLimits
+  }
+  try {
+    const response = await fetch(`${apiBase()}`, {
+      method: 'POST',
+      headers,
+      signal: timed.signal,
+      body: ciphertext.buffer.slice(
+        ciphertext.byteOffset,
+        ciphertext.byteOffset + ciphertext.byteLength,
+      ) as ArrayBuffer,
+    })
+    if (!response.ok) throw await readError(response)
+    created = (await response.json()) as typeof created
+  } catch (err) {
+    timedFailure(err)
+  } finally {
+    timed.clear()
   }
 
   const origin =
@@ -593,8 +651,11 @@ export async function createSecret(input: {
   }
 }
 
-export async function fetchSecretKey(id: string): Promise<SecretKeyInfo> {
-  return apiJson(`/${encodeURIComponent(id)}/key`, { method: 'GET' })
+export async function fetchSecretKey(
+  id: string,
+  timeoutMs = API_TIMEOUT_MS,
+): Promise<SecretKeyInfo> {
+  return apiJson(`/${encodeURIComponent(id)}/key`, { method: 'GET' }, timeoutMs)
 }
 
 export async function revealSecret(input: {
@@ -627,13 +688,22 @@ export async function revealSecret(input: {
   const keyCheck = await secretKeyCheck(fileKey)
   const claimId = input.claimId || newClaimId()
 
-  const response = await fetch(`${apiBase()}/${encodeURIComponent(input.id)}/claim`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ keyCheck, claimId }),
-  })
-  if (!response.ok) throw await readError(response)
-  const ciphertext = new Uint8Array(await response.arrayBuffer())
+  const timed = timedRequest(undefined, API_TIMEOUT_MS * 2)
+  let ciphertext: Uint8Array
+  try {
+    const response = await fetch(`${apiBase()}/${encodeURIComponent(input.id)}/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: timed.signal,
+      body: JSON.stringify({ keyCheck, claimId }),
+    })
+    if (!response.ok) throw await readError(response)
+    ciphertext = new Uint8Array(await response.arrayBuffer())
+  } catch (err) {
+    timedFailure(err)
+  } finally {
+    timed.clear()
+  }
   if (info.size > 0 && ciphertext.byteLength !== info.size) {
     throw new SecretsError('size_mismatch', 'The relay returned a different payload size')
   }
@@ -707,11 +777,19 @@ export async function revokeSecret(token: string, id: string): Promise<void> {
 }
 
 export async function deleteSecretRecord(token: string, id: string): Promise<void> {
-  const response = await fetch(`${apiBase()}/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!response.ok) throw await readError(response)
+  const timed = timedRequest()
+  try {
+    const response = await fetch(`${apiBase()}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: timed.signal,
+    })
+    if (!response.ok) throw await readError(response)
+  } catch (err) {
+    timedFailure(err)
+  } finally {
+    timed.clear()
+  }
 }
 
 export function secretsDeviceId(): string {

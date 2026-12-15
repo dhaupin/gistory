@@ -52,6 +52,43 @@ function cleanUa(request: Request): string {
   return clean.slice(0, 512)
 }
 
+/**
+ * Answer from an already-claimed / revoked / expired row, including the
+ * idempotent same-claim retry. Shared by the normal path and the rare
+ * lost-race path so both say exactly the same thing.
+ */
+async function responseForExisting(
+  env: unknown,
+  row: RetryRow,
+  keyCheck: string,
+  claimId: string,
+  now: number,
+): Promise<Response> {
+  if (!constantTimeEqualHex(row.key_check, keyCheck)) {
+    return errorResponse('Wrong key or password — the secret has not been used', 403)
+  }
+
+  if (
+    row.status === 'claimed' &&
+    row.claim_id === claimId &&
+    row.claimed_at != null &&
+    now - Number(row.claimed_at) <= SECRET_LEASE_MS
+  ) {
+    const bytes = await getSecretPayload(env, row)
+    if (!bytes) return errorResponse('Secret payload is unavailable', 500)
+    return binaryResponse(bytes)
+  }
+
+  if (row.status === 'claimed') return errorResponse('This secret has already been revealed', 410)
+  if (row.status === 'revoked') return errorResponse('The sender revoked this secret', 410)
+  if (row.status === 'expired') return errorResponse('This secret expired', 410)
+  if (row.expires_at != null && Number(row.expires_at) <= now) {
+    return errorResponse('This secret expired before it was opened', 410)
+  }
+
+  return errorResponse('The secret is not available', 409)
+}
+
 export const onRequestPost = withBreaker(async (db, context) => {
   const id = context.params?.id || ''
   if (!isValidSecretId(id)) return errorResponse('Invalid secret id')
@@ -75,6 +112,33 @@ export const onRequestPost = withBreaker(async (db, context) => {
   if (!isValidClaimId(claimId)) return errorResponse('Invalid claim id')
 
   const now = Date.now()
+
+  // Read the candidate BEFORE claiming so a payload read failure leaves the
+  // secret ACTIVE. The old order marked it claimed and then fetched; a
+  // transient R2 failure returned 500 after the burn, and once the 60s lease
+  // passed every retry answered 410 even though the bytes were never served.
+  const candidate = await db
+    .prepare(
+      `SELECT object_key, payload, size, claimed_at, status, claim_id, key_check, expires_at
+       FROM secrets WHERE id = ?`,
+    )
+    .bind(id)
+    .first<RetryRow>()
+  if (!candidate) return errorResponse('Unknown secret', 404)
+
+  if (candidate.status !== 'active') {
+    return responseForExisting(context.env, candidate, keyCheck, claimId, now)
+  }
+  if (!constantTimeEqualHex(candidate.key_check, keyCheck)) {
+    return errorResponse('Wrong key or password — the secret has not been used', 403)
+  }
+  if (candidate.expires_at != null && Number(candidate.expires_at) <= now) {
+    return responseForExisting(context.env, candidate, keyCheck, claimId, now)
+  }
+
+  const bytes = await getSecretPayload(context.env, candidate)
+  if (!bytes) return errorResponse('Secret payload is unavailable', 500)
+
   const claimed = await db
     .prepare(
       `UPDATE secrets
@@ -96,42 +160,20 @@ export const onRequestPost = withBreaker(async (db, context) => {
     )
     .first<ClaimRow>()
 
-  if (claimed) {
-    const bytes = await getSecretPayload(context.env, claimed)
-    if (!bytes) return errorResponse('Secret payload is unavailable', 500)
-    return binaryResponse(bytes)
+  if (!claimed) {
+    // Lost a race to another claimant (or it was revoked/expired after the
+    // read). Re-read and answer from the winner's state; never serve bytes
+    // this caller did not win.
+    const row = await db
+      .prepare(
+        `SELECT object_key, payload, size, claimed_at, status, claim_id, key_check, expires_at
+         FROM secrets WHERE id = ?`,
+      )
+      .bind(id)
+      .first<RetryRow>()
+    if (!row) return errorResponse('Unknown secret', 404)
+    return responseForExisting(context.env, row, keyCheck, claimId, now)
   }
 
-  const row = await db
-    .prepare(
-      `SELECT object_key, payload, size, claimed_at, status, claim_id, key_check, expires_at
-       FROM secrets WHERE id = ?`,
-    )
-    .bind(id)
-    .first<RetryRow>()
-  if (!row) return errorResponse('Unknown secret', 404)
-
-  if (!constantTimeEqualHex(row.key_check, keyCheck)) {
-    return errorResponse('Wrong key or password — the secret has not been used', 403)
-  }
-
-  if (
-    row.status === 'claimed' &&
-    row.claim_id === claimId &&
-    row.claimed_at != null &&
-    now - Number(row.claimed_at) <= SECRET_LEASE_MS
-  ) {
-    const bytes = await getSecretPayload(context.env, row)
-    if (!bytes) return errorResponse('Secret payload is unavailable', 500)
-    return binaryResponse(bytes)
-  }
-
-  if (row.status === 'claimed') return errorResponse('This secret has already been revealed', 410)
-  if (row.status === 'revoked') return errorResponse('The sender revoked this secret', 410)
-  if (row.status === 'expired') return errorResponse('This secret expired', 410)
-  if (row.expires_at != null && Number(row.expires_at) <= now) {
-    return errorResponse('This secret expired before it was opened', 410)
-  }
-
-  return errorResponse('The secret is not available', 409)
+  return binaryResponse(bytes)
 })

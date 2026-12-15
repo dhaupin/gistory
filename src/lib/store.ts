@@ -7,6 +7,7 @@ import type { Message, Project, Thread, MessagesByThread } from './models'
 import type { DeletedRegistry, SyncSettings } from '../sync/merge'
 import { mergeSettings, mergeVariables } from '../sync/merge'
 import { loadView, mergeView, viewKeyItem, type ViewState } from '../sync/view-state'
+import { pickRecord } from '../sync/order'
 import { normalizeVariables, type Variables } from './variables'
 import { collectBackupAttachments } from './attachments'
 
@@ -16,6 +17,7 @@ const PROJECTS_KEY = 'gistory_projects'
 const SETTINGS_KEY = 'gistory_settings'
 const VARIABLES_KEY = 'gistory_vars'
 const DRAFT_KEY_PREFIX = 'gistory_draft_'
+const UNSAFE_KEY = new Set(['__proto__', 'constructor', 'prototype'])
 
 export function loadData(): {
   threads: Thread[]
@@ -37,13 +39,41 @@ export function loadData(): {
       return fallback
     }
   }
+  const threads = parse(THREADS_KEY, [] as Thread[], (v) => Array.isArray(v))
+  const projects = parse(PROJECTS_KEY, [] as Project[], (v) => Array.isArray(v))
+  const rawMessages = parse(
+    MESSAGES_KEY,
+    {} as MessagesByThread,
+    (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
+  )
+  // Null prototype: thread ids are keys and may be any string.
+  const messages: MessagesByThread = Object.create(null)
+  for (const [threadId, list] of Object.entries(rawMessages)) {
+    if (UNSAFE_KEY.has(threadId) || !Array.isArray(list)) continue
+    messages[threadId] = list.filter(
+      (m) =>
+        m &&
+        typeof m === 'object' &&
+        typeof m.id === 'string' &&
+        !UNSAFE_KEY.has(m.id),
+    )
+  }
   return {
-    threads: parse(THREADS_KEY, [] as Thread[],
-      (v) => Array.isArray(v)),
-    messages: parse(MESSAGES_KEY, {} as MessagesByThread,
-      (v) => v !== null && typeof v === 'object' && !Array.isArray(v)),
-    projects: parse(PROJECTS_KEY, [] as Project[],
-      (v) => Array.isArray(v)),
+    threads: threads.filter(
+      (t) =>
+        t &&
+        typeof t === 'object' &&
+        typeof t.id === 'string' &&
+        !UNSAFE_KEY.has(t.id),
+    ),
+    messages,
+    projects: projects.filter(
+      (p) =>
+        p &&
+        typeof p === 'object' &&
+        typeof p.id === 'string' &&
+        !UNSAFE_KEY.has(p.id),
+    ),
   }
 }
 
@@ -114,15 +144,23 @@ export function loadDraft(threadId: string): string {
 }
 
 export function saveDraft(threadId: string, content: string) {
-  if (content) {
-    localStorage.setItem(DRAFT_KEY_PREFIX + threadId, content)
-  } else {
-    localStorage.removeItem(DRAFT_KEY_PREFIX + threadId)
+  try {
+    if (content) {
+      localStorage.setItem(DRAFT_KEY_PREFIX + threadId, content)
+    } else {
+      localStorage.removeItem(DRAFT_KEY_PREFIX + threadId)
+    }
+  } catch {
+    /* storage full / private mode: the composer still works in memory */
   }
 }
 
 export function clearDraft(threadId: string) {
-  localStorage.removeItem(DRAFT_KEY_PREFIX + threadId)
+  try {
+    localStorage.removeItem(DRAFT_KEY_PREFIX + threadId)
+  } catch {
+    /* storage unavailable: the next sweep retries */
+  }
 }
 
 /**
@@ -151,7 +189,7 @@ export function loadSettings(): SyncSettings {
   // null without any storage at all, so the parse below degrades to {}.
   try {
     const raw = JSON.parse(stGetString(SETTINGS_KEY) || '{}')
-    return raw && typeof raw === 'object' ? raw : {}
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   } catch {
     return {}
   }
@@ -303,49 +341,107 @@ export function importData(
   deleted?: DeletedRegistry,
 ): { threads: Thread[], messages: MessagesByThread, projects: Project[], view: ViewState, settings: SyncSettings, variables: Variables } {
   const existing = loadData()
-  const importedThreads = data.threads || []
-  const importedMessages = data.messages || {}
-  const importedProjects = data.projects || []
+  const importedThreads = Array.isArray(data.threads) ? data.threads : []
+  const importedMessages =
+    data.messages && typeof data.messages === 'object' && !Array.isArray(data.messages)
+      ? data.messages
+      : {}
+  const importedProjects = Array.isArray(data.projects) ? data.projects : []
 
-  const timeOf = (item: { updatedAt?: number; createdAt?: number }) =>
-    item.updatedAt ?? item.createdAt ?? 0
+  const timeOf = (item: { updatedAt?: number; createdAt?: number }) => {
+    const value = item.updatedAt ?? item.createdAt
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0
+  }
+  const createdTime = (item: { createdAt?: number }) =>
+    typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+      ? item.createdAt
+      : 0
+  const unsafeKey = (key: string) => UNSAFE_KEY.has(key)
 
-  // Merge threads (by id - overwrite if same), skipping anything the local
-  // tombstone registry still considers deleted.
-  const threadMap = new Map(existing.threads.map(t => [t.id, t]))
+  // Merge threads by id under the same total order as sync. A backup import
+  // must not overwrite a newer local edit merely because the file was opened
+  // later; a locally tombstoned thread is filtered out first.
+  const threadMap = new Map(
+    existing.threads
+      .filter(t => t && typeof t.id === 'string')
+      .filter(t => {
+        const deletedAt = deleted?.threads[t.id]
+        return deletedAt == null || deletedAt < timeOf(t)
+      })
+      .map(t => [t.id, t]),
+  )
   for (const thread of importedThreads) {
+    if (!thread || typeof thread !== 'object' || typeof thread.id !== 'string') continue
+    if (unsafeKey(thread.id)) continue
     const deletedAt = deleted?.threads[thread.id]
     if (deletedAt != null && deletedAt >= timeOf(thread)) continue
-    threadMap.set(thread.id, thread)
+    const current = threadMap.get(thread.id)
+    if (!current || pickRecord(current, thread) === thread) threadMap.set(thread.id, thread)
   }
 
   // Merge messages by id - never concat, or re-importing the same backup would
   // duplicate every message. Keep whichever copy was edited most recently.
-  const messageMap = { ...existing.messages }
+  const messageMap: MessagesByThread = Object.assign(Object.create(null), existing.messages)
+  for (const [threadId, msgs] of Object.entries(messageMap)) {
+    if (unsafeKey(threadId) || !Array.isArray(msgs)) continue
+    const byId = new Map<string, Message>()
+    for (const msg of msgs) {
+      if (!msg || typeof msg !== 'object' || typeof msg.id !== 'string') continue
+      if (unsafeKey(msg.id)) continue
+      const deletedAt = deleted?.messages[msg.id]
+      if (deletedAt != null && deletedAt >= timeOf(msg)) continue
+      byId.set(msg.id, msg)
+    }
+    messageMap[threadId] = Array.from(byId.values()).sort(
+      (a, b) => createdTime(a) - createdTime(b),
+    )
+  }
   for (const [threadId, msgs] of Object.entries(importedMessages)) {
+    if (unsafeKey(threadId) || !Array.isArray(msgs)) continue
     const byId = new Map<string, Message>()
     for (const msg of messageMap[threadId] || []) byId.set(msg.id, msg)
     for (const msg of msgs) {
+      if (!msg || typeof msg !== 'object' || typeof msg.id !== 'string') continue
+      if (unsafeKey(msg.id)) continue
       const deletedAt = deleted?.messages[msg.id]
       if (deletedAt != null && deletedAt >= timeOf(msg)) continue
       const current = byId.get(msg.id)
-      if (!current || timeOf(msg) >= timeOf(current)) byId.set(msg.id, msg)
+      if (!current || pickRecord(current, msg) === msg) byId.set(msg.id, msg)
     }
-    // `?? 0`: one malformed row without createdAt must not make the comparator
-    // NaN and silently destabilise the whole array sort.
+    // A malformed row without (or with a non-finite) createdAt must not make
+    // the comparator NaN and silently destabilise the whole array sort.
     messageMap[threadId] = Array.from(byId.values()).sort(
-      (a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0),
+      (a, b) => createdTime(a) - createdTime(b),
     )
   }
 
-  // Merge projects (by id), honoring tombstones.
-  const projectMap = new Map(existing.projects.map(p => [p.id, p]))
+  // A message whose thread is gone is orphaned. Importing a backup must not
+  // resurrect it, and a locally stale row must not ride the next push; the
+  // sync merge drops these, so the local import path must agree.
+  const aliveThreads = new Set(threadMap.keys())
+  for (const threadId of Object.keys(messageMap)) {
+    if (!aliveThreads.has(threadId)) delete messageMap[threadId]
+  }
+
+  // Merge projects (by id), honoring tombstones and the same total order.
+  const projectMap = new Map(
+    existing.projects
+      .filter(p => p && typeof p.id === 'string')
+      .filter(p => {
+        const deletedAt = deleted?.projects[p.id]
+        return deletedAt == null || deletedAt < timeOf(p)
+      })
+      .map(p => [p.id, p]),
+  )
   for (const project of importedProjects) {
+    if (!project || typeof project !== 'object' || typeof project.id !== 'string') continue
+    if (unsafeKey(project.id)) continue
     const deletedAt = deleted?.projects[project.id]
     if (deletedAt != null && deletedAt >= timeOf(project)) continue
-    projectMap.set(project.id, project)
+    const current = projectMap.get(project.id)
+    if (!current || pickRecord(current, project) === project) projectMap.set(project.id, project)
   }
-  
+
   return {
     threads: Array.from(threadMap.values()),
     messages: messageMap,

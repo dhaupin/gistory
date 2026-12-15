@@ -86,7 +86,11 @@ export function collectAttachmentIds(messages: MessagesByThread): Set<string> {
   const keep = new Set<string>()
   for (const list of Object.values(messages)) {
     for (const msg of list || []) {
-      for (const att of msg.attachments || []) keep.add(att.id)
+      if (!msg || typeof msg !== 'object') continue
+      const attachments = Array.isArray(msg.attachments) ? msg.attachments : []
+      for (const att of attachments) {
+        if (att && typeof att.id === 'string') keep.add(att.id)
+      }
     }
   }
   return keep
@@ -140,7 +144,9 @@ export function collectAttachmentInfo(messages: MessagesByThread): Map<string, {
   const map = new Map<string, { bytes: number; name: string }>()
   for (const list of Object.values(messages)) {
     for (const msg of list || []) {
-      for (const att of msg.attachments || []) {
+      if (!msg || typeof msg !== 'object') continue
+      const attachments = Array.isArray(msg.attachments) ? msg.attachments : []
+      for (const att of attachments) {
         if (!att || typeof att.id !== 'string') continue
         map.set(att.id, { bytes: att.bytes || 0, name: att.name || 'image' })
       }
@@ -302,6 +308,8 @@ export async function restoreBackupAttachments(
     budget--
     if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) continue
     if (!row || typeof row.raw !== 'string' || !row.raw) continue
+    // Check the encoded length BEFORE atob allocates the decoded bytes.
+    if (row.raw.length > MAX_ATTACHMENT_BYTES * 2) continue
     try {
       const ab = base642buf(row.raw)
       if (!(ab.byteLength > 0) || ab.byteLength > MAX_ATTACHMENT_BYTES) continue

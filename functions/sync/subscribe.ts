@@ -35,6 +35,14 @@ import { POLICIES, guardRoute, inspectBody, withBreaker } from '../_shared/guard
 import { vapidFromEnv, isAllowedPushEndpoint } from '../_shared/push-fanout'
 
 const ENDPOINT_MAX_CHARS = 1024
+/**
+ * A chain cannot legitimately need more wake targets than fan-out will ever
+ * address in one round (sendFanOut uses LIMIT 50). Without a cap, subscribe —
+ * which deliberately needs no write secret — is an unbounded D1 row factory
+ * for anyone who knows a (public) chain id. The cap leaves headroom for a
+ * handful of browsers per device while bounding that growth.
+ */
+const MAX_WAKE_TARGETS_PER_CHAIN = 100
 // Key material is bounded by the regex in isValidPushKey (16..256 chars); no
 // separate constant is needed, keep the endpoint cap as the only literal.
 
@@ -105,6 +113,22 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   if (!(await chainExists(db, chainId))) {
     return errorResponse('Unknown sync chain — run handshake first', 409)
+  }
+
+  const targetCount = await db
+    .prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE chain_id = ?')
+    .bind(chainId)
+    .first<{ n: number }>()
+  if (Number(targetCount?.n) >= MAX_WAKE_TARGETS_PER_CHAIN) {
+    const existing = await db
+      .prepare('SELECT chain_id FROM push_subscriptions WHERE endpoint = ?')
+      .bind(endpoint)
+      .first<{ chain_id: string }>()
+    // Only a refresh of a row ALREADY on this chain is allowed at the cap.
+    // Moving an endpoint in from another chain would grow the capped chain.
+    if (!existing || existing.chain_id !== chainId) {
+      return errorResponse('This chain has too many wake targets', 409)
+    }
   }
 
   // One row per ENDPOINT (the push service's handle): re-subscribing the same

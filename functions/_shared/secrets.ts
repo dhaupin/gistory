@@ -54,6 +54,11 @@ export function limitsForTier(tier: SecretTier): SecretLimits {
 // The Pro total cap is 20 MiB; the request body needs a little headroom for
 // the metadata headers and the encryption envelope.
 export const MAX_SECRET_BODY_BYTES = 24_000_000
+// A plan's totalBytes counts the plaintext container; the wire body adds the
+// AES-GCM IV/tag and the GSEC1 headers (up to 24 image names). Allow that
+// envelope so a secret exactly at the plan cap is not refused after the client
+// accepted it.
+export const SECRET_ENVELOPE_OVERHEAD = 16 * 1024
 export const SECRET_LEASE_MS = 60_000
 export const ENTITLEMENT_TTL_MS = 30 * 24 * 60 * 60_000
 /** The daily ledger only needs today; 90 days keeps a useful audit trail. */
@@ -245,6 +250,9 @@ export async function verifyTurnstile(
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
       body: form,
+      // A stuck verification call must not hold the enrollment request open;
+      // a timeout is a failed challenge, which the caller already handles.
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5_000) : undefined,
     })
     const data = (await res.json()) as { success?: boolean }
     return data.success === true
