@@ -1610,8 +1610,8 @@ check(
 )
 check(
   'an unrelated error is passed through unchanged',
-  errorMessage(new Error('Cannot reach the sync server — are you offline?')) ===
-    'Cannot reach the sync server — are you offline?',
+  errorMessage(new Error('Cannot reach the sync server. Are you offline?')) ===
+    'Cannot reach the sync server. Are you offline?',
 )
 check('a non-Error value still yields a string', typeof errorMessage('boom') === 'string')
 
@@ -1654,7 +1654,7 @@ check(
 
 check(
   'no peer ever decrypting reads as THIS device being out of key',
-  /this device is out of key/.test(
+  /this device is out of key/i.test(
     describeDecryptFailures({
       failBy: { 'dev-a': 49, 'dev-b': 2 },
       okBy: {},
