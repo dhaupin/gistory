@@ -6,6 +6,7 @@
 // chain's encrypted sync payload when sync is configured.
 
 import { useEffect, useRef, useState } from 'react'
+import { copyText } from '../lib/clipboard'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   AlertTriangle,
@@ -68,6 +69,12 @@ const TOKEN_KEY = 'gistory_secrets_token'
 // desk current without spending the status budget on every render. The
 // request itself is idempotent and only reads metadata.
 const STATUS_REFRESH_MS = 30_000
+const STATUS_REFRESH_LARGE_MS = 120_000
+const STATUS_REFRESH_LARGE_THRESHOLD = 500
+
+function statusRefreshMs(recordCount: number): number {
+  return recordCount >= STATUS_REFRESH_LARGE_THRESHOLD ? STATUS_REFRESH_LARGE_MS : STATUS_REFRESH_MS
+}
 
 type ShareContext = { threadId: string; messageId: string }
 type StatusFilter = 'all' | 'active' | 'claimed' | 'expired' | 'revoked'
@@ -476,17 +483,17 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   }, [token, records.length])
 
   useEffect(() => {
-    if (!token) return
+    if (!token || records.length === 0) return
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') void refreshStatusesRef.current(true)
     }
-    const interval = window.setInterval(refreshIfVisible, STATUS_REFRESH_MS)
+    const interval = window.setInterval(refreshIfVisible, statusRefreshMs(records.length))
     document.addEventListener('visibilitychange', refreshIfVisible)
     return () => {
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
-  }, [token])
+  }, [token, records.length])
 
   useEffect(() => {
     if (!token) return
@@ -585,13 +592,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function copyLink(record: SecretRecord) {
     const url = buildSecretUrl(window.location.origin, record.id, record.urlKey, record.passwordRequired)
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopiedId(record.id)
-      window.setTimeout(() => setCopiedId(null), 1600)
-    } catch {
-      window.prompt('Copy this secret link:', url)
-    }
+    if (!(await copyText(url))) return
+    setCopiedId(record.id)
+    window.setTimeout(() => setCopiedId(null), 1600)
   }
 
   function openPasswordEditor(record: SecretRecord) {
@@ -910,13 +913,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     type="button"
                     className="btn btn-secondary"
                     onClick={() => {
-                      void (async () => {
-                        try {
-                          await navigator.clipboard.writeText(createdUrl)
-                        } catch {
-                          window.prompt('Copy this secret link:', createdUrl)
-                        }
-                      })()
+                      void copyText(createdUrl)
                     }}
                   >
                     <Copy size={16} aria-hidden="true" /> Copy

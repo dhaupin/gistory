@@ -77,6 +77,42 @@ export const onRequestPost = withBreaker(
       )
     }
 
+    const requestedId = (context.request.headers.get('x-gistry-secret-id') || '').trim()
+    if (requestedId && !/^[A-Za-z0-9_-]{16,64}$/.test(requestedId)) {
+      return errorResponse('Invalid secret id')
+    }
+    const id = requestedId || newSecretId()
+    const existing = await db
+      .prepare(
+        `SELECT creator_subject, size, expires_at, version, key_check, status
+         FROM secrets WHERE id = ?`,
+      )
+      .bind(id)
+      .first()
+    if (existing) {
+      // A lost create response is retried with the same client id. Replay the
+      // metadata only when the same creator proves the same file key; a
+      // different subject, key, or non-active row must never be adopted.
+      if (
+        existing.creator_subject === entitlement.subject &&
+        existing.key_check === keyCheck &&
+        existing.status === 'active' &&
+        (existing.expires_at == null || Number(existing.expires_at) > Date.now())
+      ) {
+        return json(
+          {
+            id,
+            size: Number(existing.size) || bytes.byteLength,
+            expiresAt: existing.expires_at == null ? null : Number(existing.expires_at),
+            version: Number(existing.version) || 1,
+            tier: entitlement.tier,
+            limits: entitlement.limits,
+          },
+          200,
+        )
+      }
+      return errorResponse('Secret id already exists', 409)
+    }
     const quota = await checkCreateQuota(
       db,
       entitlement.subject,
@@ -84,14 +120,6 @@ export const onRequestPost = withBreaker(
       bytes.byteLength,
     )
     if (quota) return quota
-
-    const requestedId = (context.request.headers.get('x-gistry-secret-id') || '').trim()
-    if (requestedId && !/^[A-Za-z0-9_-]{16,64}$/.test(requestedId)) {
-      return errorResponse('Invalid secret id')
-    }
-    const id = requestedId || newSecretId()
-    const exists = await db.prepare('SELECT 1 FROM secrets WHERE id = ?').bind(id).first()
-    if (exists) return errorResponse('Secret id already exists', 409)
     const stored = await putSecretPayload(context.env, id, bytes)
     const createdAt = Date.now()
 

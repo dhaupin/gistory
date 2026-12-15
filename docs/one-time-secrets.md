@@ -38,7 +38,9 @@ not turn a received secret into a lost one. After the lease, the bytes are gone.
 
 The reveal page shows the expiry time from the relay. If the secret expires
 while the page is open, the form switches to a gone message instead of offering
-a reveal that can only fail.
+a reveal that can only fail. After a reveal, the content hides when the window
+loses focus, before printing, or after a minute without interaction; use
+Show again to bring it back.
 
 ## What a secret can hold
 

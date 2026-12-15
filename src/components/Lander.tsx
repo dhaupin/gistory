@@ -10,6 +10,7 @@
 // the FAQPage JSON-LD emits, so the schema can't drift from the page.
 
 import { useEffect } from 'react'
+import { copyText } from '../lib/clipboard'
 import { Copy, Cloud, Tags, GitFork, Command, ShieldCheck, FileClock, Lock, Star, Check, ArrowRight, ChevronDown, Share2 } from 'lucide-react'
 import { FAQ_ITEMS } from '../../ssr.config.js'
 import Footer from './Footer'
@@ -141,7 +142,7 @@ export default function Lander() {
           copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>'
           copyBtn.addEventListener('click', async function () {
             try {
-              await navigator.clipboard.writeText(code.textContent)
+              if (!(await copyText(code.textContent))) throw new Error('copy unavailable')
               copyBtn.classList.add('copied')
               copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
               setTimeout(() => {

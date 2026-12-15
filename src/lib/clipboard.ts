@@ -1,0 +1,26 @@
+/**
+ * Copy text without assuming a secure context or a Clipboard API.
+ *
+ * `navigator.clipboard` is absent on plain HTTP and can reject after a
+ * permission change. The prompt fallback keeps the action usable there instead
+ * of throwing inside a click handler.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      /* fall through to the prompt */
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+    try {
+      window.prompt('Copy:', text)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}

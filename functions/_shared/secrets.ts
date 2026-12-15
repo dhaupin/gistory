@@ -61,6 +61,9 @@ export const MAX_SECRET_BODY_BYTES = 24_000_000
 export const SECRET_ENVELOPE_OVERHEAD = 16 * 1024
 export const SECRET_LEASE_MS = 60_000
 export const ENTITLEMENT_TTL_MS = 30 * 24 * 60 * 60_000
+
+/** Keep a subject's active tokens bounded; 30-day tokens otherwise accumulate. */
+export const MAX_ACTIVE_ENTITLEMENTS = 20
 /** The daily ledger only needs today; 90 days keeps a useful audit trail. */
 export const SECRET_USAGE_RETENTION_MS = 90 * 24 * 60 * 60_000
 
@@ -138,13 +141,46 @@ export async function issueEntitlement(
   now = Date.now(),
 ): Promise<{ token: string; entitlement: Entitlement }> {
   const token = newOpaqueToken()
+  const tokenHash = await hashToken(token)
   const expiresAt = now + ENTITLEMENT_TTL_MS
   await db
     .prepare(
       'INSERT INTO secret_entitlements (token_hash, subject, tier, created_at, expires_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .bind(await hashToken(token), subject, tier, now, expiresAt, now)
+    .bind(tokenHash, subject, tier, now, expiresAt, now)
     .run()
+  await db
+    .prepare(
+      `DELETE FROM secret_entitlements
+       WHERE subject = ? AND expires_at <= ?`,
+    )
+    .bind(subject, now)
+    .run()
+  const rows = await db
+    .prepare('SELECT token_hash, created_at FROM secret_entitlements WHERE subject = ?')
+    .bind(subject)
+    .all<{ token_hash: string; created_at: number }>()
+  const ordered = (rows.results ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(b.created_at) - Number(a.created_at) ||
+        (a.token_hash < b.token_hash ? 1 : a.token_hash > b.token_hash ? -1 : 0),
+    )
+  const keep = new Set(ordered.slice(0, MAX_ACTIVE_ENTITLEMENTS).map(row => row.token_hash))
+  // A same-millisecond tie must never prune the token we just minted.
+  if (!keep.has(tokenHash)) {
+    const oldest = ordered.filter(row => keep.has(row.token_hash)).at(-1)
+    if (oldest) keep.delete(oldest.token_hash)
+    keep.add(tokenHash)
+  }
+  for (const row of rows.results ?? []) {
+    if (keep.has(row.token_hash)) continue
+    await db
+      .prepare('DELETE FROM secret_entitlements WHERE token_hash = ?')
+      .bind(row.token_hash)
+      .run()
+  }
   return {
     token,
     entitlement: { subject, tier, limits: limitsForTier(tier), expiresAt },

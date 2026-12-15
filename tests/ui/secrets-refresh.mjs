@@ -162,4 +162,78 @@ export default async function run({ check, baseUrl, browser }) {
 
   await page.close()
   await context.close()
+
+  // A registry at the ceiling must not ask for 20 status pages every 30s.
+  {
+    const largeContext = await browser.createBrowserContext()
+    const largePage = await largeContext.newPage()
+    const records = Array.from({ length: 500 }, (_, index) => ({
+      id: `secretlarge${String(index).padStart(5, '0')}`,
+      urlKey: 'a'.repeat(43),
+      fileKey: 'b'.repeat(43),
+      label: `Large ${index}`,
+      createdAt: Date.now(),
+      expiresAt: null,
+      passwordRequired: false,
+      version: 1,
+      size: 0,
+      status: 'active',
+      updatedAt: Date.now(),
+    }))
+    await largePage.evaluateOnNewDocument(({ records }) => {
+      localStorage.setItem('gistory_secrets_token', 'test-token')
+      localStorage.setItem('gistory_secrets_registry', JSON.stringify(records))
+      const originalSetInterval = window.setInterval.bind(window)
+      window.__gistoryIntervals = []
+      window.setInterval = (fn, ms, ...args) => {
+        if (ms >= 30000) {
+          window.__gistoryIntervals.push({ fn, ms })
+          return -12345
+        }
+        return originalSetInterval(fn, ms, ...args)
+      }
+    }, { records })
+    await largePage.setRequestInterception(true)
+    largePage.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === '/api/secrets/status') {
+        void request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ secrets: [] }),
+        })
+        return
+      }
+      if (url.pathname === '/api/secrets/quota') {
+        void request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            tier: 'free',
+            limits: LIMITS,
+            usage: {},
+            subject: 'device:large-test',
+            expiresAt: Date.now() + 60_000,
+          }),
+        })
+        return
+      }
+      void request.continue()
+    })
+    await largePage.goto(`${baseUrl}/secrets`, { waitUntil: 'networkidle2', timeout: 60000 })
+    await largePage.waitForFunction(
+      () => window.__gistoryIntervals.some(entry => entry.ms === 120000),
+      { timeout: 15000 },
+    )
+    const largeInterval = await largePage.evaluate(() =>
+      window.__gistoryIntervals.find(entry => entry.ms === 120000),
+    )
+    check(
+      'a large registry uses a slower status timer',
+      largeInterval?.ms === 120000,
+      String(largeInterval?.ms),
+    )
+    await largePage.close()
+    await largeContext.close()
+  }
 }

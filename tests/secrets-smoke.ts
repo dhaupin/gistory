@@ -46,7 +46,7 @@ import {
   type SecretRecord,
 } from '../src/lib/secrets-registry'
 import { hashWriteSecret } from '../functions/_shared/sync'
-import { SECRET_LEASE_MS } from '../functions/_shared/secrets'
+import { MAX_ACTIVE_ENTITLEMENTS, SECRET_LEASE_MS, issueEntitlement, readEntitlement } from '../functions/_shared/secrets'
 import { onRequestPost as createPost } from '../functions/api/secrets/index'
 import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
 import { onRequestPost as sessionPost } from '../functions/api/secrets/session'
@@ -115,11 +115,11 @@ const db = {
         bound = values
         return stmt
       },
-      async first() {
-        return sqlite.query(query).get(...(bound as any[])) ?? null
+      async first<T>() {
+        return (sqlite.query(query).get(...(bound as any[])) ?? null) as T | null
       },
-      async all() {
-        return { results: sqlite.query(query).all(...(bound as any[])) }
+      async all<T>() {
+        return { results: sqlite.query(query).all(...(bound as any[])) as T[] }
       },
       async run() {
         sqlite.query(query).run(...(bound as any[]))
@@ -205,6 +205,28 @@ async function makeSecret(token: string, overrides: Record<string, unknown> = {}
   })
 }
 
+async function replayCreate(token: string, created: Awaited<ReturnType<typeof makeSecret>>) {
+  const ciphertext = await sealSecret(payload, created.fileKey)
+  return fetch('https://local.test/api/secrets', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/octet-stream',
+      'X-Gistry-Secret-Id': created.id,
+      'X-Gistry-Key-Check': created.keyCheck,
+      'X-Gistry-Wrapped-Key': created.wrappedKey,
+      'X-Gistry-Expires-At': '0',
+      'X-Gistry-Password': '0',
+    },
+    body: new Blob([
+      ciphertext.buffer.slice(
+        ciphertext.byteOffset,
+        ciphertext.byteOffset + ciphertext.byteLength,
+      ) as ArrayBuffer,
+    ]),
+  })
+}
+
 // --- tests -------------------------------------------------------------------
 
 section('GSEC1 container')
@@ -252,6 +274,46 @@ section('File-key wrap and payload seal')
   check('key check is a SHA-256 hex', /^[0-9a-f]{64}$/.test(await secretKeyCheck(fileKey)))
 }
 
+section('Entitlement token cap')
+{
+  const subject = 'device:cap-smoke'
+  const now = Date.now()
+  const tokens: string[] = []
+  for (let i = 0; i < MAX_ACTIVE_ENTITLEMENTS + 1; i++) {
+    tokens.push((await issueEntitlement(db, subject, 'free', now + i * 1000)).token)
+  }
+  const count = sqlite
+    .query('SELECT COUNT(*) AS n FROM secret_entitlements WHERE subject = ?')
+    .get(subject) as { n: number }
+  check('active entitlement tokens are capped', count.n === MAX_ACTIVE_ENTITLEMENTS)
+  const oldest = await readEntitlement(
+    db,
+    new Request('https://local.test', { headers: { authorization: `Bearer ${tokens[0]}` } }),
+    now + 100_000,
+  )
+  check('the oldest token is pruned', oldest === null)
+  const newest = await readEntitlement(
+    db,
+    new Request('https://local.test', {
+      headers: { authorization: `Bearer ${tokens[tokens.length - 1]}` },
+    }),
+    now + 100_000,
+  )
+  check('the newest token still works', newest?.subject === subject)
+
+  const tieSubject = 'device:cap-tie'
+  let tiedToken = ''
+  for (let i = 0; i < MAX_ACTIVE_ENTITLEMENTS + 1; i++) {
+    tiedToken = (await issueEntitlement(db, tieSubject, 'free', now)).token
+  }
+  const tied = await readEntitlement(
+    db,
+    new Request('https://local.test', { headers: { authorization: `Bearer ${tiedToken}` } }),
+    now + 100_000,
+  )
+  check('a same-millisecond token is never pruned on issue', tied?.subject === tieSubject)
+}
+
 section('Enrollment, create, reveal')
 const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
 {
@@ -266,6 +328,36 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
   )
   check('oversized D1 fallback is refused', refused !== null)
 
+  // Lose the first create response after the relay has stored it, then prove
+  // the client retries the same id and recovers the metadata.
+  {
+    const originalFetch = globalThis.fetch
+    let swallowed = false
+    ;(globalThis as any).fetch = async (input: any, init?: any) => {
+      const request =
+        input instanceof Request
+          ? input
+          : new Request(new URL(String(input), 'https://local.test'), init)
+      if (!swallowed && request.method === 'POST' && new URL(request.url).pathname === '/api/secrets') {
+        swallowed = true
+        const response = await originalFetch(input, init)
+        await response.clone().arrayBuffer()
+        throw new TypeError('fetch failed')
+      }
+      return originalFetch(input, init)
+    }
+    try {
+      const recovered = await makeSecret(ent.token)
+      check('a lost create response is retried with the same id', swallowed)
+      check(
+        'the retried secret is active',
+        (await fetchSecretKey(recovered.id)).status === 'active',
+      )
+    } finally {
+      ;(globalThis as any).fetch = originalFetch
+    }
+  }
+
   const created = await makeSecret(ent.token)
   check('create returns a client id', /^[A-Za-z0-9_-]{16,64}$/.test(created.id))
   check('URL uses /s/<id>', created.url.includes(`/s/${created.id}`))
@@ -278,11 +370,20 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
   check('key metadata has no payload', key.status === 'active' && !key.passwordRequired)
   check('key metadata has a version', key.version === 1)
 
+  const replay = await replayCreate(ent.token, created)
+  const replayBody = (await replay.json()) as { id?: string }
+  check('a replayed create returns the same id', replay.status === 200 && replayBody.id === created.id)
+  const otherCreator = await enrollDevice({ deviceId: 'device-smoke-replay-other' })
+  const foreignReplay = await replayCreate(otherCreator.token, created)
+  check('a different creator cannot replay an id', foreignReplay.status === 409)
+
   const revealed = await revealSecret({ id: created.id, urlKey: parts.urlKey })
   check('reveal returns the text', revealed.payload.text === payload.text)
   check('reveal returns both images', revealed.payload.images.length === 2)
 
   const second = await expectStatus(revealSecret({ id: created.id, urlKey: parts.urlKey }), 410)
+  const claimedReplay = await replayCreate(ent.token, created)
+  check('a claimed secret is not resurrected by replay', claimedReplay.status === 409)
   check('second reveal is gone', second !== null)
 
   const retry = await claimRaw(created.id, created.keyCheck, revealed.claimId)
@@ -291,6 +392,24 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
   const retryBytes = new Uint8Array(await retry.arrayBuffer())
   const retryPayload = await openSecret(retryBytes, created.fileKey)
   check('idempotent retry returns the same plaintext', retryPayload.text === payload.text)
+}
+
+section('Replay bypasses quota and refuses expired rows')
+{
+  const replayEnt = await enrollDevice({ deviceId: 'device-smoke-replay-quota' })
+  const active = await makeSecret(replayEnt.token)
+  const expiring = await makeSecret(replayEnt.token, { expiresAt: Date.now() + 120_000 })
+  sqlite
+    .query('UPDATE secrets SET expires_at = ? WHERE id = ?')
+    .run(Date.now() - 1, expiring.id)
+  sqlite
+    .query('INSERT INTO secret_usage (subject, bytes, created_at) VALUES (?, ?, ?)')
+    .run(replayEnt.subject, replayEnt.limits.bytesPerDay + 1, Date.now())
+
+  const activeReplay = await replayCreate(replayEnt.token, active)
+  check('replay works after the daily byte budget is spent', activeReplay.status === 200)
+  const expiredReplay = await replayCreate(replayEnt.token, expiring)
+  check('replay refuses an expired active row', expiredReplay.status === 409)
 }
 
 section('Wrong key does not burn')

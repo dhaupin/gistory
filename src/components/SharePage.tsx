@@ -16,11 +16,15 @@ import {
   type SecretPayload,
 } from '../lib/secrets'
 import { setNoIndexPage } from '../lib/page-meta'
+import { copyText as copyToClipboard } from '../lib/clipboard'
+
+const IDLE_LOCK_MS = 60_000
+const PROBE_SLOW_MS = 5_000
 
 function messageFor(error: SecretsError): string {
   if (error.code === 'wrong_password') return 'Wrong password. Try again.'
   if (error.code === 'password_required') return 'This secret needs a password.'
-  if (error.status === 410) return 'This secret has already been revealed or expired.'
+  if (error.status === 410) return 'This secret was already revealed, expired, or revoked.'
   if (error.status === 404) return 'This secret does not exist.'
   if (error.status === 403) return 'The link key or password is wrong.'
   if (error.status === 429) return 'Too many attempts. Wait a moment and try again.'
@@ -91,6 +95,11 @@ export default function SharePage() {
   useEffect(() => {
     if (!parts) return
     let cancelled = false
+    // A slow relay must not hold the form hostage. Reveal re-checks the key
+    // and the server enforces the claim, so showing the form early is safe.
+    const slow = window.setTimeout(() => {
+      if (!cancelled) setAvailability('available')
+    }, PROBE_SLOW_MS)
     void fetchSecretKey(parts.id, 15_000)
       .then(info => {
         if (cancelled) return
@@ -116,8 +125,10 @@ export default function SharePage() {
           if (secretError.status === 429) setError(messageFor(secretError))
         }
       })
+      .finally(() => window.clearTimeout(slow))
     return () => {
       cancelled = true
+      window.clearTimeout(slow)
     }
   }, [parts])
 
@@ -130,6 +141,25 @@ export default function SharePage() {
     }, Math.max(0, expiresAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [expiresAt, gone, parts, status])
+
+  useEffect(() => {
+    if (status !== 'revealed' || curtain) return
+    let timer = 0
+    const arm = () => {
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setCurtain(true), IDLE_LOCK_MS)
+    }
+    arm()
+    window.addEventListener('pointerdown', arm)
+    window.addEventListener('keydown', arm)
+    window.addEventListener('touchstart', arm)
+    return () => {
+      if (timer) window.clearTimeout(timer)
+      window.removeEventListener('pointerdown', arm)
+      window.removeEventListener('keydown', arm)
+      window.removeEventListener('touchstart', arm)
+    }
+  }, [status, curtain])
 
   useEffect(() => {
     const hide = () => setCurtain(true)
@@ -191,16 +221,15 @@ export default function SharePage() {
     }
   }
 
-  async function copyText() {
+  async function handleCopy() {
     if (!payload?.text) return
-    try {
-      await navigator.clipboard.writeText(payload.text)
-      setError(null)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    } catch {
+    if (!(await copyToClipboard(payload.text))) {
       setError('Could not copy. Clipboard access is blocked in this browser.')
+      return
     }
+    setError(null)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
   }
 
   function downloadImage(image: SecretImage, index: number) {
@@ -356,7 +385,7 @@ export default function SharePage() {
             {payload.text && (
               <div className="share-text-wrap">
                 <pre className="share-text">{payload.text}</pre>
-                <button type="button" className="btn btn-secondary" onClick={() => void copyText()}>
+                <button type="button" className="btn btn-secondary" onClick={() => void handleCopy()}>
                   {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   {copied ? 'Copied' : 'Copy text'}
                 </button>

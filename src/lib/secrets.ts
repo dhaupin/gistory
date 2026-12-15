@@ -607,8 +607,7 @@ export async function createSecret(input: {
     'X-Gistry-Password': input.password ? '1' : '0',
   }
 
-  const timed = timedRequest(undefined, API_TIMEOUT_MS * 2)
-  let created: {
+  type CreateResponse = {
     id: string
     version: number
     size?: number
@@ -616,22 +615,37 @@ export async function createSecret(input: {
     tier: SecretTier
     limits: SecretLimits
   }
+  const post = async (): Promise<CreateResponse> => {
+    const timed = timedRequest(undefined, API_TIMEOUT_MS * 2)
+    try {
+      const response = await fetch(`${apiBase()}`, {
+        method: 'POST',
+        headers,
+        signal: timed.signal,
+        body: ciphertext.buffer.slice(
+          ciphertext.byteOffset,
+          ciphertext.byteOffset + ciphertext.byteLength,
+        ) as ArrayBuffer,
+      })
+      if (!response.ok) throw await readError(response)
+      return (await response.json()) as CreateResponse
+    } catch (err) {
+      timedFailure(err)
+    } finally {
+      timed.clear()
+    }
+  }
+  let created: CreateResponse
   try {
-    const response = await fetch(`${apiBase()}`, {
-      method: 'POST',
-      headers,
-      signal: timed.signal,
-      body: ciphertext.buffer.slice(
-        ciphertext.byteOffset,
-        ciphertext.byteOffset + ciphertext.byteLength,
-      ) as ArrayBuffer,
-    })
-    if (!response.ok) throw await readError(response)
-    created = (await response.json()) as typeof created
+    created = await post()
   } catch (err) {
-    timedFailure(err)
-  } finally {
-    timed.clear()
+    // A lost response may still have created the row. Retry once with the same
+    // client id; the relay replays the metadata when the creator and key match.
+    const retryable =
+      (err instanceof SecretsError && (err.status === 0 || err.status >= 500)) ||
+      (err instanceof TypeError && /fetch|network/i.test(err.message))
+    if (!retryable) throw err
+    created = await post()
   }
 
   const origin =

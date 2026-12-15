@@ -7,6 +7,7 @@ import { lookupVariable, type Variables } from '../lib/variables'
 import { attachmentUrl, buildAttachment } from '../lib/attachments'
 import { getAttachmentBytes } from '../sync/idb'
 import { loadDraft, saveDraft, clearDraft } from '../lib/store'
+import { copyText } from '../lib/clipboard'
 import type { SecretRecord } from '../lib/secrets-registry'
 import { sortMessages, sortStateFromValue, MESSAGE_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
@@ -342,7 +343,7 @@ export default function ThreadView({
   const handleCopy = (content: string) => {
     const names = templateVars(content)
     if (names.length === 0) {
-      navigator.clipboard.writeText(content)
+      void copyText(content)
       onUseThread?.(thread.id)
       return
     }
@@ -360,7 +361,7 @@ export default function ThreadView({
 
   const confirmFill = () => {
     if (!fillVars) return
-    navigator.clipboard.writeText(fillTemplate(fillVars.content, fillValues))
+    void copyText(fillTemplate(fillVars.content, fillValues))
     setFillVars(null)
     setFillValues({})
     onUseThread?.(thread.id)

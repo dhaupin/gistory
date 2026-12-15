@@ -7,6 +7,13 @@
 
 const ID = 'abcdefghijklmnop'
 const KEY = 'a'.repeat(43)
+// Generated once with deriveWrapKey/wrapFileKey/sealSecret for ID and KEY.
+const WRAPPED_KEY =
+  'AEC1AW+lkNbXb3Iy.QfdyVW4JdhkRD1d1JK4RyLOr9gghhT3XUPEAYapUm5GwQZDKYi8jtQyBuM61y9f1'
+const CIPHERTEXT = Buffer.from(
+  'RyS4tYItzvkOqRXLZ6ZFBHflwikgwwnYO3RtdgUPyJeiuFCPd2vc9ygYspQNu6e0qPVPrBFtiuB7',
+  'base64',
+)
 
 async function openWithKeyResponse(browser, baseUrl, respond) {
   const context = await browser.createBrowserContext()
@@ -117,6 +124,91 @@ export default async function run({ check, eq, baseUrl, browser }) {
       ),
     )
     eq('the reveal button is gone after expiry', (await page.$$('.share-reveal')).length, 0)
+    await page.close()
+    await context.close()
+  }
+
+  {
+    const context = await browser.createBrowserContext()
+    const page = await context.newPage()
+    await page.setRequestInterception(true)
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === `/api/secrets/${ID}/key`) {
+        setTimeout(() => {
+          void request.respond({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              wrappedKey: 'a.b',
+              passwordRequired: false,
+              version: 1,
+              size: 0,
+              expiresAt: null,
+              status: 'active',
+            }),
+          })
+        }, 6000)
+        return
+      }
+      void request.continue()
+    })
+    await page.goto(`${baseUrl}/s/${ID}#k=${KEY}`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.waitForSelector('.share-reveal', { timeout: 7000 })
+    check('a slow key probe does not hold the form hostage', true)
+    await page.close()
+    await context.close()
+  }
+
+  {
+    const context = await browser.createBrowserContext()
+    const page = await context.newPage()
+    await page.evaluateOnNewDocument(() => {
+      const original = window.setTimeout.bind(window)
+      window.setTimeout = (fn, ms, ...args) => original(fn, ms === 60000 ? 50 : ms, ...args)
+    })
+    await page.setRequestInterception(true)
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === `/api/secrets/${ID}/key`) {
+        void request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            wrappedKey: WRAPPED_KEY,
+            passwordRequired: false,
+            version: 1,
+            size: CIPHERTEXT.length,
+            expiresAt: null,
+            status: 'active',
+          }),
+        })
+        return
+      }
+      if (url.pathname === `/api/secrets/${ID}/claim`) {
+        void request.respond({
+          status: 200,
+          contentType: 'application/octet-stream',
+          body: CIPHERTEXT,
+        })
+        return
+      }
+      void request.continue()
+    })
+    await page.goto(`${baseUrl}/s/${ID}#k=${KEY}`, { waitUntil: 'networkidle2', timeout: 60000 })
+    await page.waitForSelector('.share-reveal', { timeout: 10000 })
+    await page.click('.share-reveal')
+    await page.waitForSelector('.share-content', { timeout: 10000 })
+    await page.waitForSelector('.share-curtain', { timeout: 5000 })
+    check(
+      'revealed content locks after idle time',
+      (await page.$eval('.share-curtain', el => el.textContent || '')).includes('Content hidden'),
+    )
+    check('the idle lock offers Show again', (await page.$$('.share-curtain button')).length === 1)
+    await page.click('.share-curtain button')
+    await page.waitForFunction(() => !document.querySelector('.share-curtain'), { timeout: 5000 })
+    await page.waitForSelector('.share-curtain', { timeout: 5000 })
+    check('Show again re-arms the idle lock', true)
     await page.close()
     await context.close()
   }

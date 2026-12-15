@@ -14,6 +14,7 @@ import {
   unsubscribeBackground,
 } from '../sync/bg-sync'
 import { stGetString, stSetString } from '../sync/idb'
+import { copyText } from '../lib/clipboard'
 import { deviceTag } from '../sync/agent'
 import { exportAll, exportThread, exportProject, getLastExport, setLastExport, type ExportData } from '../lib/store'
 import { convertImport } from '../lib/import-adapters'
@@ -228,9 +229,11 @@ function SyncSettings(props: SettingsProps) {
 
   const copyChainId = () => {
     if (!props.chainId) return
-    navigator.clipboard.writeText(props.chainId)
-    setCopiedChain(true)
-    setTimeout(() => setCopiedChain(false), 2000)
+    void copyText(props.chainId).then(ok => {
+      if (!ok) return
+      setCopiedChain(true)
+      setTimeout(() => setCopiedChain(false), 2000)
+    })
   }
 
   return (
@@ -510,9 +513,11 @@ function PairingModal(props: { token: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(props.token)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    void copyText(props.token).then(ok => {
+      if (!ok) return
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
   }
   
   return (
