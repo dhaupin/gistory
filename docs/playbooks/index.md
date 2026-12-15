@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /playbooks
 layout: default
 title: Playbooks
-nav_order: 8
+nav_order: 9
 ---
 
 # Playbooks

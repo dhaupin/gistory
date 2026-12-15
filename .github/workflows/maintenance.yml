@@ -169,9 +169,10 @@ jobs:
         run: bun run db:maintain:remote -- --keep "${KEEP_BLOBS}" --days "${STALE_DAYS}"
 
       # The relay cannot delete R2 objects from a D1 SQL sweep, so the daily
-      # job also calls the token-guarded payload sweeper. Without the token the
-      # step is a visible skip, not a failure: a self-hoster may prefer to run
-      # it from their own cron.
+      # job also calls the token-guarded payload sweeper (expired/claimed rows
+      # and unreferenced R2 objects left by a create that died between the
+      # object PUT and the metadata INSERT). Without the token the step is a
+      # visible skip, not a failure: a self-hoster may prefer their own cron.
       - name: Sweep one-time-secret payloads
         if: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && !inputs.census }}
         env:
@@ -189,5 +190,5 @@ jobs:
               -H "Authorization: Bearer ${GISTRY_MAINTENANCE_TOKEN}" \
               -H "Content-Type: application/json" --data '{}')"
             echo "${body}"
-            printf '%s' "${body}" | grep -q '"processed":100' || break
+            printf '%s' "${body}" | grep -qE '"processed":100|"more":true' || break
           done

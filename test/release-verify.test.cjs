@@ -13,9 +13,10 @@
 //   under a forbidden prefix (labs/) is refused BY NAME, before any
 //   install - a smuggled file can never ship as a mystery.
 //
-// gistory specifics: the package ships NO bin (a lib only), and dist/lib is
-// BUILT, not committed (.gitignore dist/), so the positive case builds the
-// lib first - the pack ladder judges the same tree npm publish would mint.
+// gistory specifics: the package ships the `gistory-sync` bin (the terminal
+// secret handoff) plus the lib, and dist/lib is BUILT, not committed
+// (.gitignore dist/), so the positive case builds the lib first - the pack
+// ladder judges the same tree npm publish would mint.
 'use strict'
 
 const test = require('node:test')
@@ -69,6 +70,12 @@ test('the pack ladder verifies real npm pack output (contents + identity + consu
   buildLib()
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'release-verify-'))
   const tgz = packTree(work)
+  const listing = spawnSync('tar', ['-tzf', tgz], { cwd: root, encoding: 'utf8' })
+  assert.equal(listing.status, 0, `tar listing failed: ${listing.stderr}`)
+  assert.ok(
+    listing.stdout.includes('package/bin/gistory-sync.mjs'),
+    'the published tarball must carry the gistory-sync bin',
+  )
   const r = spawnSync('node', [script, '--pack', tgz, '--version', pkg.version, '--exports', exportsKeys, '--allow', allow, '--probe', gsProbe], { cwd: root, encoding: 'utf8', timeout: 300000 })
   const out = `${r.stdout}\n${r.stderr}`
   assert.equal(r.status, 0, `pack ladder failed (${r.status}):\n${out}`)

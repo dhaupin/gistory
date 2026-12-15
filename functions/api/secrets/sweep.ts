@@ -4,16 +4,60 @@
 // cron Worker) calls this with GISTRY_MAINTENANCE_TOKEN. Rows are retained as
 // creator tombstones; only bytes are deleted.
 
-import { errorResponse, json, preflight } from '../../_shared/sync'
+import { errorResponse, json, preflight, type D1Database } from '../../_shared/sync'
 import {
   SECRET_LEASE_MS,
+  SECRET_USAGE_RETENTION_MS,
   deleteSecretPayload,
   maintenanceTokenOk,
+  secretsBucket,
+  type R2ListedObject,
   type SecretPayloadRow,
 } from '../../_shared/secrets'
 import { withBreaker } from '../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
+
+const ORPHAN_GRACE_MS = 60_000
+
+function uploadedMs(object: R2ListedObject): number {
+  if (object.uploaded instanceof Date) return object.uploaded.getTime()
+  if (typeof object.uploaded === 'string') return Date.parse(object.uploaded) || 0
+  return 0
+}
+
+/**
+ * R2 objects are written before their D1 row. A create that dies between the
+ * two leaves bytes no row references; the metadata write is best-effort
+ * cleaned inline, so this pass catches the crash/kill cases. The grace window
+ * keeps an in-flight create from being swept out from under itself.
+ */
+async function sweepOrphans(
+  db: D1Database,
+  env: unknown,
+  now: number,
+): Promise<{ deleted: number; more: boolean }> {
+  const bucket = secretsBucket(env)
+  if (!bucket?.list) return { deleted: 0, more: false }
+
+  let deleted = 0
+  let cursor: string | undefined
+  for (let page = 0; page < 200; page++) {
+    const listed = await bucket.list({ prefix: 'secrets/', cursor, limit: 500 })
+    for (const object of listed.objects || []) {
+      const uploaded = uploadedMs(object)
+      if (!uploaded || now - uploaded < ORPHAN_GRACE_MS) continue
+      const row = await db.prepare('SELECT 1 FROM secrets WHERE object_key = ?').bind(object.key).first()
+      if (row) continue
+      await bucket.delete(object.key)
+      deleted++
+    }
+    if (!listed.truncated) return { deleted, more: false }
+    cursor = listed.cursor
+    if (!cursor) return { deleted, more: false }
+  }
+  return { deleted, more: true }
+}
 
 export const onRequestPost = withBreaker(async (db, context) => {
   if (!maintenanceTokenOk(context.request, context.env)) {
@@ -51,6 +95,11 @@ export const onRequestPost = withBreaker(async (db, context) => {
   }
 
   await db.prepare('DELETE FROM secret_entitlements WHERE expires_at < ?').bind(now).run()
+  await db
+    .prepare('DELETE FROM secret_usage WHERE created_at < ?')
+    .bind(now - SECRET_USAGE_RETENTION_MS)
+    .run()
 
-  return json({ ok: true, processed: (results || []).length })
+  const orphans = await sweepOrphans(db, context.env, now)
+  return json({ ok: true, processed: (results || []).length, orphans: orphans.deleted, more: orphans.more })
 })

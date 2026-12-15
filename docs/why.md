@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /why
 layout: default
 title: Why Gistory
-nav_order: 10
+nav_order: 11
 ---
 
 # Why Gistory

@@ -23,6 +23,16 @@ export { onRequestGet as statusHandler } from '../functions/sync/status'
 export { onRequestPost as subscribeHandler } from '../functions/sync/subscribe'
 export { onRequestGet as subscribeGetHandler } from '../functions/sync/subscribe'
 
+// One-time-secret routes for packs/public/secrets-shapes. The route wrappers in
+// crashtest.config.js inject the :id path parameter from the request URL.
+export { onRequestPost as secretEnrollHandler } from '../functions/api/secrets/enroll'
+export { onRequestPost as secretCreateHandler } from '../functions/api/secrets/index'
+export { onRequestGet as secretKeyHandler } from '../functions/api/secrets/[id]/key'
+export { onRequestPost as secretClaimHandler } from '../functions/api/secrets/[id]/claim'
+export { onRequestPost as secretStatusHandler } from '../functions/api/secrets/status'
+export { onRequestPost as secretRevokeHandler } from '../functions/api/secrets/[id]/revoke'
+export { onRequestPost as secretSweepHandler } from '../functions/api/secrets/sweep'
+
 // Agent crypto, for building REAL bodies into the relay's push shape.
 // Real bodies matter: junk ciphertext would make every attack indistinguishable
 // from an ordinary malformed-write, and the pack's point is abusing *valid-looking*

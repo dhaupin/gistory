@@ -22,11 +22,27 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Does Gistory work offline?',
-    a: 'Yes. Your library lives on your device first; edits made offline are kept locally and uploaded when the connection returns.',
+    a: 'Yes. Your library lives on your device first; edits made offline are kept locally and uploaded when the connection returns. One-time secrets are the exception: creating or revealing one needs the relay.',
   },
   {
     q: 'What happens if I lose my passphrase?',
     a: 'There is no reset. The passphrase never leaves your devices, so a lost passphrase means the synced data cannot be decrypted by anyone. Keep a local export from Settings as a backup.',
+  },
+  {
+    q: 'How do one-time secrets work?',
+    a: 'Write text and attach images, then create a link. The URL key stays in the URL fragment, the payload is encrypted before upload, and the relay stores a wrapped key and ciphertext. A valid Reveal burns the payload; opening the link does not.',
+  },
+  {
+    q: 'Can the relay read a one-time secret?',
+    a: 'No. The relay stores a wrapped file key, a SHA-256 key check, and ciphertext. It never receives the URL key or the password, and it cannot decrypt the content.',
+  },
+  {
+    q: 'Can I reveal a one-time secret from the terminal?',
+    a: 'Yes. The gistory-sync package ships gistory-sync secrets open <url>. It prompts for a password when needed, writes images to a directory, and exits with code 2 when the secret is already revealed, expired, or revoked.',
+  },
+  {
+    q: 'What do one-time secrets cost?',
+    a: 'Free includes 25 active secrets, 25 creates a day, and 12 MiB per secret. Pro raises the caps. This release has no billing integration; a relay operator issues Pro access as a code.',
   },
   {
     q: 'How does variable template filling work?',
@@ -38,7 +54,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Can I export my data?',
-    a: 'Yes. A full JSON export lives in Settings, and the same screen imports a backup back in — merging by id rather than duplicating. Your prompt library is never locked in.',
+    a: 'Yes. A JSON export of the prompt library lives in Settings, and the same screen imports a backup back in — merging by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive.',
   },
   {
     q: 'Is Gistory open source?',
@@ -52,7 +68,7 @@ export default {
   breadcrumb: true,
   author: 'dhaupin',
   tagline: 'Every prompt you write, kept, found, and filled in.',
-  keywords: 'prompt manager, AI prompt library, prompt templates, encrypted sync, prompt organizer, ChatGPT prompts, Claude prompts, prompt variables',
+  keywords: 'prompt manager, AI prompt library, prompt templates, encrypted sync, one-time secrets, secure secret sharing, prompt organizer, ChatGPT prompts, Claude prompts, prompt variables',
 
   // Rendered by scripts/build-og.mjs; lives in public/ so vite copies it to
   // dist root. Routes inherit unless they override with their own (per-route
@@ -69,7 +85,7 @@ export default {
       meta: {
         title: 'Gistory — every prompt you write, kept, found, and filled in',
         description:
-          'Gistory is a personal prompt manager and AI prompt library: write prompts with variable templates, copy them filled in, organize with tags, projects, and forked variants — and sync across your devices end-to-end encrypted, no account required.',
+          'Gistory is a prompt manager and AI prompt library with variable templates, tags, projects, forked variants, one-time secrets, and encrypted multi-device sync.',
       },
     },
     {
@@ -79,7 +95,7 @@ export default {
       meta: {
         title: 'Why Gistory | Prompts are reusable assets',
         description:
-          'Good prompts are written once and lost in chat histories and notes. Why Gistory keeps them as a searchable library with variable templates and end-to-end encrypted sync.',
+          'Good prompts are written once and lost in chat histories and notes. Gistory keeps them searchable, with variable templates and end-to-end encrypted sync.',
       },
     },
     {
@@ -89,7 +105,7 @@ export default {
       meta: {
         title: 'What Gistory is | A personal prompt manager',
         description:
-          'What Gistory is, as its parts: a browser-based prompt library, variable templates that fill in on copy, tags and projects, and end-to-end encrypted multi-device sync.',
+          'Gistory is a browser-based prompt library with variable templates, tags, projects, one-time secrets, and end-to-end encrypted multi-device sync.',
       },
     },
     {
@@ -109,7 +125,7 @@ export default {
       meta: {
         title: 'Terms of Service | Gistory',
         description:
-          'The terms governing use of Gistory: ownership of your content, encryption and retention behavior, acceptable use, availability, and liability.',
+          'The terms governing use of Gistory: ownership of your content, encryption and retention behavior, one-time secrets, acceptable use, availability, and liability.',
       },
     },
     {
@@ -119,7 +135,7 @@ export default {
       meta: {
         title: 'Privacy Policy | Gistory',
         description:
-          'What Gistory stores (encrypted blobs, chain and device ids) and what it never sees: your passphrase, your keys, or the plaintext of your prompts. No accounts, no analytics, no tracking.',
+          'What Gistory stores (encrypted sync blobs, one-time-secret payloads, claim receipts) and what it never sees: passphrases, URL keys, passwords, or plaintext.',
       },
     },
   ],
@@ -134,7 +150,7 @@ export default {
         applicationCategory: 'ProductivityApplication',
         operatingSystem: 'Any (web browser)',
         description:
-          'A personal prompt manager with variable template filling, tags and projects, drag ordering, usage tracking, forked prompt variants, and end-to-end encrypted multi-device sync.',
+          'A personal prompt manager with variable template filling, tags and projects, drag ordering, usage tracking, forked prompt variants, one-time secrets, and end-to-end encrypted multi-device sync.',
         featureList: FAQ_ITEMS.map((item) => item.q),
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         author: { '@type': 'Person', name: 'Creadev.org', url: 'https://creadev.org' },

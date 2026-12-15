@@ -70,6 +70,7 @@ export interface CreatedSecret {
   keyCheck: string
   wrappedKey: string
   version: number
+  size: number
   expiresAt: number | null
   tier: SecretTier
   limits: SecretLimits
@@ -451,8 +452,15 @@ export function buildSecretUrl(
 
 // --- API ---------------------------------------------------------------------
 
+let apiBaseOverride = ''
+
+/** CLI/self-host seam: point the same client code at a concrete origin. */
+export function setSecretsApiBase(base: string): void {
+  apiBaseOverride = base.trim().replace(/\/+$/, '')
+}
+
 function apiBase(): string {
-  return `${SYNC_BASE.replace(/\/+$/, '')}/api/secrets`
+  return `${(apiBaseOverride || SYNC_BASE).replace(/\/+$/, '')}/api/secrets`
 }
 
 async function readError(response: Response): Promise<SecretsError> {
@@ -562,6 +570,7 @@ export async function createSecret(input: {
   const created = (await response.json()) as {
     id: string
     version: number
+    size?: number
     expiresAt: number | null
     tier: SecretTier
     limits: SecretLimits
@@ -577,6 +586,7 @@ export async function createSecret(input: {
     keyCheck,
     wrappedKey,
     version: Number(created.version) || 1,
+    size: Number(created.size) || ciphertext.byteLength,
     expiresAt: created.expiresAt,
     tier: created.tier,
     limits: created.limits,

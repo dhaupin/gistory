@@ -12,6 +12,15 @@ nav_order: 3
 
 A prompt with `{{ '{{' }}placeholders{{ '}}' }}` becomes a one-field-per-variable form when you copy. Variables resolve per priority: what you typed in the fill dialog beats the thread's own pool, which beats the global pool. The Variables screen (burger menu, or the sidebar from a thread page) manages both pools; variables whose thread is deleted are swept like the thread is.
 
+## One-time secrets
+
+Share a prompt, a note, or a set of images through a link that works once. The
+URL key stays in the fragment and never reaches the relay; the payload is
+burned on **Reveal**, not on the first visit. Threads and messages can open the
+secrets desk with their context attached, and the terminal can reveal a secret
+with `npx gistory-sync secrets open`. See [One-time secrets](/gistory/one-time-secrets)
+for the container format, free/Pro caps, and the CLI exit-code contract.
+
 ## Threads, projects, tags
 
 - A **thread** is one prompt (or an explicit variation history). Threads can be draft, active, or archived; archived ones disappear from default views.
@@ -38,9 +47,9 @@ Every thread and message carries created/edited times rendered in whatever time 
 ## Archive, trash, drafts
 
 - **Archive** retires a prompt without losing it.
-- **Delete** moves it to the trash; the trash page restores or hard-deletes. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere — while a newer edit on another device can still beat the delete, per merge rules.
+- **Delete** is permanent. The recently-deleted page is a synced record of what went away, not a restore. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere — while a newer edit on another device can still beat the delete, per merge rules.
 - **Draft stamps** live locally on your device while you type, so an interrupted edit is never lost even mid-sync.
 
 ## Import / export
 
-Settings → Export writes a full JSON archive (threads, projects, messages, variables, view state, tombstones). Import merges by id — re-importing the same backup never duplicates rows — and honors local tombstones so importing an older backup does not resurrect what you deleted.
+Settings → Export writes a JSON archive of threads, projects, messages, variables, and view state. Import merges by id — re-importing the same backup never duplicates rows — and honors local tombstones so importing an older backup does not resurrect what you deleted. The creator registry for one-time secrets syncs with the chain and is not part of the JSON archive.

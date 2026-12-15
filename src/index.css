@@ -2770,10 +2770,10 @@ textarea::placeholder {
   color: var(--primary);
 }
 
-/* Phone: the six-link row plus the CTA overflows a 390px header, so the row
+/* The seven-link row plus the CTA overflows a narrow header, so the row
    collapses and the burger takes over. The CTA stays visible (it is the
    primary action) by riding the nav-right cluster next to the burger. */
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .lander-nav-links .lander-link {
     display: none;
   }
@@ -3879,6 +3879,97 @@ textarea::placeholder {
   gap: 0.4rem;
   margin: 0 0 0.6rem;
   font-size: 0.85rem;
+}
+
+.secrets-created-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.secrets-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+
+.secrets-context span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.secrets-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+}
+
+.secrets-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.secrets-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--bg));
+  color: var(--text);
+}
+
+.secrets-tab span {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.secret-context-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.secret-context-link:hover {
+  text-decoration: underline;
+}
+
+.secret-thread-link,
+.secret-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.secret-badge {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.secret-badge:hover {
+  color: var(--text);
+  border-color: var(--accent);
 }
 
 .secrets-qr {

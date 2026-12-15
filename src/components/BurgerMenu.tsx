@@ -31,6 +31,8 @@ interface BurgerMenuProps {
   onTrash?: () => void
   /** Open the saved-variables manager (global + every thread pool). */
   onVariables?: () => void
+  /** Open the one-time-secrets desk (standalone page). */
+  onSecrets?: () => void
   /** Back to the app's home board (the dashboard) without leaving the app. */
   onHome?: () => void
 }
@@ -58,6 +60,7 @@ export default function BurgerMenu({
   onTogglePinProject,
   onTrash,
   onVariables,
+  onSecrets,
   onHome
 }: BurgerMenuProps) {
   const [newThreadName, setNewThreadName] = useState('')
@@ -426,6 +429,13 @@ export default function BurgerMenu({
               <div className="sidebar-footer-link">
                 <button className="btn btn-ghost btn-small" onClick={onVariables}>
                   <Braces size={14} /> Variables
+                </button>
+              </div>
+            )}
+            {onSecrets && (
+              <div className="sidebar-footer-link">
+                <button className="btn btn-ghost btn-small" onClick={onSecrets}>
+                  <Share2 size={14} /> Secrets
                 </button>
               </div>
             )}

@@ -92,7 +92,7 @@ export default tseslint.config(
     // btoa — worker-ish globals — all exist there since Node 18), so they
     // get the union: node globals for fs/url/sqlite, browser globals for
     // the web-platform surfaces the pack itself uses.
-    files: ['crashtest/**/*.{js,ts,mjs}', 'packs/**/*.js'],
+    files: ['crashtest/**/*.{js,ts,mjs}', 'packs/**/*.js', 'crashtest.config.js'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },
@@ -109,7 +109,7 @@ export default tseslint.config(
   {
     // prestruct's build-time prerender/inject scripts arrive as .js (they are
     // copied verbatim from the prestruct repo); they are Node scripts too.
-    files: ['scripts/**/*.mjs', 'scripts/*.js'],
+    files: ['scripts/**/*.mjs', 'scripts/*.js', 'bin/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
     },

@@ -46,6 +46,7 @@ export {
 export { default as syncProfile, type SyncProfile } from './sync/profile'
 export * from './lib/variables'
 export * from './lib/models'
+export * from './lib/secrets'
 export {
   canonicalSecretRegistry,
   emptySecretRegistry,

@@ -20,6 +20,15 @@ Gistory boots straight into the board — no signup, no install. This page walks
 
 Click **Copy** on a prompt with placeholders. Gistory opens a small form with one field per variable — fill them (or accept defaults from the variable pool) and the completed prompt lands on your clipboard, ready for any AI chat or editor.
 
+## Share a prompt once
+
+Open a thread's **Secrets** link, or use the share action on a message, to open
+the one-time-secrets desk with that context attached. Write or keep the prefilled
+text, attach images if you need them, and create the link. The recipient sees
+the payload only after pressing **Reveal**; opening the link does not burn it.
+The [one-time secrets guide](/gistory/one-time-secrets) covers passwords,
+expiry, caps, and the terminal handoff.
+
 ## Organize
 
 - **Tags** group loosely related prompts; **projects** group them more formally. Both appear in the sidebar, the header search, and the `Cmd/Ctrl+K` command palette.
@@ -37,4 +46,4 @@ Optional: enable background sync so other devices wake and pull while your curre
 
 ## Back up before you trust it
 
-Settings → **Export** writes a full JSON archive of threads, projects, messages, variables, and arrangement. Import merges by id rather than duplicating. Keep a periodic export somewhere safe — it is the one file that survives everything, including a forgotten passphrase.
+Settings → **Export** writes a JSON archive of your prompt library: threads, projects, messages, variables, and arrangement. Import merges by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive. Keep a periodic export somewhere safe — it is the one file that survives a lost device or a forgotten passphrase.

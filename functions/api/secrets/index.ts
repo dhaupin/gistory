@@ -17,6 +17,7 @@ import {
   parseExpiresAt,
   putSecretPayload,
   readEntitlement,
+  recordSecretUsage,
   secretsBucket,
 } from '../../_shared/secrets'
 import { POLICIES, guardRoute, withBreaker } from '../../_shared/guards'
@@ -84,6 +85,7 @@ export const onRequestPost = withBreaker(
     const stored = await putSecretPayload(context.env, id, bytes)
     const createdAt = Date.now()
 
+    let metadataInserted = false
     try {
       await db
         .prepare(
@@ -105,8 +107,18 @@ export const onRequestPost = withBreaker(
           expires.value,
         )
         .run()
+      metadataInserted = true
+      await recordSecretUsage(db, entitlement.subject, bytes.byteLength, createdAt)
     } catch (err) {
-      // Do not leave an orphaned R2 object when the metadata write fails.
+      // The metadata row and its ledger charge are one admission: do not keep
+      // a row whose create never spent the daily budget.
+      if (metadataInserted) {
+        try {
+          await db.prepare('DELETE FROM secrets WHERE id = ?').bind(id).run()
+        } catch {
+          /* Best effort; the sweep can still remove the payload. */
+        }
+      }
       try {
         await deleteSecretPayload(context.env, {
           object_key: stored.objectKey,
@@ -114,7 +126,7 @@ export const onRequestPost = withBreaker(
           size: bytes.byteLength,
         })
       } catch {
-        /* Best effort; the R2 orphan sweep is still a maintenance follow-up. */
+        /* Best effort; the R2 orphan sweep removes any remaining object. */
       }
       throw err
     }

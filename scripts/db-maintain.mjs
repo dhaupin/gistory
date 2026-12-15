@@ -75,6 +75,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const KEEP_BLOBS = 5
 const STALE_DEVICE_DAYS = 90
 const STALE_WAKE_DAYS = 30
+const SECRET_METADATA_RETENTION_DAYS = 30
+const SECRET_USAGE_RETENTION_DAYS = 90
 const PRUNE_HORIZON_MS = 10 * 60_000 // mirrors guards.ts PRUNE_AFTER_MS
 // The daily byte budgets are 24h windows; mirrors guards.ts LONG_WINDOW_KEEP_MS.
 const LONG_WINDOW_HORIZON_MS = 48 * 60 * 60_000
@@ -153,7 +155,7 @@ function execSql(target, statements, { file = false } = {}) {
 // rather than DELETE against a guess.
 function assertRelaySchema(tables) {
   const names = tables.map((t) => t.name || t.tablename || Object.values(t)[0]).sort()
-  const required = ['_migrations', 'blobs', 'chains', 'devices', 'push_subscriptions', 'rate_limits']
+  const required = ['_migrations', 'blobs', 'chains', 'devices', 'push_subscriptions', 'rate_limits', 'secrets', 'secret_entitlements', 'secret_usage']
   for (const table of required) {
     if (!names.includes(table)) {
       throw new Error(`Table "${table}" is missing — not a Gistory relay database (found: ${names.join(', ')})`)
@@ -237,6 +239,23 @@ async function runCheck() {
      VALUES ('real-chain-01', 'wake-stale', 'https://fcm.googleapis.com/fcm/send/stale-target', ?, ?, ?, ?)`,
   ).run('K'.repeat(87), 'k'.repeat(43), now - 90 * DAY_MS, now - 40 * DAY_MS)
 
+  // Secret metadata: an old tombstone (safe to drop), a fresh tombstone, and a
+  // live active row (never touched). The usage ledger and entitlements each get
+  // one side of their horizon.
+  const insertSecret = db.prepare(
+    `INSERT INTO secrets
+       (id, object_key, payload, size, key_check, wrapped_key, password_required,
+        creator_subject, status, version, created_at, expires_at, claimed_at, payload_deleted_at)
+     VALUES (?, ?, NULL, 12, ?, ?, 0, 'device:maintain', ?, 1, ?, NULL, ?, ?)`,
+  )
+  insertSecret.run('secret-old', 'secrets/old', 'a'.repeat(64), 'a'.repeat(20) + '.' + 'b'.repeat(20), 'claimed', now - 50 * DAY_MS, now - 40 * DAY_MS, now - 40 * DAY_MS)
+  insertSecret.run('secret-fresh', 'secrets/fresh', 'a'.repeat(64), 'a'.repeat(20) + '.' + 'b'.repeat(20), 'claimed', now - 2 * DAY_MS, now - DAY_MS, now)
+  insertSecret.run('secret-live', 'secrets/live', 'a'.repeat(64), 'a'.repeat(20) + '.' + 'b'.repeat(20), 'active', now, null, null)
+  db.prepare(`INSERT INTO secret_entitlements (token_hash, subject, tier, created_at, expires_at) VALUES ('old-token', 'device:maintain', 'free', ?, ?)`).run(now - 40 * DAY_MS, now - 40 * DAY_MS)
+  db.prepare(`INSERT INTO secret_entitlements (token_hash, subject, tier, created_at, expires_at) VALUES ('fresh-token', 'device:maintain', 'free', ?, ?)`).run(now, now + DAY_MS)
+  db.prepare(`INSERT INTO secret_usage (subject, bytes, created_at) VALUES ('device:maintain', 12, ?)`).run(now - 100 * DAY_MS)
+  db.prepare(`INSERT INTO secret_usage (subject, bytes, created_at) VALUES ('device:maintain', 12, ?)`).run(now)
+
   // Rate-limit rows: one long-expired, one current, and the two daily byte
   // budgets on each side of their own 48h horizon. A one-hour-old byte bucket
   // is LIVE (the 24h budget is still counting) and must survive; a 49-hour-old
@@ -318,6 +337,18 @@ async function runCheck() {
     db.prepare(`SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint LIKE '%stale-target'`).get().n === 0)
   expect('the freshly-stamped wake target survives',
     db.prepare(`SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint LIKE '%fresh-target'`).get().n === 1)
+  expect('old secret metadata tombstones are swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM secrets WHERE id = 'secret-old'`).get().n === 0)
+  expect('fresh tombstones and live secrets survive',
+    db.prepare(`SELECT COUNT(*) AS n FROM secrets WHERE id IN ('secret-fresh', 'secret-live')`).get().n === 2)
+  expect('expired secret entitlements are swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM secret_entitlements WHERE token_hash = 'old-token'`).get().n === 0)
+  expect('live secret entitlements survive',
+    db.prepare(`SELECT COUNT(*) AS n FROM secret_entitlements WHERE token_hash = 'fresh-token'`).get().n === 1)
+  expect('old usage ledger rows are swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at < ?`).get(now - 90 * DAY_MS).n === 0)
+  expect('current usage ledger rows survive',
+    db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at >= ?`).get(now - DAY_MS).n === 1)
 
   // --- Hostile knob values (the workflow_dispatch edge) ---------------------
   // --keep/--days come from CLI flags and a manual dispatch input. They are
@@ -471,13 +502,39 @@ export function maintenanceSql({ now, keepBlobs, staleDeviceDays, staleWakeDays 
     `wake targets unseen for ${wakeDays} days`,
   )
 
-  // 6. Report — what the Actions log shows every week.
+  // 6. Secret metadata tombstones. The payload sweep route runs first and
+  //    marks payload_deleted_at; a row without that mark may still own bytes
+  //    in R2, so it is never removed here. Thirty days is the same retention
+  //    the creator desk uses for receipts.
+  pushRule(
+    'secrets',
+    `payload_deleted_at IS NOT NULL
+  AND COALESCE(claimed_at, expires_at, created_at) < ${now - SECRET_METADATA_RETENTION_DAYS * DAY_MS}`,
+    `secret metadata older than ${SECRET_METADATA_RETENTION_DAYS} days`,
+  )
+
+  // 7. Expired bearer tokens. An entitlement is reissued by one enroll/session
+  //    call, so an expired row has no value.
+  pushRule('secret_entitlements', `expires_at < ${now}`, 'expired secret entitlements')
+
+  // 8. The usage ledger only needs the current day for quota. Ninety days keeps
+  //    a bounded audit trail without growing forever.
+  pushRule(
+    'secret_usage',
+    `created_at < ${now - SECRET_USAGE_RETENTION_DAYS * DAY_MS}`,
+    `secret usage rows older than ${SECRET_USAGE_RETENTION_DAYS} days`,
+  )
+
+  // 9. Report — what the Actions log shows every week.
   statements.push(`SELECT
   (SELECT COUNT(*) FROM chains) AS chains,
   (SELECT COUNT(*) FROM blobs) AS blobs,
   (SELECT COUNT(*) FROM devices) AS devices,
   (SELECT COUNT(*) FROM rate_limits) AS rate_limits,
-  (SELECT COUNT(*) FROM push_subscriptions) AS subs`)
+  (SELECT COUNT(*) FROM push_subscriptions) AS subs,
+  (SELECT COUNT(*) FROM secrets) AS secrets,
+  (SELECT COUNT(*) FROM secret_entitlements) AS entitlements,
+  (SELECT COUNT(*) FROM secret_usage) AS usage_rows`)
 
   return { statements, report }
 }

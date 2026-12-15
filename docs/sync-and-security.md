@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /sync-and-security
 layout: default
 title: Sync & Security
-nav_order: 4
+nav_order: 5
 ---
 
 # Sync & Security
@@ -23,7 +23,7 @@ The chainId doubles as the derivation salt, and it travels in the pairing code. 
 
 ## The relay stays blind
 
-The relay is four small Cloudflare Pages Functions over a D1 database. It assigns a monotonically increasing sequence number per chain, stores ciphertext blobs, and hands out diffs — it has no ability to inspect, query, or reconstruct your content, and it never holds anything derived from your passphrase.
+The sync relay is a small set of Cloudflare Pages Functions over a D1 database, with optional R2 storage for one-time-secret payloads. It assigns a monotonically increasing sequence number per chain, stores ciphertext blobs, and hands out diffs — it has no ability to inspect, query, or reconstruct your content, and it never holds anything derived from your passphrase.
 
 Three facts worth knowing:
 
@@ -67,6 +67,18 @@ Correctness never depends on the ping: it is pacing, not truth. Watermarks make 
 
 **Observability.** Wake outcomes appear in `npx wrangler pages deployment tail`: every `pruned` / `failed` / budget-`skip` outcome always logs (with the push service hostname only — endpoints carry a subscription token). A wake only ever targets an allowed push-service host: the endpoint's host must match the relay's allow-list (`fcm.googleapis.com`, autopush, `*.push.apple.com`, `*.notify.windows.com`) at subscribe time and again before every fetch, so a secretless subscribe cannot aim the relay's egress at an arbitrary host; a round summary logs when a `DEBUG_WAKE=1` variable is added to the Pages project.
 
+## One-time secrets
+
+One-time secrets are a separate, smaller relay surface. The URL key stays in the
+link fragment; the file key is stored only wrapped under it. The relay holds
+that wrapped key, a SHA-256 verifier, ciphertext, and the claim metadata
+described below. Opening the link does not burn it: the payload is burned only
+when the recipient proves they hold the key or password, and the claim is
+retryable for a short lease so a dropped connection does not lose the secret.
+The relay records the claim time, IP, country, and user agent so the creator
+gets a receipt. See [One-time secrets](/gistory/one-time-secrets) for the
+container format, caps, and CLI.
+
 ## Self-hosting
 
-The relay is plain Cloudflare Pages Functions plus a D1 database — `schema.sql`, migrations, and the deploy runbook live in the [repository](https://github.com/dhaupin/gistory). Point the app at your own relay and your data flows through infrastructure you control.
+The relay is Cloudflare Pages Functions plus a D1 database, with an optional R2 binding for one-time-secret payloads — `schema.sql`, migrations, and the deploy runbook live in the [repository](https://github.com/dhaupin/gistory). Point the app at your own relay and your data flows through infrastructure you control.

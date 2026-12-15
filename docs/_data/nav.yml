@@ -23,6 +23,8 @@
   items:
     - title: Features
       url: /gistory/features
+    - title: One-time secrets
+      url: /gistory/one-time-secrets
     - title: Sync & Security
       url: /gistory/sync-and-security
     - title: The gistory-sync npm package

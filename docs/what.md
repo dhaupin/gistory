@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /what
 layout: default
 title: What Gistory is
-nav_order: 11
+nav_order: 12
 ---
 
 # What Gistory is
@@ -27,6 +27,10 @@ Tags, projects, drag ordering, pinned threads, and forked variants keep a growin
 ## The sync
 
 Multi-device sync is end-to-end encrypted. Devices pair with a passphrase and a pairing code instead of an account; prompts are encrypted on your device before upload, so the relay stores only blobs it cannot decrypt. There is no reset and no recovery: the passphrase never leaves your devices, which is the point.
+
+## The one-time shares
+
+Text and images can leave the library as a one-time link. The URL key stays in the fragment; the relay stores the wrapped file key, a SHA-256 key check, ciphertext, and claim receipt metadata. Reveal burns the payload, and the creator can add a password, set an expiry, or revoke it. The [one-time secrets guide](/gistory/one-time-secrets) covers the container, caps, and terminal handoff.
 
 ## What it is not
 

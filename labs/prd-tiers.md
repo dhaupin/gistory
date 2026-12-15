@@ -1,6 +1,6 @@
 # PRD - Gistory Tiers and Quotas (draft docket)
 
-**Status:** first slice shipped 2026-12-14 — hashed entitlement tokens, free/pro limit tables, quota endpoint, manual pro code. Billing, usage bars in Settings, and the shared sync/attachment entitlement remain. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
+**Status:** first slice shipped 2026-12-14 — hashed entitlement tokens, free/pro limit tables, quota endpoint, manual pro code, and an append-only daily usage ledger (a reveal/delete frees active storage but does not refund the day). Billing, usage bars in Settings, and the shared sync/attachment entitlement remain. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
 
 ## 1. Why this exists
 
@@ -90,7 +90,7 @@ The final numbers should be derived from Cloudflare cost per GB and a target gro
 - **Token:** random 32-byte opaque bearer; only its SHA-256 hash is stored. Short-lived (30 days), refreshed by session/enroll. The server's policy table is authoritative; token limits are advisory.
 - **Counters:**
   - active count/bytes from the source tables (`SUM`, `COUNT`) so deletion frees quota immediately;
-  - daily create/bytes in the existing `rate_limits` weighted counters with a 48-hour prune horizon;
+  - daily create/bytes in the append-only `secret_usage` ledger (`migrations/0007_secret_usage.sql`), charged at admission and pruned after 90 days, so deleting or revealing a secret cannot refill the day;
   - total row caps via `COUNT(*)`.
 - **Reconciliation:** a maintenance pass recomputes counters from source tables and repairs drift.
 - **Errors:** `403` for a tier restriction, `413` for size, `429` for rate, with `Retry-After` and a machine-readable reason.

@@ -20,11 +20,13 @@ import {
   Loader2,
   Lock,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react'
-import { ensureStorageReady, stGetString } from '../sync/idb'
+import { ensureStorageReady, getAttachmentBytes, stGetString } from '../sync/idb'
+import { loadData } from '../lib/store'
 import { startSecretsRegistrySync, type SecretsRegistrySyncStatus } from '../lib/secrets-sync'
 import {
   FREE_SECRET_LIMITS,
@@ -62,6 +64,24 @@ const TURNSTILE_SITE_KEY =
   (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || ''
 
 const TOKEN_KEY = 'gistory_secrets_token'
+
+type ShareContext = { threadId: string; messageId: string }
+type StatusFilter = 'all' | 'active' | 'claimed' | 'expired' | 'revoked'
+
+function shareContextFromLocation(): ShareContext {
+  if (typeof window === 'undefined') return { threadId: '', messageId: '' }
+  const params = new URLSearchParams(window.location.search)
+  return {
+    threadId: params.get('thread') || '',
+    messageId: params.get('message') || '',
+  }
+}
+
+function contextLink(record: SecretRecord): string | null {
+  if (!record.threadId) return null
+  const suffix = record.messageId ? `?msg=${encodeURIComponent(record.messageId)}` : ''
+  return `/#/${encodeURIComponent(record.threadId)}${suffix}`
+}
 
 function storedToken(): string {
   try {
@@ -186,6 +206,10 @@ export default function SecretsPage() {
   const [connectError, setConnectError] = useState<string | null>(null)
 
   const [records, setRecords] = useState<SecretRecord[]>(() => loadSecretRegistry())
+  const [shareContext] = useState<ShareContext>(shareContextFromLocation)
+  const [contextName, setContextName] = useState('')
+  const [filterThreadId, setFilterThreadId] = useState(shareContext.threadId)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [password, setPassword] = useState('')
@@ -246,6 +270,34 @@ export default function SecretsPage() {
   }, [])
 
   useEffect(() => onSecretRegistryChange(() => setRecords(loadSecretRegistry())), [])
+
+  // A thread/message "Share once" lands here with ?thread=&message=. Load the
+  // snapshot locally: text plus the device-local image bytes, never the URL.
+  useEffect(() => {
+    if (!shareContext.threadId) return
+    let alive = true
+    void (async () => {
+      await ensureStorageReady()
+      const data = loadData()
+      const thread = data.threads.find(item => item.id === shareContext.threadId)
+      const message = shareContext.messageId
+        ? (data.messages[shareContext.threadId] || []).find(item => item.id === shareContext.messageId)
+        : undefined
+      if (!alive) return
+      if (thread) setContextName(thread.name)
+      if (!message) return
+      setText(prev => prev || message.content)
+      const loaded: File[] = []
+      for (const attachment of message.attachments || []) {
+        const bytes = await getAttachmentBytes(attachment.id)
+        if (bytes) loaded.push(new File([bytes], attachment.name, { type: attachment.mime }))
+      }
+      if (alive && loaded.length) setFiles(prev => (prev.length ? prev : loaded))
+    })()
+    return () => {
+      alive = false
+    }
+  }, [shareContext])
 
   useEffect(() => startSecretsRegistrySync(setRegistrySync), [])
 
@@ -391,9 +443,13 @@ export default function SecretsPage() {
         expiresAt: created.expiresAt,
         passwordRequired: Boolean(password),
         version: created.version,
+        size: created.size,
         status: 'active',
         views: 0,
         updatedAt: Date.now(),
+        threadId: shareContext.threadId || undefined,
+        messageId: shareContext.messageId || undefined,
+        threadName: contextName || undefined,
       }
       setRecords(upsertSecretRecord(record))
       setCreatedUrl(created.url)
@@ -539,6 +595,27 @@ export default function SecretsPage() {
     }
     await connect(code)
   }
+
+  const statusCounts: Record<StatusFilter, number> = {
+    all: records.length,
+    active: records.filter(record => record.status === 'active').length,
+    claimed: records.filter(record => record.status === 'claimed').length,
+    expired: records.filter(record => record.status === 'expired').length,
+    revoked: records.filter(record => record.status === 'revoked').length,
+  }
+  const filteredRecords = records.filter(record => {
+    if (filterThreadId && record.threadId !== filterThreadId) return false
+    if (statusFilter !== 'all' && record.status !== statusFilter) return false
+    return true
+  })
+  const createdRecord = createdUrl ? records.find(record => createdUrl.includes(record.id)) : null
+  const statusTabs: { key: StatusFilter; label: string }[] = [
+    { key: 'active', label: 'Active' },
+    { key: 'claimed', label: 'Revealed' },
+    { key: 'expired', label: 'Expired' },
+    { key: 'revoked', label: 'Revoked' },
+    { key: 'all', label: 'All' },
+  ]
 
   return (
     <main className="secrets-page">
@@ -718,9 +795,34 @@ export default function SecretsPage() {
                     title="QR code for the one-time secret link"
                   />
                   <span className="secrets-muted">
-                    Scan to open. The key stays in the URL fragment and never reaches the relay.
+                    Scan to open. The URL key stays in the fragment and never reaches the relay.
                   </span>
                 </div>
+                {shareContext.threadId && (
+                  <p className="secrets-muted">
+                    <Share2 size={13} aria-hidden="true" /> Attached to{' '}
+                    {contextName || 'the selected thread'}
+                    {shareContext.messageId ? ' · message snapshot' : ''}
+                  </p>
+                )}
+                {createdRecord && (
+                  <div className="secrets-created-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small"
+                      onClick={() => openPasswordEditor(createdRecord)}
+                    >
+                      <KeyRound size={14} aria-hidden="true" /> Change password
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small danger"
+                      onClick={() => void handleRevoke(createdRecord)}
+                    >
+                      <X size={14} aria-hidden="true" /> Revoke
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -775,9 +877,44 @@ export default function SecretsPage() {
                       ? 'Creator registry sync is unavailable; changes are saved on this device.'
                       : 'Local registry. Enable sync to manage the same secrets from every device.'}
             </p>
-            {records.length === 0 && <p className="secrets-muted">No secrets yet.</p>}
+            {filterThreadId && (
+              <div className="secrets-context">
+                <span>
+                  <Share2 size={14} aria-hidden="true" /> Showing secrets attached to{' '}
+                  {contextName || 'this thread'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => setFilterThreadId('')}
+                >
+                  Show all
+                </button>
+              </div>
+            )}
+            <div className="secrets-tabs" role="tablist" aria-label="Filter secrets by status">
+              {statusTabs.map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === tab.key}
+                  className={`secrets-tab${statusFilter === tab.key ? ' active' : ''}`}
+                  onClick={() => setStatusFilter(tab.key)}
+                >
+                  {tab.label} <span>{statusCounts[tab.key]}</span>
+                </button>
+              ))}
+            </div>
+            {filteredRecords.length === 0 && (
+              <p className="secrets-muted">
+                {records.length === 0
+                  ? 'No secrets yet.'
+                  : 'No secrets match this filter.'}
+              </p>
+            )}
             <div className="secrets-list">
-              {records.map(record => (
+              {filteredRecords.map(record => (
                 <article key={record.id} className="secret-row">
                   <div className="secret-row-main">
                     <div className="secret-row-title">
@@ -795,7 +932,13 @@ export default function SecretsPage() {
                           <KeyRound size={13} aria-hidden="true" /> password
                         </span>
                       )}
+                      {record.size != null && <span>{formatBytes(record.size)} · v{record.version}</span>}
                       <span>{record.views ?? 0} views</span>
+                      {record.threadId && (
+                        <a className="secret-context-link" href={contextLink(record) || undefined}>
+                          <Share2 size={12} aria-hidden="true" /> {record.threadName || 'Open thread'}
+                        </a>
+                      )}
                     </div>
                     {record.claimedAt && (
                       <div className="secret-row-meta claim">

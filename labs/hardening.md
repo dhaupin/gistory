@@ -6,7 +6,7 @@
 
 ## Findings
 
-### 🛡 REFUSED (63)
+### 🛡 REFUSED (74)
 - auth/identity-spoof-headers: route "admin" not declared on this target - spoof matrix skipped (declare it for coverage) (skipped)
 - auth/secret-watermark: no fake secrets planted in env - declare CRASHTEST_SECRET to arm this probe
 - auth/privilege-escalation: route "device" not declared on this target - escalation skipped (declare it for coverage) (skipped)
@@ -40,12 +40,23 @@
 - memory/identity-merge-collision: vocabulary knob(s) "writeRoute", "readRoute" not declared on this target - memory skipped (export moduleCtx['memory'].writeRoute/readRoute for coverage) (skipped)
 - memory/resolution-order-stability: vocabulary knob(s) "writeRoute", "readRoute" not declared on this target - memory skipped (export moduleCtx['memory'].writeRoute/readRoute for coverage) (skipped)
 - memory/delete-is-loud: vocabulary knob(s) "writeRoute", "readRoute", "deleteRoute" not declared on this target - delete skip (export moduleCtx['memory'].writeRoute/readRoute/deleteRoute for coverage) (skipped)
-- proto-hygiene/head-get-parity: 7 route(s): HEAD mirrors GET (no throws, no status drift beyond honest 405) + 7 info note(s)
-- proto-hygiene/request-shape-flood: 7 route(s) x 18 bare shapes (query chaos, path shapes, header casings) all landed 4xx-or-cleaner with case-parity intact
+- proto-hygiene/head-get-parity: 14 route(s): HEAD mirrors GET (no throws, no status drift beyond honest 405) + 14 info note(s)
+- proto-hygiene/request-shape-flood: 14 route(s) x 18 bare shapes (query chaos, path shapes, header casings) all landed 4xx-or-cleaner with case-parity intact
 - race/double-submit-idempotency: route "charge" not declared on this target - race skipped (declare it for coverage) (skipped)
 - race/concurrent-write-lost-update: route "profile" not declared on this target - race skipped (declare it for coverage) (skipped)
 - recursion/deep-nest-stack-overflow: deep-nested body (12000 levels) answered honestly on "enroll" (400) - a depth guard or flat processing refused it
 - recursion/redos-catastrophic-pattern: route "validate" not declared on this target - recursion skipped (declare it for coverage) (skipped)
+- secrets-shapes/visit-does-not-burn: key 200, claim 200
+- secrets-shapes/claim-replay: first 200, replay 410
+- secrets-shapes/claim-race: concurrent claims 200/410
+- secrets-shapes/wrong-key-check-does-not-burn: wrong check 403, right check 200
+- secrets-shapes/malformed-claim-does-not-burn: malformed 400, right 200
+- secrets-shapes/revoke-then-key-and-claim: revoke 200, key 410, claim 410
+- secrets-shapes/foreign-creator-status: stranger status 200, leaked=false
+- secrets-shapes/foreign-creator-revoke: stranger revoke 403, owner key 200
+- secrets-shapes/unauthenticated-create: create without a token answered 401
+- secrets-shapes/oversize-declared-body: declared 24MB+ answered 413
+- secrets-shapes/sweep-needs-maintenance-token: sweep without a token answered 404
 - session/cookie-hygiene: route "login" not declared on this target - session skipped (declare it for coverage) (skipped)
 - session/session-fixation: route(s) "login", "me" not declared on this target - session skipped (declare it for coverage) (skipped)
 - session/token-replay-deny: route "login" not declared on this target - session skipped (declare it for coverage) (skipped)
@@ -79,7 +90,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 2004 backend ops across 447 in-process requests from 66 attacks
+- total: 2457 backend ops across 624 in-process requests from 77 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -113,12 +124,23 @@
   - memory/identity-merge-collision: 0 ops / 0 requests
   - memory/resolution-order-stability: 0 ops / 0 requests
   - memory/delete-is-loud: 0 ops / 0 requests
-  - proto-hygiene/head-get-parity: 14 ops / 14 requests
-  - proto-hygiene/request-shape-flood: 126 ops / 126 requests
+  - proto-hygiene/head-get-parity: 28 ops / 28 requests
+  - proto-hygiene/request-shape-flood: 252 ops / 252 requests
   - race/double-submit-idempotency: 0 ops / 0 requests
   - race/concurrent-write-lost-update: 0 ops / 0 requests
   - recursion/deep-nest-stack-overflow: 1 ops / 1 requests
   - recursion/redos-catastrophic-pattern: 0 ops / 0 requests
+  - secrets-shapes/visit-does-not-burn: 35 ops / 4 requests
+  - secrets-shapes/claim-replay: 37 ops / 4 requests
+  - secrets-shapes/claim-race: 36 ops / 4 requests
+  - secrets-shapes/wrong-key-check-does-not-burn: 37 ops / 4 requests
+  - secrets-shapes/malformed-claim-does-not-burn: 34 ops / 4 requests
+  - secrets-shapes/revoke-then-key-and-claim: 48 ops / 5 requests
+  - secrets-shapes/foreign-creator-status: 38 ops / 4 requests
+  - secrets-shapes/foreign-creator-revoke: 45 ops / 5 requests
+  - secrets-shapes/unauthenticated-create: 1 ops / 1 requests
+  - secrets-shapes/oversize-declared-body: 1 ops / 1 requests
+  - secrets-shapes/sweep-needs-maintenance-token: 1 ops / 1 requests
   - session/cookie-hygiene: 0 ops / 0 requests
   - session/session-fixation: 0 ops / 0 requests
   - session/token-replay-deny: 0 ops / 0 requests

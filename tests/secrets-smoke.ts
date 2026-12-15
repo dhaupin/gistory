@@ -676,19 +676,73 @@ section('Client wiring')
   )
 }
 
+section('Thread and message attachment')
+{
+  const page = readFileSync(new URL('../src/components/SecretsPage.tsx', import.meta.url), 'utf8')
+  const threadView = readFileSync(new URL('../src/components/ThreadView.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const menu = readFileSync(new URL('../src/components/BurgerMenu.tsx', import.meta.url), 'utf8')
+  const palette = readFileSync(new URL('../src/components/CommandPalette.tsx', import.meta.url), 'utf8')
+  check(
+    'the desk reads thread/message query context',
+    page.includes('shareContextFromLocation') &&
+      page.includes("params.get('thread')") &&
+      page.includes("params.get('message')"),
+  )
+  check(
+    'the desk prefills text and device-local image bytes',
+    page.includes('getAttachmentBytes') &&
+      page.includes('new File([bytes], attachment.name') &&
+      /setText\(prev => prev \|\| message\.content\)/.test(page),
+  )
+  check(
+    'the created record carries thread, message, name, and size context',
+    /threadId: shareContext\.threadId/.test(page) &&
+      /messageId: shareContext\.messageId/.test(page) &&
+      /threadName: contextName/.test(page) &&
+      /size: created\.size/.test(page),
+  )
+  check(
+    'the thread header links to its secrets and shows the active count',
+    threadView.includes('secret-thread-link') && threadView.includes('threadSecretCount'),
+  )
+  check(
+    'each message can be shared once and shows its secret badge',
+    threadView.includes('Share this message once') &&
+      threadView.includes('secret-badge') &&
+      threadView.includes('msgSecrets'),
+  )
+  check(
+    'the app passes the registry and the open-secrets callback to ThreadView',
+    /secrets=\{secrets\}/.test(app) &&
+      /onOpenSecrets=\{openSecrets\}/.test(app) &&
+      /highlightMessageId=\{route\.params\.msg\}/.test(app),
+  )
+  check('the sidebar footer exposes Secrets', menu.includes('onSecrets') && menu.includes('Secrets'))
+  check('the command palette exposes Secrets', palette.includes('nav-secrets') && palette.includes('Open one-time secrets'))
+}
+
 section('R2 payload path')
 {
   const bucket = {
-    store: new Map<string, ArrayBuffer>(),
+    store: new Map<string, { data: ArrayBuffer; uploaded: Date }>(),
     async put(key: string, value: ArrayBuffer) {
-      this.store.set(key, value)
+      this.store.set(key, { data: value, uploaded: new Date() })
     },
     async get(key: string) {
       const value = this.store.get(key)
-      return value ? { arrayBuffer: async () => value } : null
+      return value ? { arrayBuffer: async () => value.data } : null
     },
     async delete(key: string) {
       this.store.delete(key)
+    },
+    async list({ prefix = '', cursor = '', limit = 500 }: { prefix?: string; cursor?: string; limit?: number } = {}) {
+      const objects = [...this.store.entries()]
+        .filter(([key]) => key.startsWith(prefix) && key > cursor)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(0, limit)
+        .map(([key, value]) => ({ key, uploaded: value.uploaded }))
+      return { objects, truncated: false, cursor: objects.at(-1)?.key }
     },
   }
   env.GISTRY_SECRETS = bucket
@@ -716,6 +770,23 @@ section('R2 payload path')
   })
   check('sweep runs with the maintenance token', sweep.status === 200)
   check('sweep deletes the R2 object', !bucket.store.has(row!.object_key))
+
+  bucket.store.set('secrets/orphan-old', {
+    data: new ArrayBuffer(8),
+    uploaded: new Date(Date.now() - 2 * 60_000),
+  })
+  bucket.store.set('secrets/orphan-fresh', {
+    data: new ArrayBuffer(8),
+    uploaded: new Date(),
+  })
+  const orphanSweep = await fetch('https://local.test/api/secrets/sweep', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer smoke-maintenance' },
+  })
+  const orphanBody = (await orphanSweep.json()) as { orphans?: number }
+  check('orphan sweep removes an unreferenced old object', !bucket.store.has('secrets/orphan-old'))
+  check('orphan sweep leaves an in-flight object alone', bucket.store.has('secrets/orphan-fresh'))
+  check('orphan sweep reports its deletions', Number(orphanBody.orphans) === 1, JSON.stringify(orphanBody))
   delete env.GISTRY_MAINTENANCE_TOKEN
   delete env.GISTRY_SECRETS
 }
@@ -759,6 +830,33 @@ section('Quota and tiers')
     403,
   )
   check('wrong chain write secret is refused', badSession !== null)
+}
+
+section('Daily usage ledger')
+{
+  const ledgerEnt = await enrollDevice({ deviceId: 'device-smoke-ledger' })
+  const first = await makeSecret(ledgerEnt.token)
+  const before = await fetchQuota(ledgerEnt.token)
+  check('an admitted create is charged to the ledger', before.usage.createsToday >= 1, JSON.stringify(before.usage))
+  await deleteSecretRecord(ledgerEnt.token, first.id)
+  const afterDelete = await fetchQuota(ledgerEnt.token)
+  check(
+    'deleting the secret does not refund the daily create',
+    afterDelete.usage.createsToday === before.usage.createsToday,
+    `${before.usage.createsToday} -> ${afterDelete.usage.createsToday}`,
+  )
+
+  const ledgerSubject = 'device:device-smoke-ledger'
+  for (let i = 0; i < 25; i++) {
+    await db
+      .prepare('INSERT INTO secret_usage (subject, bytes, created_at) VALUES (?, 0, ?)')
+      .bind(ledgerSubject, Date.now())
+      .run()
+  }
+  const blocked = await expectStatus(makeSecret(ledgerEnt.token), 403)
+  check('the daily create ledger blocks the next create', blocked?.code === 'creates_per_day', blocked?.code)
+  await db.prepare('DELETE FROM secret_usage WHERE subject = ?').bind(ledgerSubject).run()
+  await db.prepare('DELETE FROM secrets WHERE creator_subject = ?').bind(ledgerSubject).run()
 }
 
 section('Active-secret quota is enforced')

@@ -1,4 +1,4 @@
-// The public nav's mobile burger: the six-link row collapses behind a burger
+// The public nav's mobile burger: the seven-link row collapses behind a burger
 // on phones, the drawer slides in over an overlay, Escape and the overlay both
 // dismiss it, and a drawer link navigates to its prerendered page.
 //
@@ -24,7 +24,7 @@ export default async function run({ check, baseUrl, browser }) {
     const page = await openPage(browser, { url: baseUrl + '/', width: 1280, height: 900 })
     check('desktop: burger hidden', (await display(page, '.nav-burger')) === 'none')
     const linkCount = (await page.$$('.lander-nav-links .lander-link')).length
-    check('desktop: inline nav links visible', linkCount === 6, `count=${linkCount}`)
+    check('desktop: inline nav links visible', linkCount === 7, `count=${linkCount}`)
     await page.close()
   }
 
@@ -62,7 +62,7 @@ export default async function run({ check, baseUrl, browser }) {
 
   // --- 4. The drawer carries every destination ------------------------------
   const drawerText = await page.$eval('.nav-sidebar', (el) => el.textContent)
-  for (const label of ['Home', 'Why', 'What it is', 'About', 'Terms', 'Privacy', 'Open the app']) {
+  for (const label of ['Home', 'Why', 'What it is', 'Secrets', 'About', 'Terms', 'Privacy', 'Open the app']) {
     check(`drawer lists "${label}"`, drawerText.includes(label))
   }
 

@@ -8,7 +8,7 @@
 # server, so unknown #/ paths are handled inside the app already.
 #
 # Secrets are path-routed on purpose: the share id is a real URL a recipient
-# can open, while the key stays in the fragment. These scoped rewrites serve
+# can open, while the URL key stays in the fragment. These scoped rewrites serve
 # the app shell for the two new surfaces without adding a global SPA fallback.
 # Target `/`, not `/index.html`: Pages' Pretty URLs strips the latter and the
 # rewrite then loops (wrangler ignores the whole rule).

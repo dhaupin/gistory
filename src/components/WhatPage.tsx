@@ -55,6 +55,16 @@ export default function WhatPage() {
           devices, which is the point.
         </p>
 
+        <h2>The one-time shares</h2>
+        <p>
+          Text and images can leave the library as a one-time link. The URL key
+          stays in the fragment; the relay stores the wrapped file key, a
+          SHA-256 key check, ciphertext, and claim receipt metadata. Reveal burns the payload, and the
+          creator can add a password, set an expiry, or revoke it. The{' '}
+          <a href="https://docs.creadev.org/gistory/one-time-secrets">guide</a>{' '}
+          covers the container, caps, and terminal handoff.
+        </p>
+
         <h2>What it is not</h2>
         <p>
           Not a hosted service that holds your text, and not an analytics product.

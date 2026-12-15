@@ -34,6 +34,7 @@
   },
   "files": [
     "dist/lib",
+    "bin/",
     "packs/",
     "LICENSE",
     "README.md",
@@ -125,5 +126,8 @@
       "react": "$react",
       "react-dom": "$react-dom"
     }
+  },
+  "bin": {
+    "gistory-sync": "bin/gistory-sync.mjs"
   }
 }

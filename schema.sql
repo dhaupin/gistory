@@ -118,3 +118,16 @@ CREATE TABLE IF NOT EXISTS secret_entitlements (
 
 CREATE INDEX IF NOT EXISTS idx_secret_entitlements_subject
   ON secret_entitlements (subject);
+
+-- Append-only daily usage ledger (migrations/0007_secret_usage.sql).
+-- Deleting or revealing a secret frees active storage but must not refill the
+-- day's create/byte budget.
+CREATE TABLE IF NOT EXISTS secret_usage (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject    TEXT NOT NULL,
+  bytes      INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_secret_usage_subject_created
+  ON secret_usage (subject, created_at);

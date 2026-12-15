@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added (2026-12-14): one-time secrets become a complete handoff
+
+- **Thread and message attachment.** A thread header links to its secrets (with an active count), every message has a share-once action and a secret badge, and the `/secrets?thread=<id>&message=<id>` desk prefills the message text plus any images already stored on this device. Records carry `threadId`, `messageId`, `threadName`, and an optional `size`; the list filters by status and thread and shows a receipt with the claim time, IP, country, user agent, payload size, and version.
+- **Terminal CLI.** `gistory-sync secrets open <url>` ships in the package `bin`. It decrypts the same `GSEC1` container as the browser, writes images to `--output-dir`, supports `--password`, `--json`, and `--base-url`, and uses the documented exit codes: 0 success, 2 already revealed/expired/revoked, 3 wrong/missing password, 4 unreachable relay.
+- **Daily usage ledger (`migrations/0007_secret_usage.sql`).** Creates are charged to an append-only per-subject ledger at the same moment as the metadata INSERT. Revealing or deleting a secret frees the active slot but no longer refunds the day's create/byte counters, so delete-and-recreate cannot refill a daily budget. The ledger is pruned after 90 days.
+- **R2 orphan sweep.** `POST /api/secrets/sweep` now pages R2 and removes objects no D1 row references, with a 60-second grace window so an in-flight create is never swept. The daily maintenance workflow loops while there are more pages.
+- **Adversarial coverage.** A new `secrets-shapes` crashtest pack covers visit-vs-reveal, claim replay and races, wrong/malformed key checks, foreign creator status/revoke, unauthenticated and oversize creates, and maintenance-token sweep. All 11 shapes are REFUSED, with no accepted bounds.
+- **Docs.** A user guide at `docs/one-time-secrets.md`, plus README, DEPLOY, and feature-page updates for the URL shape, `GSEC1`, free/Pro caps, thread context, and CLI exit codes.
+
+### Added (2026-12-14): one-time secrets are discoverable on the public site
+
+- **Public nav, lander, and footer.** `Secrets` is a first-class public nav item, the lander carries a share-once feature card and section with a guide link, and the footer links the desk.
+- **Docs coverage.** The guide is in the docs nav, the home page and feature list name it, and the FAQ, getting-started, and npm pages cover the reveal-vs-visit model, caps, CLI, and export boundary.
+- **Legal and privacy refresh.** The privacy policy now discloses secret payloads, wrapped-key metadata, claim IP/country/user agent receipts, R2/D1 storage, Turnstile when enabled, and the 30/90-day retention. The terms cover one-time-secret ownership, burn behavior, free/Pro caps, and the lack of billing in this release.
+- **Corrections found in the pass.** The docs no longer say the recently-deleted page restores content, no longer call the JSON archive complete, and distinguish the URL key in the fragment from the server-side wrapped file key.
+
 ### Changed (2026-12-14): the merge tie-break is the record, not the sender
 
 - **Equal timestamps now break on the record's canonical-JSON SHA-256** instead of the sender's device id (memstruct SPEC §4.2). The hash is a function of the record alone, so the winner does not depend on who sent it or on which side is local — the property the packstruct `sync` profile requires. Payloads stay compatible: `mergePayload(local, remote, myDeviceId)` still accepts its third argument and ignores it, and every synced field keeps its old shape.

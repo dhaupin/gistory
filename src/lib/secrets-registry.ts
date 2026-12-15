@@ -27,6 +27,7 @@ export interface SecretRecord {
   expiresAt: number | null
   passwordRequired: boolean
   version: number
+  size?: number
   status: SecretRecordStatus
   claimedAt?: number | null
   claimIp?: string
@@ -36,6 +37,8 @@ export interface SecretRecord {
   updatedAt: number
   threadId?: string
   messageId?: string
+  /** Thread name snapshot for the list context; the thread itself may be gone. */
+  threadName?: string
 }
 
 export interface SecretRegistrySnapshot {
@@ -54,7 +57,11 @@ function isRecord(value: unknown): value is SecretRecord {
     typeof record.version === 'number' &&
     typeof record.updatedAt === 'number' &&
     (record.expiresAt === undefined || record.expiresAt === null || typeof record.expiresAt === 'number') &&
+    (record.size === undefined || typeof record.size === 'number') &&
     (record.passwordRequired === undefined || typeof record.passwordRequired === 'boolean') &&
+    (record.threadId === undefined || typeof record.threadId === 'string') &&
+    (record.messageId === undefined || typeof record.messageId === 'string') &&
+    (record.threadName === undefined || typeof record.threadName === 'string') &&
     (record.status === 'active' ||
       record.status === 'claimed' ||
       record.status === 'expired' ||

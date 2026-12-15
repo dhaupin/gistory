@@ -56,6 +56,8 @@ export function limitsForTier(tier: SecretTier): SecretLimits {
 export const MAX_SECRET_BODY_BYTES = 24_000_000
 export const SECRET_LEASE_MS = 60_000
 export const ENTITLEMENT_TTL_MS = 30 * 24 * 60 * 60_000
+/** The daily ledger only needs today; 90 days keeps a useful audit trail. */
+export const SECRET_USAGE_RETENTION_MS = 90 * 24 * 60 * 60_000
 
 // --- Validation --------------------------------------------------------------
 
@@ -278,9 +280,9 @@ export async function readUsage(
   const dayStart = now - (now % 86_400_000)
   const today = await db
     .prepare(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(size), 0) AS b
-       FROM secrets
-       WHERE creator_subject = ? AND created_at >= ?`,
+      `SELECT COUNT(*) AS c, COALESCE(SUM(bytes), 0) AS b
+       FROM secret_usage
+       WHERE subject = ? AND created_at >= ?`,
     )
     .bind(subject, dayStart)
     .first<{ c: number; b: number }>()
@@ -291,6 +293,19 @@ export async function readUsage(
     createsToday: Number(today?.c) || 0,
     bytesToday: Number(today?.b) || 0,
   }
+}
+
+/** Charge an admitted create. Call only after the metadata row exists. */
+export async function recordSecretUsage(
+  db: D1Database,
+  subject: string,
+  bytes: number,
+  now = Date.now(),
+): Promise<void> {
+  await db
+    .prepare('INSERT INTO secret_usage (subject, bytes, created_at) VALUES (?, ?, ?)')
+    .bind(subject, bytes, now)
+    .run()
 }
 
 export function quotaError(
@@ -351,10 +366,23 @@ export interface R2ObjectLike {
   arrayBuffer(): Promise<ArrayBuffer>
 }
 
+export interface R2ListedObject {
+  key: string
+  uploaded?: Date | string
+}
+
+export interface R2ListPage {
+  objects: R2ListedObject[]
+  truncated?: boolean
+  cursor?: string
+}
+
 export interface R2BucketLike {
   put(key: string, value: ArrayBuffer): Promise<unknown>
   get(key: string): Promise<R2ObjectLike | null>
   delete(key: string): Promise<void>
+  /** Present on real R2 bindings; the D1-only fallback has no bucket at all. */
+  list?(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<R2ListPage>
 }
 
 /** D1 rows are capped well below the R2 path; base64 inflates the stored value. */

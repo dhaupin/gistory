@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /ci
 layout: default
 title: CI Pipeline
-nav_order: 9
+nav_order: 10
 ---
 
 # CI pipeline

@@ -1,12 +1,13 @@
 // ThreadView - displays messages in a thread
 
 import { useState, useEffect, useRef } from 'react'
-import { Copy, Edit, Trash2, Save, Pin, PinOff, ChevronDown, ChevronRight, Tag, X, GitFork, Star, Archive, ArchiveRestore, Check, PencilLine, Eraser, Braces, ListChecks, ImagePlus } from 'lucide-react'
+import { Copy, Edit, Trash2, Save, Pin, PinOff, ChevronDown, ChevronRight, Tag, X, GitFork, Star, Archive, ArchiveRestore, Check, PencilLine, Eraser, Braces, ListChecks, ImagePlus, Share2 } from 'lucide-react'
 import type { Message, MessageAttachment, Thread, Project, ThreadStatus } from '../lib/models'
 import { lookupVariable, type Variables } from '../lib/variables'
 import { attachmentUrl, buildAttachment } from '../lib/attachments'
 import { getAttachmentBytes } from '../sync/idb'
 import { loadDraft, saveDraft, clearDraft } from '../lib/store'
+import type { SecretRecord } from '../lib/secrets-registry'
 import { sortMessages, sortStateFromValue, MESSAGE_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
 import { useViewState } from '../ui/view-state'
@@ -52,6 +53,12 @@ interface ThreadViewProps {
   onDeleteMessages?: (ids: string[]) => void
   /** Bulk pin/unpin a set of messages. */
   onSetMessagesPinned?: (ids: string[], pinned: boolean) => void
+  /** Synced creator registry, used for thread counts and message badges. */
+  secrets?: SecretRecord[]
+  /** Open the standalone secrets desk filtered to this thread/message. */
+  onOpenSecrets?: (threadId: string, messageId?: string) => void
+  /** Scroll to a message after a deep link from the secrets list. */
+  highlightMessageId?: string
 }
 
 /**
@@ -196,7 +203,10 @@ export default function ThreadView({
   variables,
   onManageVariables,
   onDeleteMessages,
-  onSetMessagesPinned
+  onSetMessagesPinned,
+  secrets,
+  onOpenSecrets,
+  highlightMessageId
 }: ThreadViewProps) {
   // App keys this component on the thread id, so the draft is loaded once per
   // thread at mount. Reading it in an effect after paint would flash an empty
@@ -225,6 +235,9 @@ export default function ThreadView({
   const [attachNote, setAttachNote] = useState<string | null>(null)
   const imgInputRef = useRef<HTMLInputElement>(null)
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
+  const threadSecretCount = (secrets || []).filter(
+    record => record.threadId === thread.id && record.status === 'active',
+  ).length
 
   const toggleSelected = (id: string) => {
     setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
@@ -257,6 +270,12 @@ export default function ThreadView({
   const filtered = searchQuery
     ? sortedMessages.filter(m => m.content.toLowerCase().includes(searchQuery.toLowerCase()))
     : sortedMessages
+
+  useEffect(() => {
+    if (!highlightMessageId) return
+    const row = document.querySelector(`[data-sortable-id="${highlightMessageId}"]`)
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [highlightMessageId, filtered.length])
 
   // Clear draft when message is added
   const handleAdd = () => {
@@ -510,6 +529,16 @@ export default function ThreadView({
               >
                 {createdEditedStamp(thread.createdAt, thread.updatedAt, timeZone)}
               </span>
+              {onOpenSecrets && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small secret-thread-link"
+                  onClick={() => onOpenSecrets(thread.id)}
+                  title="Open the secrets attached to this thread"
+                >
+                  <Share2 size={14} /> Secrets{threadSecretCount ? ` (${threadSecretCount})` : ''}
+                </button>
+              )}
               {onDeleteMessages && (
                 <button
                   className={`btn btn-ghost btn-small bulk-toggle${selectMode ? ' on' : ''}`}
@@ -761,6 +790,9 @@ export default function ThreadView({
         )}
         {filtered.map(msg => {
           const collapsedMsg = isCollapsed(`message:${msg.id}`)
+          const msgSecrets = (secrets || []).filter(
+              record => record.messageId === msg.id && record.status === 'active',
+            )
           return (
             <SortableRow key={msg.id} id={msg.id} className={`message-card${msg.pinned ? ' pinned' : ''}`}>
               {editingMsg?.id === msg.id ? (
@@ -810,6 +842,22 @@ export default function ThreadView({
                     >
                       {createdEditedStamp(msg.createdAt, msg.updatedAt, timeZone)}
                     </span>
+                    {msgSecrets.length > 0 && (
+                      onOpenSecrets ? (
+                        <button
+                          type="button"
+                          className="secret-badge"
+                          onClick={() => onOpenSecrets(thread.id, msg.id)}
+                          title={`${msgSecrets.length} secret${msgSecrets.length === 1 ? '' : 's'} from this message`}
+                        >
+                          <Share2 size={12} aria-hidden="true" /> {msgSecrets.length}
+                        </button>
+                      ) : (
+                        <span className="secret-badge">
+                          <Share2 size={12} aria-hidden="true" /> {msgSecrets.length}
+                        </span>
+                      )
+                    )}
                     <div className="message-actions">
                       {onTogglePinMessage && (
                         <button
@@ -821,8 +869,18 @@ export default function ThreadView({
                           {msg.pinned ? <PinOff size={14} /> : <Pin size={14} />}
                         </button>
                       )}
-                      <button 
-                        className="btn btn-ghost btn-small" 
+                      {onOpenSecrets && (
+                        <button
+                          className="btn btn-ghost btn-small"
+                          onClick={() => onOpenSecrets(thread.id, msg.id)}
+                          aria-label="Share this message once"
+                          title="Share once"
+                        >
+                          <Share2 size={14} />
+                        </button>
+                      )}
+                      <button
+                        className="btn btn-ghost btn-small"
                         onClick={() => handleCopy(msg.content)}
                         aria-label="Copy message"
                         title="Copy message"

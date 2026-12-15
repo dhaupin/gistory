@@ -197,12 +197,12 @@
     {
       "id": "proto-hygiene/head-get-parity",
       "verdict": "REFUSED",
-      "detail": "7 route(s): HEAD mirrors GET (no throws, no status drift beyond honest 405) + 7 info note(s)"
+      "detail": "14 route(s): HEAD mirrors GET (no throws, no status drift beyond honest 405) + 14 info note(s)"
     },
     {
       "id": "proto-hygiene/request-shape-flood",
       "verdict": "REFUSED",
-      "detail": "7 route(s) x 18 bare shapes (query chaos, path shapes, header casings) all landed 4xx-or-cleaner with case-parity intact"
+      "detail": "14 route(s) x 18 bare shapes (query chaos, path shapes, header casings) all landed 4xx-or-cleaner with case-parity intact"
     },
     {
       "id": "race/double-submit-idempotency",
@@ -226,6 +226,61 @@
       "verdict": "REFUSED",
       "detail": "route \"validate\" not declared on this target - recursion skipped (declare it for coverage)",
       "skipped": true
+    },
+    {
+      "id": "secrets-shapes/visit-does-not-burn",
+      "verdict": "REFUSED",
+      "detail": "key 200, claim 200"
+    },
+    {
+      "id": "secrets-shapes/claim-replay",
+      "verdict": "REFUSED",
+      "detail": "first 200, replay 410"
+    },
+    {
+      "id": "secrets-shapes/claim-race",
+      "verdict": "REFUSED",
+      "detail": "concurrent claims 200/410"
+    },
+    {
+      "id": "secrets-shapes/wrong-key-check-does-not-burn",
+      "verdict": "REFUSED",
+      "detail": "wrong check 403, right check 200"
+    },
+    {
+      "id": "secrets-shapes/malformed-claim-does-not-burn",
+      "verdict": "REFUSED",
+      "detail": "malformed 400, right 200"
+    },
+    {
+      "id": "secrets-shapes/revoke-then-key-and-claim",
+      "verdict": "REFUSED",
+      "detail": "revoke 200, key 410, claim 410"
+    },
+    {
+      "id": "secrets-shapes/foreign-creator-status",
+      "verdict": "REFUSED",
+      "detail": "stranger status 200, leaked=false"
+    },
+    {
+      "id": "secrets-shapes/foreign-creator-revoke",
+      "verdict": "REFUSED",
+      "detail": "stranger revoke 403, owner key 200"
+    },
+    {
+      "id": "secrets-shapes/unauthenticated-create",
+      "verdict": "REFUSED",
+      "detail": "create without a token answered 401"
+    },
+    {
+      "id": "secrets-shapes/oversize-declared-body",
+      "verdict": "REFUSED",
+      "detail": "declared 24MB+ answered 413"
+    },
+    {
+      "id": "secrets-shapes/sweep-needs-maintenance-token",
+      "verdict": "REFUSED",
+      "detail": "sweep without a token answered 404"
     },
     {
       "id": "session/cookie-hygiene",
@@ -438,6 +493,17 @@
     "race/concurrent-write-lost-update",
     "recursion/deep-nest-stack-overflow",
     "recursion/redos-catastrophic-pattern",
+    "secrets-shapes/visit-does-not-burn",
+    "secrets-shapes/claim-replay",
+    "secrets-shapes/claim-race",
+    "secrets-shapes/wrong-key-check-does-not-burn",
+    "secrets-shapes/malformed-claim-does-not-burn",
+    "secrets-shapes/revoke-then-key-and-claim",
+    "secrets-shapes/foreign-creator-status",
+    "secrets-shapes/foreign-creator-revoke",
+    "secrets-shapes/unauthenticated-create",
+    "secrets-shapes/oversize-declared-body",
+    "secrets-shapes/sweep-needs-maintenance-token",
     "session/cookie-hygiene",
     "session/session-fixation",
     "session/token-replay-deny",

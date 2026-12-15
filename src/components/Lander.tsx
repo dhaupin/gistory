@@ -10,7 +10,7 @@
 // the FAQPage JSON-LD emits, so the schema can't drift from the page.
 
 import { useEffect } from 'react'
-import { Copy, Cloud, Tags, GitFork, Command, ShieldCheck, FileClock, Lock, Star, Check, ArrowRight, ChevronDown } from 'lucide-react'
+import { Copy, Cloud, Tags, GitFork, Command, ShieldCheck, FileClock, Lock, Star, Check, ArrowRight, ChevronDown, Share2 } from 'lucide-react'
 import { FAQ_ITEMS } from '../../ssr.config.js'
 import Footer from './Footer'
 import SiteNav from './SiteNav'
@@ -47,6 +47,11 @@ const FEATURES = [
     body: 'Any prompt can be forked into a child copy — original stays put, the variant gets its own id and version, and both stay linked so you can trace lineage.',
   },
   {
+    icon: <Share2 size={18} />,
+    title: 'Share once, then it burns',
+    body: 'Send a prompt or screenshots as a one-time link. The URL key stays in the fragment, the relay never receives it, and the payload is destroyed on Reveal — not on the first visit.',
+  },
+  {
     icon: <FileClock size={18} />,
     title: 'Timestamps you can trace',
     body: 'Created and edited times are shown in the time zone you choose and synced across devices, so a prompt can be matched back to the conversation that produced it.',
@@ -69,7 +74,7 @@ const STEPS = [
   },
   {
     title: 'Sync everywhere, own the data',
-    body: 'Pair phones and laptops with a QR code. Export a full JSON backup any time from Settings — your library is never locked in.',
+    body: 'Pair phones and laptops with a QR code. Export your prompt library as JSON any time from Settings — it is never locked in.',
   },
 ]
 
@@ -216,6 +221,41 @@ export default function Lander() {
         </div>
       </section>
 
+      <section className="lander-section" id="secrets">
+        <h2 className="lander-section-title">Share once. Then it is gone.</h2>
+        <p className="lander-sub">
+          Not every prompt belongs in a chat log. Send text and images as a single
+          one-time link, with an optional password and an honest expiry.
+        </p>
+        <div className="lander-trust">
+          <div className="lander-trust-item">
+            <Share2 size={18} />
+            <div>
+              <h3>A link, not a message</h3>
+              <p>One encrypted GSEC1 payload carries the text and every image. The URL key that unwraps the file key rides in the fragment, so the relay never receives it.</p>
+            </div>
+          </div>
+          <div className="lander-trust-item">
+            <Lock size={18} />
+            <div>
+              <h3>Reveal burns it</h3>
+              <p>Opening the link does not consume the secret. A valid Reveal claims it once, returns the payload, and deletes the stored bytes.</p>
+            </div>
+          </div>
+          <div className="lander-trust-item">
+            <Check size={18} />
+            <div>
+              <h3>Honest free limits</h3>
+              <p>Free includes 25 active secrets, 25 creates a day, and 12 MiB per secret. Pro raises the caps without hiding the free path.</p>
+            </div>
+          </div>
+        </div>
+        <div className="lander-actions">
+          <a href="/secrets" className="btn btn-primary">Open one-time secrets</a>
+          <a href="https://docs.creadev.org/gistory/one-time-secrets" className="btn btn-secondary">Read the guide</a>
+        </div>
+      </section>
+
       <section className="lander-section">
         <h2 className="lander-section-title">Sync that stays out of your data</h2>
         <div className="lander-trust">
@@ -237,7 +277,7 @@ export default function Lander() {
             <Star size={18} />
             <div>
               <h3>Backups are one click</h3>
-              <p>Sync keeps the newest snapshots per chain; a full JSON export from Settings is your real archive, and Gistory nudges you when it goes stale.</p>
+              <p>Sync keeps the newest snapshots per chain; a JSON export of your prompt library from Settings is your real archive, and Gistory nudges you when it goes stale.</p>
             </div>
           </div>
         </div>

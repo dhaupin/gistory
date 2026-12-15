@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "secrets-shapes",
+  "description": "One-time-secret abuse shapes: reveal-vs-visit, claim replay and races, key-check oracles, foreign creator status/revoke, oversize and unauthenticated writes, maintenance-token sweep. Zero-speculative; every target-specific action is injected from moduleCtx['secrets-shapes'].",
+  "version": "0.1.0",
+  "entry": "index.js",
+  "env": {
+    "d1": {
+      "GISTRY_DB": {
+        "tables": [
+          "rate_limits",
+          "secrets",
+          "secret_entitlements",
+          "secret_usage"
+        ]
+      }
+    },
+    "routes": [
+      "secretEnroll",
+      "secretCreate",
+      "secretKey",
+      "secretClaim",
+      "secretStatus",
+      "secretRevoke",
+      "secretSweep"
+    ]
+  }
+}

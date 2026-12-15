@@ -1175,6 +1175,12 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     })))
   }, [tombstone, forgetView])
 
+  const openSecrets = useCallback((threadId: string, messageId?: string) => {
+    const params = new URLSearchParams({ thread: threadId })
+    if (messageId) params.set('message', messageId)
+    window.location.href = `/secrets?${params.toString()}`
+  }, [])
+
   const currentThread = threads.find(t => t.id === currentThreadId)
   // Archived threads keep their project membership but leave the working
   // boards; they live in the home board's Archived section until restored.
@@ -1302,6 +1308,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onManageVariables={() => setShowVariables(true)}
           onDeleteMessages={deleteMessages}
           onSetMessagesPinned={setMessagesPinned}
+          secrets={secrets}
+          onOpenSecrets={openSecrets}
+          highlightMessageId={route.params.msg}
         />
       )
     }
@@ -1361,6 +1370,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         onSettings={() => { navigate('/settings'); setShowBurger(false) }}
         onTrash={() => { navigate('/trash'); setShowBurger(false) }}
         onVariables={() => { setShowVariables(true); setShowBurger(false) }}
+        onSecrets={() => { window.location.href = '/secrets' }}
         onHome={() => { navigate('/'); setShowBurger(false) }}
         onRenameThread={renameThread}
         onDeleteThread={deleteThread}
@@ -1410,6 +1420,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onOpenProjects={() => navigate('/projects')}
           onOpenSettings={() => navigate('/settings')}
           onOpenTrash={() => navigate('/trash')}
+          onOpenSecrets={() => { window.location.href = '/secrets' }}
         />
       )}
       {showVariables && (

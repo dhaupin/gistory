@@ -39,12 +39,19 @@ import {
   pullHandler,
   statusHandler,
   subscribeHandler,
+  secretEnrollHandler,
+  secretCreateHandler,
+  secretKeyHandler,
+  secretClaimHandler,
+  secretStatusHandler,
+  secretRevokeHandler,
+  secretSweepHandler,
   deriveKey,
   encryptPayload,
   newWriteSecret,
   POLICIES,
 } from './crashtest/handlers.mjs'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 // Migrations-equivalent table plan for env.d1.GISTRY_DB. Empty tables — the
 // campaign's attacks materialize every row themselves, through the real relay
@@ -59,6 +66,11 @@ const tables = {
   // handle — see migrations. The egress allow-list attack (dhaupin/gistory#55)
   // reads whether an off-host row was stored at all.
   push_subscriptions: { rows: [], uniques: { pk: ['endpoint'] } },
+  // One-time-secret metadata, bearer tokens, and the append-only daily
+  // ledger. FakeD1's integer-id convention makes the ledger insert work.
+  secrets: { rows: [], uniques: { pk: ['id'] } },
+  secret_entitlements: { rows: [], uniques: { pk: ['token_hash'] } },
+  secret_usage: { rows: [], uniques: { pk: ['id'] } },
 }
 
 // The chain key material belongs to the "honest device" speaking for the
@@ -84,6 +96,11 @@ const captureD1 = (ctx) => {
   fixtureD1 ??= ctx.env.GISTRY_DB
   return ctx
 }
+const secretId = (ctx) => {
+  const parts = new URL(ctx.request.url).pathname.split('/').filter(Boolean)
+  return decodeURIComponent(parts[2] || '')
+}
+const withSecretId = (ctx) => ({ ...ctx, params: { ...(ctx.params || {}), id: secretId(ctx) } })
 const one = async (sql, ...params) =>
   (await d1().prepare(sql).bind(...params).first()) ?? null
 
@@ -108,6 +125,13 @@ export default {
     pull: (ctx) => pullHandler(captureD1(ctx)),
     status: (ctx) => statusHandler(captureD1(ctx)),
     subscribe: (ctx) => subscribeHandler(captureD1(ctx)),
+    secretEnroll: (ctx) => secretEnrollHandler(captureD1(ctx)),
+    secretCreate: (ctx) => secretCreateHandler(captureD1(ctx)),
+    secretKey: (ctx) => secretKeyHandler(captureD1(withSecretId(ctx))),
+    secretClaim: (ctx) => secretClaimHandler(captureD1(withSecretId(ctx))),
+    secretStatus: (ctx) => secretStatusHandler(captureD1(ctx)),
+    secretRevoke: (ctx) => secretRevokeHandler(captureD1(withSecretId(ctx))),
+    secretSweep: (ctx) => secretSweepHandler(captureD1(ctx)),
   },
 
   // Scenario-vocabulary coverage (2026-10-25, the honest-skips became real
@@ -231,7 +255,32 @@ export default {
         },
       },
     },
+    'secrets-shapes': {
+      routes: {
+        enroll: 'secretEnroll',
+        create: 'secretCreate',
+        key: 'secretKey',
+        claim: 'secretClaim',
+        status: 'secretStatus',
+        revoke: 'secretRevoke',
+        sweep: 'secretSweep',
+      },
+      makeEnrollBody: ({ deviceId }) => ({ deviceId }),
+      makeCreateHeaders: ({ token, id, keyCheck, wrappedKey }) => ({
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        'X-Gistry-Secret-Id': id,
+        'X-Gistry-Key-Check': keyCheck,
+        'X-Gistry-Wrapped-Key': wrappedKey,
+        'X-Gistry-Expires-At': '0',
+        'X-Gistry-Password': '0',
+      }),
+      makeClaimBody: ({ keyCheck, claimId }) => ({ keyCheck, claimId }),
+      newId: () => randomUUID().replaceAll('-', ''),
+      // The pack's promises are all refusals: a visit, a failed key check, a
+      // replay, or a foreign creator must not burn or read the payload. No
+      // residual risk is accepted for these shapes.
+      bounds: {},
+    },
   },
-
   seed: 0xc0ffee,
 }

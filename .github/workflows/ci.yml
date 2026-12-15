@@ -117,6 +117,12 @@ jobs:
       - name: Secrets smoke test
         run: bun run secrets:smoke
 
+      # The terminal handoff path: the real `gistory-sync secrets open` binary
+      # against a local relay, including the exit-code contract (0 ok, 2 after
+      # reveal, 3 wrong password, 4 unreachable).
+      - name: Secrets CLI test
+        run: node --test test/secrets-cli.test.cjs
+
       # Builds a throwaway database from the full migration history. Fails if a
       # migration file was edited after being applied, or if the flattened
       # schema.sql has drifted away from migrations/.

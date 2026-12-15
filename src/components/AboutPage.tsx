@@ -26,8 +26,8 @@ export default function AboutPage() {
         <p>
           Gistory is built by{' '}
           <a href="https://creadev.org" target="_blank" rel="noopener">Creadev.org</a>{' '}
-          and by AI agents working in the open. Every change lands through a pull
-          request with its gates run, and the repository history keeps the receipts.
+          and by AI agents working in the open. Changes land with their gates run,
+          and the repository history keeps the receipts.
         </p>
 
         <h2>The struct family</h2>

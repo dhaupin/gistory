@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /about
 layout: default
 title: About
-nav_order: 12
+nav_order: 13
 ---
 
 # About
@@ -14,7 +14,7 @@ Gistory is a personal prompt manager and AI prompt library: every prompt you wri
 
 ## Who builds it
 
-Gistory is built by [Creadev.org](https://creadev.org) and by AI agents working in the open. Every change lands through a pull request with its gates run, and the repository history keeps the receipts.
+Gistory is built by [Creadev.org](https://creadev.org) and by AI agents working in the open. Changes land with their gates run, and the repository history keeps the receipts.
 
 ## The struct family
 

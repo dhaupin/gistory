@@ -9,7 +9,7 @@
 // route). The drawer is closed on first render, so the prerendered HTML never
 // ships an open menu.
 //
-// On phones the six-link row would overflow, so it collapses behind a burger
+// On phones the seven-link row would overflow, so it collapses behind a burger
 // that opens the same drawer shape the in-app sidebar uses: a right-side slide
 // over a dimming overlay, Escape to dismiss. Mirrors coreforge's site nav canon
 // (the family's mobile-nav receipt).
@@ -20,6 +20,7 @@ const NAV_ITEMS: { label: string; href: string }[] = [
   { label: 'Home', href: '/' },
   { label: 'Why', href: '/why' },
   { label: 'What it is', href: '/what' },
+  { label: 'Secrets', href: '/secrets' },
   { label: 'About', href: '/about' },
   { label: 'Terms', href: '/terms' },
   { label: 'Privacy', href: '/privacy' },

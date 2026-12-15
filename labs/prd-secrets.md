@@ -1,6 +1,6 @@
 # PRD - Gistory Secrets (self-destructing shares)
 
-**Status:** first slice shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, synced registry, QR, free/pro entitlement, payload sweep. Remaining: thread/message attach, richer receipts, CLI, crashtest pack, R2 orphan sweep, usage ledger, billing. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
+**Status:** Phases 0–2 shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, synced registry, QR, free/pro entitlement, payload sweep, thread/message attach, richer receipts, terminal CLI, crashtest pack, R2 orphan sweep, and the append-only daily usage ledger. Remaining: billing (Phase 3) and the parked native wrapper. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
 
 ## 1. One-line pitch
 
@@ -525,7 +525,7 @@ Pro (placeholder, to be settled): 2 MiB text, 24 images, 10 MiB per image, 20 Mi
 
 ### 10.5 Enforcement points
 
-Daily create/byte usage is currently derived from live `secrets` rows, so deleting a record removes its contribution to that day's counters. Active-secret and active-byte caps still bound standing storage, and the per-IP create throttle bounds churn; an append-only usage ledger is a follow-up before billing makes daily caps contractual.
+Daily create/byte usage is charged to the append-only `secret_usage` ledger (`migrations/0007_secret_usage.sql`) at the same moment as the metadata INSERT. Deleting or revealing a secret frees its active slot and bytes but does not refund the day's create/byte counters; otherwise a client could delete and recreate forever. The ledger is pruned after 90 days by `sweep` and `db-maintain`.
 
 Server:
 
@@ -741,14 +741,14 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 
 ## 14. Rollout
 
-**Phase 0 - foundation**
+**Phase 0 - foundation** (shipped)
 - R2 binding and D1 migration.
 - `/s/*` shell and headers.
 - entitlement/enroll and quota endpoints.
 - `src/lib/secrets.ts` crypto/container.
 - CLI skeleton.
 
-**Phase 1 - text MVP**
+**Phase 1 - text MVP** (shipped)
 - standalone text secret;
 - reveal page;
 - claim lease;
@@ -756,7 +756,7 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 - no-sync enrollment;
 - basic tests.
 
-**Phase 2 - images, password, threads**
+**Phase 2 - images, password, threads** (shipped)
 - multiple images and EXIF strip;
 - password create with eye toggle, hidden-after-save state, change/removal, and version conflicts;
 - synced creator registry across chain devices (keys, context, cached status);
@@ -767,9 +767,9 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 - CLI images/password/change notes;
 - crashtest pack.
 
-**Phase 3 - tiers and polish**
+**Phase 3 - tiers and polish** (free/pro entitlements and receipts shipped; billing remains)
 - free/pro entitlements and billing (`prd-tiers.md`);
-- view receipts.
+- view receipts (shipped).
 - Native wrapper is parked; see `prd-native.md` only if the app/site takes off.
 
 No phase ships a release tag by itself; the version cut follows the normal release ladder.

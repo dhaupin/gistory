@@ -142,20 +142,21 @@ bun run db:maintain:check              # verifies the SQL on in-memory SQLite
 | `push_subscriptions` | wake targets: endpoint, keys, last_seen |
 | `secrets` | one-time share metadata, claim state, wrapped key, payload (R2 object key or D1 fallback), reveal receipt |
 | `secret_entitlements` | hashed bearer token, subject, tier, limits JSON, expiry |
+| `secret_usage` | append-only daily create/byte ledger (one row per admitted create; pruned after 90 days) |
 
 ## One-time secrets
 
 The secrets relay is opt-in. Without extra bindings it still works for small text-only secrets through the D1 fallback, capped at 1 MB of ciphertext; larger payloads and most images need R2.
 
-1. **Apply the schema.** `migrations/0006_secrets.sql` rides the normal migration path (`migrate.yml` on a push to `main`, or `bun run db:migrate:remote`).
+1. **Apply the schema.** `migrations/0006_secrets.sql` and `migrations/0007_secret_usage.sql` ride the normal migration path (`migrate.yml` on a push to `main`, or `bun run db:migrate:remote`). The usage ledger is what keeps a reveal or delete from refunding the day's create budget.
 2. **Create an R2 bucket (recommended).** `npx wrangler r2 bucket create gistory-secrets`, then bind it in the Pages dashboard as `GISTRY_SECRETS` (Settings → Bindings → R2 bucket). The routes use the D1 `payload` column when the binding is absent.
 3. **Turnstile (optional).** Create a Turnstile widget for the Pages hostname. Set the server secret as `GISTRY_TURNSTILE_SECRET` in Pages, and the site key as `VITE_TURNSTILE_SITE_KEY` in the build environment. If neither is set, enrollment is open (fine for local dev; a public deployment should set both).
 4. **Pro code (optional).** Set `GISTRY_PRO_CODE` to one code or a comma-separated list. A matching code upgrades the entitlement to the Pro limits; leave it unset to keep everyone free. This is the manual bridge until billing exists.
-5. **Payload sweep token.** Set `GISTRY_MAINTENANCE_TOKEN` to a random value. The daily `maintenance.yml` job calls `POST /api/secrets/sweep` with it, deleting claimed/expired payload bytes and old entitlements. Without the token the step is a visible skip.
+5. **Payload sweep token.** Set `GISTRY_MAINTENANCE_TOKEN` to a random value. The daily `maintenance.yml` job calls `POST /api/secrets/sweep` with it: it deletes claimed/expired/revoked payload bytes, prunes the usage ledger past 90 days, and removes R2 objects no D1 row references (a create that died between the object PUT and the metadata INSERT). Without the token the step is a visible skip. The daily D1 maintenance also drops old secret tombstones, expired entitlements, and old ledger rows.
 6. **Redirects.** `public/_redirects` already serves `/s/*` and `/secrets` from the app shell. No dashboard rewrite is needed.
 7. **Expiry.** The hosted creator desk offers finite TTLs only (15m, 1h, 6h, 24h, 3d, 7d). The relay API still accepts `X-Gistry-Expires-At: 0` for self-hosted/CLI callers; a free-tier unlimited secret would otherwise occupy storage until claimed or revoked.
 
-Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, sweep). The relay stores only ciphertext; the key stays in the URL fragment. The free/pro limit tables are in `src/lib/secrets.ts` and `functions/_shared/secrets.ts` — change both together, and `bun run secrets:smoke` will catch a drift in the free table.
+Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, sweep). The relay stores ciphertext and secret metadata; the URL key stays in the URL fragment. The free/pro limit tables are in `src/lib/secrets.ts` and `functions/_shared/secrets.ts` — change both together, and `bun run secrets:smoke` will catch a drift in the free table.
 
 ## Edge rate-limit rule on `/sync/*` (recommended, one click away)
 

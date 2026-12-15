@@ -1,0 +1,130 @@
+---
+version: '1.0'
+permalink: /one-time-secrets
+layout: default
+title: One-time secrets
+nav_order: 4
+---
+
+# One-time secrets
+
+A one-time secret is a link that works once. You write text, attach images, and
+send the link. The recipient opens it, the payload decrypts in their browser,
+and the relay burns the stored bytes. A second open gets a plain "already
+revealed" page.
+
+The URL key never reaches the server. The link looks like this:
+
+```
+https://gistory.example/s/<id>#k=<url-key>
+```
+
+Everything after `#` stays in the browser. The relay sees `<id>`, a file key
+wrapped under the URL key, a SHA-256 verifier, and the operational metadata
+described below. It never sees the URL key, the unwrapped file key, your
+password, or the plaintext.
+
+## Reveal, not visit
+
+Opening the link downloads the wrapped key. That visit does **not** burn
+anything. The payload is burned only when the recipient proves they hold the
+key (or the password, when one is set) and the relay hands back the ciphertext.
+This is deliberate: a link preview, a chat scanner, or a curious click cannot
+destroy the secret before the intended person sees it.
+
+If the network dies mid-reveal, the client retries with the same claim id. A
+successful claim can be retried for a short lease, so a flaky connection does
+not turn a received secret into a lost one. After the lease, the bytes are gone.
+
+## What a secret can hold
+
+The payload is a `GSEC1` container: UTF-8 text plus zero or more images. Image
+bytes are re-encoded in the browser before encryption when they are not already
+safe, so a phone photo is compressed and stripped before it leaves the device.
+GIFs pass through so animation survives.
+
+## Free and Pro
+
+The caps are enforced by the relay, not by a UI hint. They are honest about the
+cost of the service:
+
+| | Free | Pro |
+|---|---|---|
+| Text | 256 KiB | 2 MiB |
+| Images per secret | 6 | 24 |
+| Bytes per image | 4 MiB | 10 MiB |
+| Total payload | 12 MiB | 20 MiB |
+| Active secrets | 25 | 500 |
+| Active storage | 100 MiB | 5 GiB |
+| Creates per day | 25 | 500 |
+| Upload bytes per day | 150 MiB | 1 GiB |
+
+"Active" means not yet revealed, revoked, or expired. A reveal frees the active
+slot and the stored bytes. The **daily** counters do not refill when a secret is
+revealed or deleted: otherwise a client could delete and recreate forever and
+the daily budget would mean nothing. Those counters live in an append-only
+ledger and are pruned after 90 days.
+
+A Pro code is configured on the relay (`GISTRY_PRO_CODE`, comma-separated for
+several codes). There is no billing integration in this slice: the code path is
+the manual upgrade, and the UI says so rather than pretending a checkout exists.
+
+## From a thread or a message
+
+Every thread has a **Secrets** link in its header and every message has a share
+action. Both open the desk with the thread (and message) already attached. The
+desk prefills the message text and any images that are stored on this device,
+then records the secret in the creator's local registry with the thread name.
+The list can be filtered by status and by thread, and a revealed secret shows
+its claim time, IP, country, and user agent as a receipt. The registry is
+synced with the chain, but it is not part of the prompt-library JSON export.
+
+## From the terminal
+
+The npm package ships a small CLI for the case where the recipient lives in a
+terminal:
+
+```bash
+npx gistory-sync secrets open 'https://gistory.example/s/<id>#k=<url-key>'
+```
+
+Options:
+
+- `--password[=<value>]` — password for the secret; prompts when omitted
+- `--output-dir <dir>` — where image files are written (default: `.`)
+- `--json` — machine-readable result envelope
+- `--base-url <url>` — relay origin override
+- `GISTORY_SECRET_PASSWORD` — password fallback
+
+Exit codes are part of the contract:
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 2 | already revealed, expired, or revoked |
+| 3 | wrong or missing password |
+| 4 | network or server error |
+
+The CLI decrypts in the same process that prints the text. It never sends the
+fragment key to the relay.
+
+## What the relay stores
+
+- `id`, `wrapped_key`, `key_check` (SHA-256), `password_required`, size, status,
+  version, creator subject, timestamps
+- the ciphertext, in R2 when `GISTRY_SECRETS` is bound, otherwise in D1 up to
+  `D1_PAYLOAD_MAX_BYTES` (1,000,000 bytes)
+
+It does not store the URL key, the unwrapped file key, the password, or the plaintext.
+
+## Limits worth knowing
+
+- The relay can see metadata: who created a secret, when it was revealed, the
+  claiming IP/country/user agent, and the size. It cannot read the content.
+- The relay can delete a payload early. It cannot recover a payload after the
+  burn.
+- A leaked link plus its fragment is a leaked secret until it is revealed,
+  revoked, or expires. Set an expiry and a password for anything sensitive.
+- The fragment is not sent in the `Referer` header by modern browsers, but a
+  malicious browser extension or a screenshot can still expose it. This is a
+  handoff tool, not a messenger.

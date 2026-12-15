@@ -3,12 +3,12 @@ version: '1.0'
 permalink: /npm
 layout: default
 title: The gistory-sync npm package
-nav_order: 5
+nav_order: 6
 ---
 
 # The gistory-sync npm package
 
-[gistory-sync](https://www.npmjs.com/package/gistory-sync) publishes the sync engine as one ESM bundle with declarations — the exact code the app and its service worker run. Not included: the React UI and the relay (they are parts of the product, not of the package).
+[gistory-sync](https://www.npmjs.com/package/gistory-sync) publishes the sync engine as one ESM bundle with declarations — the exact code the app and its service worker run. It also ships the `gistory-sync` CLI and the DOM-free one-time-secrets client. Not included: the React UI and the relay (they are parts of the product, not of the package).
 
 ```ts
 import { SyncAgent, mergePayload, SyncQos } from 'gistory-sync'
@@ -20,6 +20,28 @@ import { SyncAgent, mergePayload, SyncQos } from 'gistory-sync'
 - **Refresh model**: every device holds the full decrypted data locally and pushes snapshots. The relay stores only encrypted blobs and assigns sequence numbers; conflict resolution happens client-side.
 - **House rule**: synced fields keep old payloads mergeable. Optional fields added later must merge so that devices running older package versions stay in the same chain — blobs travel between package versions.
 - **Release flow**: version tags only — `npm version patch && git push --follow-tags` publishes via npm Trusted Publishing and attaches the tarball to a GitHub release whose install-and-load battery gates it.
+
+## One-time secrets
+
+The package exports the client half of the secret handoff, so a terminal or a
+worker can create and reveal the same `GSEC1` container the app uses:
+
+```ts
+import { createSecret, revealSecret, buildSecretUrl } from 'gistory-sync'
+```
+
+The CLI is the shortest path for a recipient who lives in a shell:
+
+```bash
+npx gistory-sync secrets open 'https://gistory.example/s/<id>#k=<url-key>'
+```
+
+It prompts for a password when needed, writes images to `--output-dir`, and
+supports `--json`, `--base-url`, and `--version`. Exit codes are part of the
+contract: `0` success, `2` already revealed/expired/revoked, `3` wrong or missing
+password, `4` network or server error. The [one-time secrets
+guide](https://docs.creadev.org/gistory/one-time-secrets) covers the payload,
+caps, and the exact relay metadata.
 
 ## Agent
 
