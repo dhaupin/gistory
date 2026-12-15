@@ -73,7 +73,13 @@ export default {
   // Rendered by scripts/build-og.mjs; lives in public/ so vite copies it to
   // dist root. Routes inherit unless they override with their own (per-route
   // meta.ogImage).
-  ogImage: 'https://gistory.creadev.org/og-image.png',
+  ogImage: {
+    url: 'https://gistory.creadev.org/og-image.png',
+    width: 1200,
+    height: 630,
+    type: 'image/png',
+    alt: 'Gistory — every prompt you write, kept, found, and filled in.',
+  },
 
   appLayoutPath: '/src/AppLayout.tsx',
 
