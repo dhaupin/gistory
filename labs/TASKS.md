@@ -535,3 +535,10 @@ Every family project publishes to npm; the project's own surfaces did not always
 
 - `AGENTS.md` carries the Agent time policy (railyard#125) near the top, before the sync architecture. Prose policy, not a battery check.
 - Gates: `npm test`, `lint:docs`, `lint:language` green.
+
+### 2026-12-14 - session: the secrets desk joins the app shell (poststruct clean)
+
+- **Secrets.** `/secrets` and `#/secrets` now mount `App` inside `AppLayout`, so the desk keeps the burger, search, sync chip, and footer. The embedded desk drops its standalone header/footer, carries thread/message context through the hash query, and stays out of the first-run tour. `/s/<id>` remains the standalone recipient page.
+- **Poststruct.** In-page skip links on the lander, legal pages, and app shell clear the six a11y warnings; `poststruct.config.js` drops `maxWarnings` from 16 to 0.
+- **Proof.** `typecheck`, `lint`, `sync:smoke` 461, `secrets:smoke` 120, `test:ui` 350 (12 new secrets-shell checks), `ui:audit` 144 states / 0 findings, `poststruct audit` 0 failures / 0 warnings; CI, crashtest, migrate, docs, and both Pages deploys green.
+- **No version bump.**
