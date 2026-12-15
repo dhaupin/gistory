@@ -56,6 +56,26 @@ body {
   transition: background 0.2s, color 0.2s;
 }
 
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: 0.75rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-decoration: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skip-link:focus {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .container {
   max-width: 800px;
   margin: 0 auto;
@@ -3562,6 +3582,11 @@ textarea::placeholder {
   max-width: 860px;
   margin: 0 auto;
   padding: 1.25rem 1rem 3rem;
+}
+
+.secrets-page.embedded {
+  max-width: none;
+  padding: 0;
 }
 
 .share-header,

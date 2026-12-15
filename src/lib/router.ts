@@ -36,6 +36,8 @@ export function parseRoute(hash: string) {
     } else if (parts[0] === 'trash') {
       // Recently-deleted log — no params. Must be matched BEFORE the generic
       // fallback below, which would read "trash" as a thread id.
+    } else if (parts[0] === 'secrets') {
+      // Creator desk — no route params; share context rides the query.
     } else if (parts[0]) {
       // Assume it's a thread ID
       params.threadId = parts[0]
@@ -54,7 +56,15 @@ export function buildRoute(path: string, params: Record<string, string> = {}) {
 }
 
 export function navigate(path: string, params: Record<string, string> = {}) {
-  window.location.hash = buildRoute(path, params)
+  const target = buildRoute(path, params)
+  // The desk is also reachable at the path alias /secrets. Leaving it through
+  // the hash would strand the app at /secrets#/settings, so use a clean path
+  // navigation instead.
+  if (typeof window !== 'undefined' && /^\/secrets\/?$/.test(window.location.pathname)) {
+    window.location.assign('/' + target)
+    return
+  }
+  window.location.hash = target
 }
 
 type RouteHandler = (route: { path: string; params: Record<string, string> }) => void

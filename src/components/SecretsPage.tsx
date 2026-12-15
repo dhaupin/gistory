@@ -1,4 +1,4 @@
-// Standalone secrets desk: /secrets
+// One-time secrets desk: /secrets (app shell) and #/secrets (in-app).
 //
 // No account: a no-sync device enrolls with a Turnstile token when the
 // deployment configures one; a sync chain exchanges its write secret for a
@@ -70,7 +70,10 @@ type StatusFilter = 'all' | 'active' | 'claimed' | 'expired' | 'revoked'
 
 function shareContextFromLocation(): ShareContext {
   if (typeof window === 'undefined') return { threadId: '', messageId: '' }
-  const params = new URLSearchParams(window.location.search)
+  // The app routes the desk through `#/secrets?thread=...`; a direct visit to
+  // `/secrets?thread=...` keeps the query in the real search string.
+  const query = window.location.search || window.location.hash.split('?')[1] || ''
+  const params = new URLSearchParams(query)
   return {
     threadId: params.get('thread') || '',
     messageId: params.get('message') || '',
@@ -195,7 +198,7 @@ function TurnstileGate({ onToken }: { onToken: (token: string) => void }) {
   )
 }
 
-export default function SecretsPage() {
+export default function SecretsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [token, setToken] = useState(storedToken)
   const [tier, setTier] = useState<SecretTier>('free')
   const [limits, setLimits] = useState<SecretLimits>(FREE_SECRET_LIMITS)
@@ -618,21 +621,23 @@ export default function SecretsPage() {
   ]
 
   return (
-    <main className="secrets-page">
-      <header className="secrets-header">
-        <a className="share-brand" href="/" aria-label="Gistory home">
-          Gistory
-        </a>
-        <a className="btn btn-secondary" href="/#/">
-          Open the app
-        </a>
-      </header>
+    <div className={embedded ? 'secrets-page embedded' : 'secrets-page'}>
+      {!embedded && (
+        <header className="secrets-header">
+          <a className="share-brand" href="/" aria-label="Gistory home">
+            Gistory
+          </a>
+          <a className="btn btn-secondary" href="/#/">
+            Open the app
+          </a>
+        </header>
+      )}
 
       <section className="secrets-hero">
         <h1>One-time secrets</h1>
         <p>
-          Share text or images through a link that works once. The relay stores ciphertext; the key
-          stays in the link fragment and never reaches the server.
+          Share text or images through a link that works once. The relay stores ciphertext; the URL
+          key stays in the link fragment and never reaches the server.
         </p>
       </section>
 
@@ -1061,11 +1066,13 @@ export default function SecretsPage() {
         </div>
       )}
 
-      <footer className="share-footer">
-        <a href="/privacy">Privacy</a>
-        <span aria-hidden="true">·</span>
-        <a href="/">Gistory</a>
-      </footer>
-    </main>
+      {!embedded && (
+        <footer className="share-footer">
+          <a href="/privacy">Privacy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/">Gistory</a>
+        </footer>
+      )}
+    </div>
   )
 }

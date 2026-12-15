@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Public nav, lander, and footer.** `Secrets` is a first-class public nav item, the lander carries a share-once feature card and section with a guide link, and the footer links the desk.
 - **Docs coverage.** The guide is in the docs nav, the home page and feature list name it, and the FAQ, getting-started, and npm pages cover the reveal-vs-visit model, caps, CLI, and export boundary.
 - **Legal and privacy refresh.** The privacy policy now discloses secret payloads, wrapped-key metadata, claim IP/country/user agent receipts, R2/D1 storage, Turnstile when enabled, and the 30/90-day retention. The terms cover one-time-secret ownership, burn behavior, free/Pro caps, and the lack of billing in this release.
+- **Secrets belongs to the app.** `/secrets` now renders inside the app shell (burger, search, sync chip, footer) instead of a public-page header; `/s/<id>` remains the standalone recipient page. The first-run tour stays off the desk, and `poststruct`'s skip-link findings are fixed.
 - **SEO hardening.** The shared head now ships `og:image` width/height/type/alt and `max-image-preview:large`, so the prerender audit is 0 warnings as well as 0 failures.
 - **Corrections found in the pass.** The docs no longer say the recently-deleted page restores content, no longer call the JSON archive complete, and distinguish the URL key in the fragment from the server-side wrapped file key.
 

@@ -167,7 +167,7 @@ export default function Lander() {
     <div className="lander">
       <SiteNav />
 
-      <section className="lander-hero">
+      <section className="lander-hero" id="main-content" tabIndex={-1}>
         <p className="lander-kicker">Your prompts, remembered</p>
         <h1 className="lander-headline">
           Every prompt you write,<br />kept, found, and <em>filled in</em>.

@@ -13,7 +13,7 @@ export default function WhyPage() {
     <div className="legal-page">
       <SiteNav />
 
-      <article className="legal-body">
+      <article className="legal-body" id="main-content" tabIndex={-1}>
         <h1>Why Gistory</h1>
         <p className="legal-updated">The problem: good prompts are written once and lost</p>
 

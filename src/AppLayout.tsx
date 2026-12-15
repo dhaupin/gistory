@@ -27,7 +27,6 @@ import AboutPage from './components/AboutPage'
 import TermsPage from './components/TermsPage'
 import PrivacyPage from './components/PrivacyPage'
 import SharePage from './components/SharePage'
-import SecretsPage from './components/SecretsPage'
 import App from './App'
 
 function ScrollToTop() {
@@ -79,8 +78,9 @@ function RouteSwitch() {
         <Route path="/privacy" element={<PrivacyPage />} />
         {/* Recipient surface: the key is in the fragment, never the path. */}
         <Route path="/s/:id" element={<SharePage />} />
-        {/* Creator desk: standalone so a no-sync device can use it too. */}
-        <Route path="/secrets" element={<SecretsPage />} />
+        {/* Creator desk: the app shell renders it so the sidebar, search, and
+            sync chip stay available; no-sync devices work the same way. */}
+        <Route path="/secrets" element={<App />} />
         {/* Unmatched paths are served by dist/404.html from Cloudflare Pages;
             this fallback only matters for direct SPA visits to a bad path. */}
         <Route path="*" element={<Lander />} />

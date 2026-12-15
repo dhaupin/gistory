@@ -38,6 +38,7 @@ export default function SiteNav() {
 
   return (
     <>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="lander-nav">
         <a href="/" className="lander-brand">Gistory</a>
         <div className="lander-nav-right">

@@ -12,7 +12,7 @@ export default function AboutPage() {
     <div className="legal-page">
       <SiteNav />
 
-      <article className="legal-body">
+      <article className="legal-body" id="main-content" tabIndex={-1}>
         <h1>About</h1>
         <p className="legal-updated">Who builds Gistory, and the terms it ships under</p>
 

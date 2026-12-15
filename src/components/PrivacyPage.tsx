@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <div className="legal-page">
       <SiteNav />
 
-      <article className="legal-body">
+      <article className="legal-body" id="main-content" tabIndex={-1}>
         <h1>Privacy Policy</h1>
         <p className="legal-updated">Last updated: December 14, 2026</p>
 

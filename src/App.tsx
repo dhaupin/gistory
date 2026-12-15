@@ -56,6 +56,7 @@ import Onboarding from './components/Onboarding'
 import CommandPalette from './components/CommandPalette'
 import VariablesManager from './components/VariablesManager'
 import TrashPage from './components/TrashPage'
+import SecretsPage from './components/SecretsPage'
 import { parseSort, toSortParam, type SortState } from './ui/sort'
 
 // Production runs same-origin (Cloudflare Pages Functions at /sync).
@@ -75,6 +76,17 @@ const DELETED_KEY = 'gistory_deleted'
  * device paired with an older code (no write secret) can read the chain but not
  * write to it, and re-pairing with a current code is the remedy.
  */
+
+function initialRoute() {
+  if (typeof window === 'undefined') return parseRoute('')
+  if (window.location.hash.startsWith('#/')) return parseRoute(window.location.hash)
+  if (/^\/secrets\/?$/.test(window.location.pathname)) {
+    const params: Record<string, string> = {}
+    new URLSearchParams(window.location.search).forEach((value, key) => { params[key] = value })
+    return { path: '/secrets', params }
+  }
+  return parseRoute(window.location.hash)
+}
 
 function loadDeleted(): DeletedRegistry {
   // Prerender guard (prestruct runs AppLayout in Node): with no storage
@@ -115,7 +127,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const [threads, setThreads] = useState<Thread[]>(bootstrap.threads)
   const [messages, setMessages] = useState<MessagesByThread>(bootstrap.messages)
   const [projects, setProjects] = useState<Project[]>(bootstrap.projects)
-  const [route, setRoute] = useState(parseRoute(typeof window !== 'undefined' ? window.location.hash : ''))
+  const [route, setRoute] = useState(initialRoute)
   // The route and the board selection are two sources for the same fact, so the
   // initial value is derived here and later route changes update it from the
   // router callback — never from an effect that would render twice per nav.
@@ -1176,9 +1188,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   }, [tombstone, forgetView])
 
   const openSecrets = useCallback((threadId: string, messageId?: string) => {
-    const params = new URLSearchParams({ thread: threadId })
-    if (messageId) params.set('message', messageId)
-    window.location.href = `/secrets?${params.toString()}`
+    navigate('/secrets', { thread: threadId, message: messageId || '' })
   }, [])
 
   const currentThread = threads.find(t => t.id === currentThreadId)
@@ -1278,6 +1288,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       return <TrashPage deleted={deleted} onBack={() => navigate('/')} />
     }
 
+    if (path === '/secrets') {
+      return <SecretsPage embedded />
+    }
+
     // Thread view page
     if (currentThreadId && currentThread) {
       return (
@@ -1370,7 +1384,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         onSettings={() => { navigate('/settings'); setShowBurger(false) }}
         onTrash={() => { navigate('/trash'); setShowBurger(false) }}
         onVariables={() => { setShowVariables(true); setShowBurger(false) }}
-        onSecrets={() => { window.location.href = '/secrets' }}
+        onSecrets={() => { navigate('/secrets'); setShowBurger(false) }}
         onHome={() => { navigate('/'); setShowBurger(false) }}
         onRenameThread={renameThread}
         onDeleteThread={deleteThread}
@@ -1399,7 +1413,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       >
         {renderPage()}
       </Layout>
-      {tourOpen && (
+      {tourOpen && route.path !== '/secrets' && (
         <Onboarding
           hasThreads={threads.length > 0}
           onCreateFirst={name => { finishOnboarding(); createThread(name) }}
@@ -1420,7 +1434,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onOpenProjects={() => navigate('/projects')}
           onOpenSettings={() => navigate('/settings')}
           onOpenTrash={() => navigate('/trash')}
-          onOpenSecrets={() => { window.location.href = '/secrets' }}
+          onOpenSecrets={() => { navigate('/secrets'); setShowPalette(false) }}
         />
       )}
       {showVariables && (

@@ -13,7 +13,7 @@ export default function WhatPage() {
     <div className="legal-page">
       <SiteNav />
 
-      <article className="legal-body">
+      <article className="legal-body" id="main-content" tabIndex={-1}>
         <h1>What Gistory is</h1>
         <p className="legal-updated">A personal prompt manager and AI prompt library, in your browser</p>
 

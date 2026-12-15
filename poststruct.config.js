@@ -19,9 +19,9 @@ export default {
     'links/anchor-missing': 'off',
   },
 
-  // Current honest backlog: og:image dims (6), description length (4), and
-  // skip links (6). A new warning over this number fails the audit.
-  maxWarnings: 16,
+  // The tree is clean: og:image companions, description lengths, and skip
+  // links are fixed. Any new warning fails the audit.
+  maxWarnings: 0,
 
   frontmatter: {
     rules: [
