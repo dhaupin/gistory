@@ -9,6 +9,7 @@ git clone https://github.com/dhaupin/gistory.git
 cd gistory
 bun install       # or npm install
 bun run db:migrate:local
+bun run build     # dist/ must exist before Pages serves it
 npx wrangler pages dev dist
 ```
 

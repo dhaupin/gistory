@@ -2,6 +2,8 @@
 
 [![npm](https://img.shields.io/npm/v/gistory-sync)](https://www.npmjs.com/package/gistory-sync) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![docs](https://img.shields.io/badge/docs-docs.creadev.org%2Fgistory-blue)](https://docs.creadev.org/gistory) [![app](https://img.shields.io/badge/app-gistory.creadev.org-blue)](https://gistory.creadev.org)
 
+**Website:** [gistory.creadev.org](https://gistory.creadev.org) · **Docs:** [docs.creadev.org/gistory](https://docs.creadev.org/gistory) · **npm:** [gistory-sync](https://www.npmjs.com/package/gistory-sync) · **Source:** [GitHub](https://github.com/dhaupin/gistory) · **Workshop:** [Creadev.org](https://creadev.org)
+
 The sync engine behind [Gistory](https://gistory.creadev.org) — a proven, privacy-first prompt keeper — packaged for reuse: **E2EE multi-device push/pull, pure merge rules, QoS scheduling, and a storage seam that runs anywhere**.
 
 ```ts
@@ -36,12 +38,13 @@ This package is the **sync engine only** — the exact code the app and its serv
 
 ## Install
 
-The release ladder is tag-driven (the first tag lands by hand, then OIDC takes over), so the plain install line resolves from npm **only once the first tag is published** — until then it can 404 on the registry:
+Published on npm as [`gistory-sync`](https://www.npmjs.com/package/gistory-sync):
 
 ```bash
-npm i github:dhaupin/gistory   # git-sourced; works before the npm tag exists
-npm i gistory-sync             # after the first tag is up
+npm i gistory-sync
 ```
+
+Releases are tag-driven. `npm version patch && git push --follow-tags` publishes through npm Trusted Publishing, and the workflow attaches the same tarball to a GitHub release after its install-and-load battery passes.
 
 ## Quick start
 
@@ -94,8 +97,12 @@ The full documentation lives at **[docs.creadev.org/gistory](https://docs.creade
 - [One-time secrets](https://docs.creadev.org/gistory/one-time-secrets)
 - [Sync & security](https://docs.creadev.org/gistory/sync-and-security)
 - [The npm package](https://docs.creadev.org/gistory/npm)
+- [Deploy & self-host](https://docs.creadev.org/gistory/deploy)
+- [Contributing](https://docs.creadev.org/gistory/contributing)
+- [CI pipeline](https://docs.creadev.org/gistory/ci)
+- [Playbooks](https://docs.creadev.org/gistory/playbooks)
 - [FAQ](https://docs.creadev.org/gistory/faq)
-- **The workshop** → [Creadev.org](https://creadev.org) (gistory is made by Rook @ Creadev.org — the same home as the docs and app surfaces above)
+- **The workshop** → [Creadev.org](https://creadev.org) (Gistory is made by Creadev.org, the same home as the docs and app surfaces above)
 
 ## Development
 

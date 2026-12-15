@@ -9,7 +9,7 @@ nav_order: 20
 
 # Announcing gistory v1.1.1
 
-gistory is a local-first, offline-capable gist store with a device-sync lane. v1.1.1 is a patch on the 1.1.0 line - the sync engine, the hash router, and the wire format are unchanged. This cut carries two honesty fixes to the test and ledger surfaces, the family floor moves, and the site-shell catch-up. This post ships with the v1.1.1 tag: npm has the tarball by the time you read it.
+gistory is a local-first, offline-capable prompt manager with a device-sync lane. v1.1.1 is a patch on the 1.1.0 line - the sync engine, the hash router, and the wire format are unchanged. This cut carries two honesty fixes to the test and ledger surfaces, the family floor moves, and the site-shell catch-up. This post ships with the v1.1.1 tag: npm has the tarball by the time you read it.
 
 ```bash
 npm i gistory-sync

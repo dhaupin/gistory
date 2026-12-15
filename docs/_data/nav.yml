@@ -43,5 +43,7 @@
 
 - title: Operations
   items:
+    - title: Deploy & self-host
+      url: /gistory/deploy
     - title: CI Pipeline
       url: /gistory/ci

@@ -24,7 +24,9 @@ export default async function run({ check, baseUrl, browser }) {
     const page = await openPage(browser, { url: baseUrl + '/', width: 1280, height: 900 })
     check('desktop: burger hidden', (await display(page, '.nav-burger')) === 'none')
     const linkCount = (await page.$$('.lander-nav-links .lander-link')).length
-    check('desktop: inline nav links visible', linkCount === 7, `count=${linkCount}`)
+    check('desktop: inline nav links visible', linkCount === 8, `count=${linkCount}`)
+    const docsLink = await page.$('.lander-nav-links a[href="https://docs.creadev.org/gistory"]')
+    check('desktop: docs link is in the nav', Boolean(docsLink))
     await page.close()
   }
 

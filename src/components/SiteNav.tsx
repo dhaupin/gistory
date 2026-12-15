@@ -9,18 +9,21 @@
 // route). The drawer is closed on first render, so the prerendered HTML never
 // ships an open menu.
 //
-// On phones the seven-link row would overflow, so it collapses behind a burger
+// On phones the link row would overflow, so it collapses behind a burger
 // that opens the same drawer shape the in-app sidebar uses: a right-side slide
 // over a dimming overlay, Escape to dismiss. Mirrors coreforge's site nav canon
 // (the family's mobile-nav receipt).
 
 import { useEffect, useState } from 'react'
 
-const NAV_ITEMS: { label: string; href: string }[] = [
+type NavItem = { label: string; href: string; external?: boolean }
+
+const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/' },
   { label: 'Why', href: '/why' },
   { label: 'What it is', href: '/what' },
   { label: 'Secrets', href: '/secrets' },
+  { label: 'Docs', href: 'https://docs.creadev.org/gistory', external: true },
   { label: 'About', href: '/about' },
   { label: 'Terms', href: '/terms' },
   { label: 'Privacy', href: '/privacy' },
@@ -44,7 +47,15 @@ export default function SiteNav() {
         <div className="lander-nav-right">
           <nav className="lander-nav-links">
             {NAV_ITEMS.map(item => (
-              <a key={item.label} href={item.href} className="lander-link">{item.label}</a>
+              <a
+                key={item.label}
+                href={item.href}
+                className="lander-link"
+                target={item.external ? '_blank' : undefined}
+                rel={item.external ? 'noopener noreferrer' : undefined}
+              >
+                {item.label}
+              </a>
             ))}
             <a href="#/" className="btn btn-primary btn-small lander-cta">Open the app</a>
           </nav>
@@ -70,7 +81,14 @@ export default function SiteNav() {
         <ul className="nav-sidebar-nav">
           {NAV_ITEMS.map(item => (
             <li key={item.label}>
-              <a href={item.href} onClick={() => setOpen(false)}>{item.label}</a>
+              <a
+                href={item.href}
+                onClick={() => setOpen(false)}
+                target={item.external ? '_blank' : undefined}
+                rel={item.external ? 'noopener noreferrer' : undefined}
+              >
+                {item.label}
+              </a>
             </li>
           ))}
         </ul>

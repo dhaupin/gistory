@@ -19,6 +19,7 @@ Your prompt library lives on-device first (IndexedDB with a localStorage fallbac
 - **[Sync & Security](/gistory/sync-and-security)** - how end-to-end encryption, merging, and the relay's guarantees work.
 - **[One-time secrets](/gistory/one-time-secrets)** - share text and images as a link that burns on Reveal, with the URL key kept in the fragment.
 - **[The gistory-sync npm package](/gistory/npm)** - the same sync engine the app runs, packaged for reuse.
+- **[Deploy & self-host](/gistory/deploy)** - the local stack, the Pages checklist, and the optional services.
 - **[FAQ](/gistory/faq)** - accounts, passphrase loss, offline behavior, data export.
 
 ## Key facts at a glance

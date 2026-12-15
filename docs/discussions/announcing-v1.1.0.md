@@ -9,7 +9,7 @@ nav_order: 23
 
 # gistory 1.1.0
 
-gistory is a local-first project history that syncs as a mergeable chain. v1.1.0 is the hardening round since v1.0.0: the app's hash router learned to survive a malformed shared link, and the docs lane folded into the family's one reusable workflow. Every fix is battery-pinned.
+gistory is a local-first prompt library that syncs as a mergeable chain. v1.1.0 is the hardening round since v1.0.0: the app's hash router learned to survive a malformed shared link, and the docs lane folded into the family's one reusable workflow. Every fix is battery-pinned.
 
 ## What landed
 

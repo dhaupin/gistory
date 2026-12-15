@@ -15,14 +15,18 @@ Gistory is developed in the open at [dhaupin/gistory](https://github.com/dhaupin
 | Gate | Command | What it covers |
 |------|---------|----------------|
 | Typecheck | `bun run typecheck` | App (`src/`), relay (`functions/`), test code - three strict passes. |
-| Lint | `bun run lint` | ESLint (unused vars, hooks, no-undef), the English-only prose gate, and the docs consistency gate. |
+| Lint | `bun run lint` | Prestruct pin floor, ESLint (unused vars, hooks, no-undef), the English-only prose gate, the docs consistency and frontmatter gates, version truth, and the memstruct merge cases. |
+| Node battery | `npm test` | The `node:test` spine, including the release, action-pin, poststruct-config, and npm-parity guards. |
 | Sync smoke | `bun run sync:smoke` | Real agent crypto + real relay handlers on in-memory SQLite - no account. |
-| Database | `bun run db:migrate:check` | Migrations self-verify on a fixture database. |
+| Secrets smoke | `bun run secrets:smoke` | Create/reveal, image privacy, passwords, claim races, revoke/delete, expiry, quotas, tiers, and both payload stores. |
+| Secrets CLI | `node --test test/secrets-cli.test.cjs` | The real terminal handoff binary and its 0/2/3/4 exit-code contract. |
+| Database | `bun run db:migrate:check` / `bun run db:maintain:check` | Migrations and maintenance SQL self-verify on fixture databases. |
 | UI test rig | `bun run test:ui` / `bun run ui:audit` | Headless browser flows + per-route audits (contrast, targets, overflow). |
 | Crashtest | `bun run crashtest:run` | Red-team pack against the relay (committed ledger is the gate). |
 | Docs | `npm run lint:docs` | Every page's frontmatter + nav↔permalink + internal links. |
+| Baked tree | `npm run audit:html` | Poststruct's audit of the prerendered pages and the docs source, after `npm run build`. |
 
-CI runs every gate except the browser suites on every push (typecheck, the full lint chain, the sync smoke test, both database self-checks, and the production prerender build); the browser suites need Chromium (`bun run ui:browsers` once per machine) so they are local gates.
+CI runs this set on every push: birth and transport checks, typecheck, the full lint chain, the ship-lane and pin batteries, sync and secrets smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The Node battery (`npm test`) and the browser suites are local gates; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine).
 
 ## Writing docs
 

@@ -12,19 +12,32 @@ Gistory's `.github/workflows/ci.yml` gates every push and PR. This page is the o
 
 ## The CI battery, in order
 
-1. **Typecheck** - `bun run typecheck`, three deliberate passes: `tsc -b` for `src/` (looser: the app opts out of `strictNullChecks`, so discriminated unions narrow only outside it), then `tsconfig.functions.json` and `tsconfig.test.json` for the relay and the sync smoke (strict, because a type error there is a 500 for every user).
-2. **Lint** - `bun run lint` = ESLint (high-value rules only) + the English-only prose gate (`lint:language`) + the docs consistency gate (`lint:docs`: 5 frontmatter fields per page, nav vs permalink 1:1, internal links resolve, exactly one h1 per page).
-3. **Sync smoke** - `bun run sync:smoke`: real agent crypto + real merge + real Pages Functions on in-memory SQLite; no account needed.
-4. **Migration + maintenance self-checks** - `db:migrate:check` and `db:maintain:check` pin the SQL against a real SQLite fixture.
-5. **Transport landing gates** - `framework:gate` then `transport:lands` (every byte-carry shape the repo tracks must decode to the bytes its manifests claim; the committed counterpart to the local read-back parity gate).
-6. **Crashtest** - the adversarial pack (`crashtest:run`), committed `labs/crashledger.json` baseline: fails on a new EXPLOITED or an EXPLOITED vs REFUSED regression.
-7. **Pack lint** - `lint:packs` (packstruct `--deep` over `packs/`).
+The `verify` job is one ordered run, so a cheap failure stops the expensive work that follows.
+
+1. **Birth gate** - `node scripts/birth-gate.mjs`: every workflow parses with a real YAML parser, staging mounts stay independent of the host linter, and git-dir serde scripts disable background gc before writing.
+2. **Transport lands gate** - `node scripts/verify-transport-lands.mjs`: every byte-carry shape the repo tracks decodes to the shape its manifest claims, and no uncommitted overwrite can drift it.
+3. **Typecheck** - `bun run typecheck`, three deliberate passes: `tsc -b` for `src/` (looser: the app opts out of `strictNullChecks`, so discriminated unions narrow only outside it), then `tsconfig.functions.json` and `tsconfig.test.json` for the relay and the test suite (strict, because a type error there is a 500 for every user).
+4. **Lint** - `bun run lint` = prestruct pin floor + ESLint (high-value rules only) + the English-only prose gate (`lint:language`) + the docs consistency gate (`lint:docs`) + the docs frontmatter module + version truth + the memstruct merge conformance cases.
+5. **Ship lane test** - `node --test test/ship-from-download.test.cjs`: the phone publish runner assembles and refuses correctly, and the publish token never lands in a staged file, argv, or the log.
+6. **Action pin guard** - `lint:pins` plus its battery: every `uses:` names a 40-hex commit SHA.
+7. **Prestruct pin guard** - the family declaration floor plus its battery.
+8. **Sync smoke** - `bun run sync:smoke`: real agent crypto + real merge + real Pages Functions on in-memory SQLite; no account needed.
+9. **Secrets smoke** - `bun run secrets:smoke`: create/reveal, image privacy wiring, password change, claim races, revoke/delete, expiry, quotas, tiers, and both R2 and D1 payload paths.
+10. **Secrets CLI test** - `node --test test/secrets-cli.test.cjs`: the real `gistory-sync secrets open` binary against a local relay, including the 0/2/3/4 exit-code contract.
+11. **Migration + maintenance self-checks** - `db:migrate:check` and `db:maintain:check` pin the SQL against a real SQLite fixture.
+12. **Crashtest** - the adversarial pack (`crashtest:run`), committed `labs/crashledger.json` baseline: fails on a new EXPLOITED or an EXPLOITED vs REFUSED regression.
+13. **Pack lint** - `lint:packs` (packstruct `--deep` over `packs/`).
+14. **Production build** - `npx prestruct build`: vite build, brand injection, and prerender of the lander and legal pages to per-route HTML, plus `sitemap.xml` and `404.html`.
+15. **Prerendered pages exist** - the build must leave `dist/index.html`, `dist/terms/index.html`, `dist/privacy/index.html`, `dist/sitemap.xml`, `dist/404.html`, and the server-rendered marker.
+16. **Baked-tree audit** - `npm run audit:html`: poststruct checks what the pipeline shipped, including the language rules and the docs source.
+17. **Poststruct config guard** - `node --test test/poststruct-config.test.cjs`: dashes fail, docs source stays in scope, and the prose packs stay armed.
+18. **Framework gate** - `node scripts/framework-gate.mjs`: the repo's own stones and the committed `labs/.eyes/` ledger, with named skips and no fake passes.
 
 What the battery deliberately does **not** run: the browser suites (`test:ui`, `ui:audit`). They need a Chromium download and a dev server - run them locally before pushing a UI change (see contributing).
 
 ## The docs lane (`.github/workflows/docs.yml`)
 
-ruby/jekyll build > `lint:docs` > freestruct `--strict` (post-render SEO layer, pinned `freestruct@1.3.0` in the ferry) > pagefind indexed LAST over the final injected output > GitHub Pages. The lane fails closed: a broken internal link or a head-hygiene miss refuses the publish instead of shipping it.
+The docs workflow is a thin caller of the family lane in `dhaupin/freestruct`, pinned to a commit SHA. The lane runs a Ruby 3.4 Jekyll build, freestruct `1.5.0` in strict mode, and pagefind indexing LAST over the final injected output, then publishes to GitHub Pages. The repo's docs truth gates stay in `ci.yml` through `bun run lint`, because a reusable-workflow caller cannot add steps. Pull requests build only; the deploy job is gated to `main`. The lane fails closed: a broken internal link or a head-hygiene miss refuses the publish instead of shipping it.
 
 ## The mounts' CI battery (family shape)
 
