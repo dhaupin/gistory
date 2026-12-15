@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed (2026-12-14): poststruct now guards dashes, docs source, and prose packs
+
+- **The dash rule is back on.** `language/dash-class` was `off` because the house voice used em dashes; the audit was green while 103 em dashes shipped. It is `fail` again, and the 28 baked-page and 75 docs-source dashes are gone.
+- **Docs source is in scope.** `language.textDirs: ['docs']` puts the Jekyll source under the same language module as the baked pages, so a dash or a cliche in `docs/*.md` fails the audit before the docs deploy.
+- **The prose packs are armed.** `packs:` loads `poststruct/packs/public/prose` (emoji, cliches, shout caps, straight quotes, filler words) and `voice-negative-echo`. The shape packs are not check-profile packs and need a host `moduleCtx`, so they are not armed here.
+- **Two source-only false positives are named.** `language/space-before-punct` fires when the prose extractor replaces Markdown inline code with a space, and `language/code-residue` fires on docs that legitimately name files and npm commands. Both are `off` with the reason in the config.
+- **The setting has a test.** `test/poststruct-config.test.cjs` fails if the dash rule, the docs scope, the warning budget, or either pack is removed, and CI runs it directly after the audit.
+
 ### Added (2026-12-14): one-time secrets become a complete handoff
 
 - **Thread and message attachment.** A thread header links to its secrets (with an active count), every message has a share-once action and a secret badge, and the `/secrets?thread=<id>&message=<id>` desk prefills the message text plus any images already stored on this device. Records carry `threadId`, `messageId`, `threadName`, and an optional `size`; the list filters by status and thread and shows a receipt with the claim time, IP, country, user agent, payload size, and version.

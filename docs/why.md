@@ -12,7 +12,7 @@ Good prompts are reusable assets, and today they are written once and lost.
 
 ## Scattered across chats and notes
 
-A chat window forgets nothing but finds nothing: scrolling back through months of messages is not a library. Notes apps store the text but know nothing about `{{variables}}`, so every reuse is a manual find-and-replace. Neither is built for the moment you actually want the prompt.
+A chat window forgets nothing but finds nothing: scrolling back through months of messages is not a library. Notes apps store the text but know nothing about `{{variables}}`, so every reuse is a manual find-and-replace. Neither is built for the moment you want the prompt.
 
 ## Reuse means retyping
 

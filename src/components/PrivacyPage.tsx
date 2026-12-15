@@ -1,4 +1,4 @@
-// PrivacyPage — "/privacy", prerendered for SEO.
+// PrivacyPage - "/privacy", prerendered for SEO.
 //
 // In the AppLayout graph, so it renders in Node during prerender: static
 // content only, no browser APIs at render time.
@@ -41,15 +41,15 @@ export default function PrivacyPage() {
             of it.
           </li>
           <li>
-            <strong>A sync chain id</strong> — a random identifier that groups your
+            <strong>A sync chain id</strong> - a random identifier that groups your
             devices together.
           </li>
           <li>
-            <strong>Device registrations</strong> — for each paired device, a random
+            <strong>Device registrations</strong> - for each paired device, a random
             device id, a name you choose (or a generated one), and a last-seen time.
           </li>
           <li>
-            <strong>A write-secret digest</strong> — a SHA-256 hash used to authorize
+            <strong>A write-secret digest</strong> - a SHA-256 hash used to authorize
             writes. The secret itself stays on your devices; the server cannot reverse
             the hash.
           </li>
@@ -85,12 +85,12 @@ export default function PrivacyPage() {
 
         <h2>What the Service never stores or sees</h2>
         <ul>
-          <li>Your passphrase — it never leaves your device.</li>
-          <li>Your decryption key — derived locally, transmitted nowhere.</li>
-          <li>Plaintext content — every payload the relay holds is ciphertext.</li>
-          <li>The URL key from a one-time secret link — it stays in the URL fragment and is never sent in an HTTP request.</li>
-          <li>The unwrapped file key or the secret password — the relay holds only the wrapped key and a key check, never the unwrapped key or password.</li>
-          <li>Email addresses, payment details, or identity documents — the Service does not ask for them.</li>
+          <li>Your passphrase - it never leaves your device.</li>
+          <li>Your decryption key - derived locally, transmitted nowhere.</li>
+          <li>Plaintext content - every payload the relay holds is ciphertext.</li>
+          <li>The URL key from a one-time secret link - it stays in the URL fragment and is never sent in an HTTP request.</li>
+          <li>The unwrapped file key or the secret password - the relay holds only the wrapped key and a key check, never the unwrapped key or password.</li>
+          <li>Email addresses, payment details, or identity documents - the Service does not ask for them.</li>
         </ul>
 
         <h2>Data stored in your browser</h2>
@@ -145,8 +145,8 @@ export default function PrivacyPage() {
         <h2>Changes to this policy</h2>
         <p>
           If this policy changes materially, the "last updated" date above changes
-          with it. Because the Service is decentralized by design — your data lives
-          with you — policy changes cannot retroactively affect data the Service
+          with it. Because the Service is decentralized by design - your data lives
+          with you - policy changes cannot retroactively affect data the Service
           never had.
         </p>
 

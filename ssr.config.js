@@ -1,12 +1,12 @@
 /**
- * ssr.config.js — prestruct prerender configuration for Gistory.
+ * ssr.config.js - prestruct prerender configuration for Gistory.
  *
  * Environment-specific on purpose (see prestruct's docs): change siteUrl here
  * when the production origin changes. The build pipeline is `prestruct build`
  * (npm engine: vite build → inject-brand → prerender, failing on route errors).
  *
  * FAQ_ITEMS is the single source for the FAQ both the lander renders as an
- * accordion and buildJsonLd emits as FAQPage schema.org markup — the JSON-LD
+ * accordion and buildJsonLd emits as FAQPage schema.org markup - the JSON-LD
  * can never drift from the visible content, which is the guideline both are
  * judged by. Plain JS on purpose: the engine loads this file in Node without
  * a TS transform, so it must not import from src/.
@@ -54,11 +54,11 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Can I export my data?',
-    a: 'Yes. A JSON export of the prompt library lives in Settings, and the same screen imports a backup back in — merging by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive.',
+    a: 'Yes. A JSON export of the prompt library lives in Settings, and the same screen imports a backup back in - merging by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive.',
   },
   {
     q: 'Is Gistory open source?',
-    a: 'Yes — the full app, relay, and sync engine are on GitHub. The sync engine is also published separately as the gistory-sync package on npm.',
+    a: 'Yes - the full app, relay, and sync engine are on GitHub. The sync engine is also published separately as the gistory-sync package on npm.',
   },
 ]
 
@@ -78,7 +78,7 @@ export default {
     width: 1200,
     height: 630,
     type: 'image/png',
-    alt: 'Gistory — every prompt you write, kept, found, and filled in.',
+    alt: 'Gistory - every prompt you write, kept, found, and filled in.',
   },
 
   appLayoutPath: '/src/AppLayout.tsx',
@@ -89,7 +89,7 @@ export default {
       priority: '1.0',
       changefreq: 'monthly',
       meta: {
-        title: 'Gistory — every prompt you write, kept, found, and filled in',
+        title: 'Gistory - every prompt you write, kept, found, and filled in',
         description:
           'Gistory is a prompt manager and AI prompt library with variable templates, tags, projects, forked variants, one-time secrets, and encrypted multi-device sync.',
       },
@@ -170,7 +170,7 @@ export default {
           acceptedAnswer: { '@type': 'Answer', text: item.a },
         })),
       },
-      // Site ownership: Gistory is authored by Creadev.org — shipped as the
+      // Site ownership: Gistory is authored by Creadev.org - shipped as the
       // founder Person on the Organization block, matching the owner
       // relationship the project is documented under.
       {
@@ -193,7 +193,7 @@ export default {
 
   notFound: {
     heading: 'Page not found',
-    body: "That page doesn't exist — the link may be mistyped, or the page moved. Everything in Gistory starts at the home page; the app itself lives under hash routes.",
+    body: "That page doesn't exist - the link may be mistyped, or the page moved. Everything in Gistory starts at the home page; the app itself lives under hash routes.",
     primaryCta: { label: 'Back to Gistory', href: '/' },
   },
 }

@@ -10,8 +10,8 @@ nav_order: 4
 
 A one-time secret is a link that works once. You write text, attach images, and
 send the link. The recipient opens it, the payload decrypts in their browser,
-and the relay burns the stored bytes. A second open gets a plain "already
-revealed" page.
+and the relay burns the stored bytes. A second open gets a plain “already
+revealed” page.
 
 The URL key never reaches the server. The link looks like this:
 
@@ -59,7 +59,7 @@ cost of the service:
 | Creates per day | 25 | 500 |
 | Upload bytes per day | 150 MiB | 1 GiB |
 
-"Active" means not yet revealed, revoked, or expired. A reveal frees the active
+“Active” means not yet revealed, revoked, or expired. A reveal frees the active
 slot and the stored bytes. The **daily** counters do not refill when a secret is
 revealed or deleted: otherwise a client could delete and recreate forever and
 the daily budget would mean nothing. Those counters live in an append-only
@@ -92,11 +92,11 @@ npx gistory-sync secrets open 'https://gistory.example/s/<id>#k=<url-key>'
 
 Options:
 
-- `--password[=<value>]` — password for the secret; prompts when omitted
-- `--output-dir <dir>` — where image files are written (default: `.`)
-- `--json` — machine-readable result envelope
-- `--base-url <url>` — relay origin override
-- `GISTORY_SECRET_PASSWORD` — password fallback
+- `--password[=<value>]` - password for the secret; prompts when omitted
+- `--output-dir <dir>` - where image files are written (default: `.`)
+- `--json` - machine-readable result envelope
+- `--base-url <url>` - relay origin override
+- `GISTORY_SECRET_PASSWORD` - password fallback
 
 Exit codes are part of the contract:
 

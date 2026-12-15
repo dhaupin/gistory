@@ -177,6 +177,12 @@ jobs:
       - name: Baked-tree audit (poststruct)
         run: npm run audit:html
 
+      # The audit's settings are part of the gate: dashes fail, docs source is
+      # in scope, and the prose packs are armed. This battery reds if a future
+      # edit silences the rule that let 103 dashes ship.
+      - name: Poststruct config guard
+        run: node --test test/poststruct-config.test.cjs
+
       # The struct-family self-audit legs for THIS repo: EYES-ART
       # (eyestruct raster-gates the horcrux stones + favicon), and EYES-MEM
       # (the committed labs/.eyes/ ledger: 0 unexplained drift, all rows

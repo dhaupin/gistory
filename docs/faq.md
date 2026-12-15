@@ -8,7 +8,7 @@ nav_order: 7
 
 # FAQ
 
-The same answers ship as FAQPage structured data on the product home page — one answer per question, everywhere.
+The same answers ship as FAQPage structured data on the product home page - one answer per question, everywhere.
 
 ## Accounts and data
 
@@ -73,7 +73,7 @@ issues Pro access as a code.
 ## Using Gistory
 
 <details>
-<summary>How does {{ '{{' }}variable{{ '}}' }} template filling work?</summary>
+<summary>How does variable template filling work?</summary>
 Write a prompt with placeholders, then copy it. Gistory opens a small form
 with one field per placeholder and puts the filled prompt on your clipboard.
 </details>
@@ -88,13 +88,13 @@ the whole chain.
 <details>
 <summary>Can I export my data?</summary>
 Yes. A JSON export of the prompt library lives in Settings, and the same
-screen imports a backup back in — merging by id rather than duplicating. The
+screen imports a backup back in - merging by id rather than duplicating. The
 one-time-secret creator registry syncs with the chain and is not in that archive.
 </details>
 
 <details>
 <summary>Is Gistory open source?</summary>
-Yes — the app, relay, and sync engine are on
+Yes - the app, relay, and sync engine are on
 [GitHub](https://github.com/dhaupin/gistory), and the sync engine is also
 published separately as the
 [gistory-sync](https://www.npmjs.com/package/gistory-sync) package on npm.

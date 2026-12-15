@@ -1,23 +1,40 @@
-// poststruct.config.js — audit the BAKED tree, after prestruct and the build.
+// poststruct.config.js — audit the BAKED tree and the docs source prose.
 //
 // prestruct owns SEO before the build; poststruct owns the artifact that
-// actually ships. This config is deliberately narrow: it turns off two rules
-// that describe another house voice, pins the warning budget so a new warning
-// is a CI finding, and moves the docs frontmatter contract into poststruct's
-// frontmatter module (the rest of scripts/check-docs.mjs — nav, internal
-// links, the single-h1 and url contract — still needs the source tree).
+// actually ships. `language.textDirs` extends the prose module to the Jekyll
+// source under docs/, so the docs site is held to the same dash and voice
+// rules as the baked pages. The prose and negative-echo packs are armed from
+// the installed poststruct tarball (packs are loaded by path; nothing is
+// downloaded).
 export default {
   dir: 'dist',
 
+  language: {
+    textDirs: ['docs'],
+  },
+
   checks: {
-    // Gistory's house voice uses em dashes. The family default bans them, but
-    // that is a taste rule, not an artifact defect; the rest of the language
-    // module (markup leaks, cliches, lorem ipsum) stays armed.
-    'language/dash-class': 'off',
+    // The family default is fail; state it here because this repo once
+    // silenced it for a house voice that used em dashes.
+    'language/dash-class': 'fail',
     // `#/` is the app's hash route, not an in-page fragment. The links module
     // correctly flags a missing anchor; every landing nav link is a route.
     'links/anchor-missing': 'off',
+    // Markdown inline code is replaced with a single space by the prose
+    // extractor, so a table cell like `| bun run typecheck |` reads as
+    // " - ,". The rule is a real typo check on rendered prose, but the
+    // source tree's code spans make it fire on valid Markdown.
+    'language/space-before-punct': 'off',
+    // docs/ deliberately names source files and npm commands in prose
+    // (`scripts/check-docs.mjs`, `npm run lint:docs`); the rule is meant for
+    // shipped marketing copy, not the docs runbook.
+    'language/code-residue': 'off',
   },
+
+  packs: [
+    'node_modules/poststruct/packs/public/prose',
+    'node_modules/poststruct/packs/public/voice-negative-echo',
+  ],
 
   // The tree is clean: og:image companions, description lengths, and skip
   // links are fixed. Any new warning fails the audit.

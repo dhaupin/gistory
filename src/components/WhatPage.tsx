@@ -43,7 +43,7 @@ export default function WhatPage() {
         <p>
           Tags, projects, drag ordering, pinned threads, and forked variants keep a
           growing library navigable. Search covers everything, and usage tracking
-          surfaces the prompts you actually reach for.
+          surfaces the prompts you reach for.
         </p>
 
         <h2>The sync</h2>

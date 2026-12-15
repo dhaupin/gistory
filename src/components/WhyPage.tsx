@@ -29,7 +29,7 @@ export default function WhyPage() {
           A chat window forgets nothing but finds nothing: scrolling back through
           months of messages is not a library. Notes apps store the text but know
           nothing about <code>{'{{variables}}'}</code>, so every reuse is a manual
-          find-and-replace. Neither is built for the moment you actually want the
+          find-and-replace. Neither is built for the moment you want the
           prompt.
         </p>
 

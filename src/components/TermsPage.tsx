@@ -1,4 +1,4 @@
-// TermsPage — "/terms", prerendered for SEO.
+// TermsPage - "/terms", prerendered for SEO.
 //
 // In the AppLayout graph, so it renders in Node during prerender: static
 // content only, no browser APIs at render time.
@@ -25,7 +25,7 @@ export default function TermsPage() {
         <p>
           Gistory is a browser-based tool for storing, organizing, and reusing text
           prompts. It runs in your browser, can store data in your browser's local
-          storage, and can replicate that data — encrypted — across your own devices
+          storage, and can replicate that data - encrypted - across your own devices
           through the Service's relay infrastructure. It also creates one-time
           secrets: text and images encrypted in your browser and delivered through a
           link that burns on Reveal.
@@ -44,7 +44,7 @@ export default function TermsPage() {
             are encrypted with a random file key; the Service stores the wrapped key
             and ciphertext without the ability to decrypt either. You are responsible
             for your passphrase and for secret passwords: they never leave your
-            devices, and there is no reset — losing them means losing access to the
+            devices, and there is no reset - losing them means losing access to the
             protected data.
           </li>
           <li>
@@ -73,9 +73,9 @@ export default function TermsPage() {
         <h2>3. Acceptable use</h2>
         <ul>
           <li>Do not use the Service to store or distribute content that is unlawful where you live.</li>
-          <li>Do not attempt to access, modify, or disrupt other users' data, sync chains, one-time secrets, or the relay infrastructure.</li>
+          <li>Do not attempt to access, modify, or interfere with other users' data, sync chains, one-time secrets, or the relay infrastructure.</li>
           <li>Do not use the relay as a general-purpose message queue or file store. The one-time-secret feature is the supported way to send a temporary payload, and its caps are part of the Service.</li>
-          <li>Automated abuse — flooding the relay, enumerating chain ids, guessing write secrets or one-time-secret keys — is prohibited and will be rate-limited or blocked.</li>
+          <li>Automated abuse - flooding the relay, enumerating chain ids, guessing write secrets or one-time-secret keys - is prohibited and will be rate-limited or blocked.</li>
         </ul>
 
         <h2>4. Availability, tiers, and changes</h2>

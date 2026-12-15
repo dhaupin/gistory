@@ -1,4 +1,4 @@
-// Lander — the public homepage at "/", prerendered for SEO.
+// Lander - the public homepage at "/", prerendered for SEO.
 //
 // This component is in the AppLayout graph, which the prestruct engine renders
 // in Node: no window/localStorage at render time, no browser-only imports.
@@ -6,7 +6,7 @@
 // running JavaScript. The FAQ accordion is native <details>/<summary> on
 // purpose: the answers sit in the prerendered HTML regardless of JS state, so
 // crawlers and screen readers see every Q&A while users still get the
-// collapsible — and both read from ssr.config.js's FAQ_ITEMS, the same list
+// collapsible - and both read from ssr.config.js's FAQ_ITEMS, the same list
 // the FAQPage JSON-LD emits, so the schema can't drift from the page.
 
 import { useEffect } from 'react'
@@ -16,9 +16,9 @@ import Footer from './Footer'
 import SiteNav from './SiteNav'
 
 // One real prompt sample for the Prism treatment (see the effect inside the
-// component) — a template literal so the {{placeholders}} survive JSX and the
+// component) - a template literal so the {{placeholders}} survive JSX and the
 // prerender byte for byte. Kept out of the step body: users copy it.
-const FILL_EXAMPLE = `# weekly digest — one thread
+const FILL_EXAMPLE = `# weekly digest - one thread
 repos: {{repos}}
 tone: {{tone}}
 ---
@@ -29,7 +29,7 @@ const FEATURES = [
   {
     icon: <Copy size={18} />,
     title: 'Copy prompts filled in',
-    body: 'Write a prompt with variable placeholders once. Copying it opens a fill-in dialog, so the prompt arrives in your AI chat ready to run — no manual find-and-replace.',
+    body: 'Write a prompt with variable placeholders once. Copying it opens a fill-in dialog, so the prompt arrives in your AI chat ready to run - no manual find-and-replace.',
   },
   {
     icon: <Cloud size={18} />,
@@ -44,12 +44,12 @@ const FEATURES = [
   {
     icon: <GitFork size={18} />,
     title: 'Fork and iterate',
-    body: 'Any prompt can be forked into a child copy — original stays put, the variant gets its own id and version, and both stay linked so you can trace lineage.',
+    body: 'Any prompt can be forked into a child copy - original stays put, the variant gets its own id and version, and both stay linked so you can trace lineage.',
   },
   {
     icon: <Share2 size={18} />,
     title: 'Share once, then it burns',
-    body: 'Send a prompt or screenshots as a one-time link. The URL key stays in the fragment, the relay never receives it, and the payload is destroyed on Reveal — not on the first visit.',
+    body: 'Send a prompt or screenshots as a one-time link. The URL key stays in the fragment, the relay never receives it, and the payload is destroyed on Reveal - not on the first visit.',
   },
   {
     icon: <FileClock size={18} />,
@@ -66,7 +66,7 @@ const FEATURES = [
 const STEPS = [
   {
     title: 'Write or paste your prompt',
-    body: 'A thread holds one prompt — or a whole conversation of variations. Mark drafts, archive the retired ones, pin the workhorses to the top.',
+    body: 'A thread holds one prompt - or a whole conversation of variations. Mark drafts, archive the retired ones, pin the workhorses to the top.',
   },
   {
     title: 'Fill the variables, copy, run',
@@ -74,13 +74,13 @@ const STEPS = [
   },
   {
     title: 'Sync everywhere, own the data',
-    body: 'Pair phones and laptops with a QR code. Export your prompt library as JSON any time from Settings — it is never locked in.',
+    body: 'Pair phones and laptops with a QR code. Export your prompt library as JSON any time from Settings - it is never locked in.',
   },
 ]
 
 export default function Lander() {
   // Progressive code styling: Prism (the same prestruct docs carry) highlights
-  // the sample block and every slab gets a copy button — browser-only, so the
+  // the sample block and every slab gets a copy button - browser-only, so the
   // prerendered HTML crawlers see is untouched and Node never sees Prism.
   // Deliberately scoped to .lander: the app shell (ThreadView <pre>) must not
   // get CDN scripts or syntax colors on user prompt text.
@@ -175,11 +175,11 @@ export default function Lander() {
         <p className="lander-sub">
           Gistory is a personal prompt manager and AI prompt library. Write a prompt
           once, tag it, find it in a keystroke, and copy it with the variables filled
-          in — reuse it anywhere you chat or build. Sync is end-to-end encrypted: the
+          in - reuse it anywhere you chat or build. Sync is end-to-end encrypted: the
           server stores ciphertext it cannot read.
         </p>
         <div className="lander-actions">
-          <a href="#/" className="btn btn-primary">Open Gistory — it's free</a>
+          <a href="#/" className="btn btn-primary">Open Gistory - it's free</a>
           <a href="#features" className="btn btn-secondary">See what it does</a>
         </div>
         <ul className="lander-checks">
@@ -216,7 +216,7 @@ export default function Lander() {
           ))}
         </ol>
         <div className="lander-example">
-          <p className="lander-example-hint">What one thread reads like — copy it filled in:</p>
+          <p className="lander-example-hint">What one thread reads like - copy it filled in:</p>
           <pre><code className="language-yaml">{FILL_EXAMPLE}</code></pre>
         </div>
       </section>

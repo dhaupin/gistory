@@ -24,16 +24,16 @@ for the container format, free/Pro caps, and the CLI exit-code contract.
 ## Threads, projects, tags
 
 - A **thread** is one prompt (or an explicit variation history). Threads can be draft, active, or archived; archived ones disappear from default views.
-- **Projects** are the heavier grouping — the sidebar's collapsible groups.
+- **Projects** are the heavier grouping - the sidebar's collapsible groups.
 - **Tags** are the lighter one. Tag anything, filter by tag from the header's search row.
 
 ## Forking and lineage
 
-Fork copies a prompt into a child thread with its own id and version. The parent is untouched, and the fork links back, so iterating on "the prompt that worked" never destroys the version that worked first.
+Fork copies a prompt into a child thread with its own id and version. The parent is untouched, and the fork links back, so iterating on “the prompt that worked” never destroys the version that worked first.
 
 ## Arrangement that syncs
 
-Pin, drag-reorder, and collapse — every arranged surface (home board, projects grid, thread messages, sidebar groups) supports all three, and your arrangement ships inside the normal sync payload as its own view state. A reorder from your phone and a rename on your laptop can never overwrite each other: the two live in different sync keys, so a drag only rewrites the ordering entry while a rename only rewrites the thread entry.
+Pin, drag-reorder, and collapse - every arranged surface (home board, projects grid, thread messages, sidebar groups) supports all three, and your arrangement ships inside the normal sync payload as its own view state. A reorder from your phone and a rename on your laptop can never overwrite each other: the two live in different sync keys, so a drag only rewrites the ordering entry while a rename only rewrites the thread entry.
 
 ## Find it in a keystroke
 
@@ -42,14 +42,14 @@ Pin, drag-reorder, and collapse — every arranged surface (home board, projects
 
 ## Timestamps you can trace
 
-Every thread and message carries created/edited times rendered in whatever time zone you pick in Settings, synced in the payload — so a prompt can be matched back to the conversation that produced it.
+Every thread and message carries created/edited times rendered in whatever time zone you pick in Settings, synced in the payload - so a prompt can be matched back to the conversation that produced it.
 
 ## Archive, trash, drafts
 
 - **Archive** retires a prompt without losing it.
-- **Delete** is permanent. The recently-deleted page is a synced record of what went away, not a restore. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere — while a newer edit on another device can still beat the delete, per merge rules.
+- **Delete** is permanent. The recently-deleted page is a synced record of what went away, not a restore. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere - while a newer edit on another device can still beat the delete, per merge rules.
 - **Draft stamps** live locally on your device while you type, so an interrupted edit is never lost even mid-sync.
 
 ## Import / export
 
-Settings → Export writes a JSON archive of threads, projects, messages, variables, and view state. Import merges by id — re-importing the same backup never duplicates rows — and honors local tombstones so importing an older backup does not resurrect what you deleted. The creator registry for one-time secrets syncs with the chain and is not part of the JSON archive.
+Settings → Export writes a JSON archive of threads, projects, messages, variables, and view state. Import merges by id - re-importing the same backup never duplicates rows - and honors local tombstones so importing an older backup does not resurrect what you deleted. The creator registry for one-time secrets syncs with the chain and is not part of the JSON archive.

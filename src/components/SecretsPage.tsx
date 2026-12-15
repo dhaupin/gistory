@@ -125,7 +125,7 @@ const EXPIRY_OPTIONS = [
 ] as const
 
 function formatWhen(ts: number | null | undefined): string {
-  if (!ts) return '—'
+  if (!ts) return '-'
   const delta = ts - Date.now()
   if (delta <= 0) return 'expired'
   if (delta < 60 * 60_000) return `in ${Math.max(1, Math.round(delta / 60_000))}m`
@@ -772,7 +772,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
             {createdUrl && (
               <div className="secrets-created">
                 <p>
-                  <ShieldCheck size={16} aria-hidden="true" /> Created. Copy the link now — the key is
+                  <ShieldCheck size={16} aria-hidden="true" /> Created. Copy the link now - the key is
                   not stored on the relay.
                 </p>
                 <div className="secrets-link-row">

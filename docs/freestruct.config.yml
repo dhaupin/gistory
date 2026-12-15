@@ -1,4 +1,4 @@
-# Site configuration — freestruct post-build SEO layer for docs/_site.
+# Site configuration - freestruct post-build SEO layer for docs/_site.
 # Shipped via the init kit; filled in for gistory.
 site:
   name: Gistory Docs
@@ -8,7 +8,7 @@ site:
     filling and end-to-end encrypted sync.
 
 # Author identity: ships as a schema.org Person under "founder" on the
-# injected Organization JSON-LD block — the same ownership shape the product
+# injected Organization JSON-LD block - the same ownership shape the product
 # site carries.
 author:
   name: Creadev.org
@@ -18,12 +18,12 @@ author:
 # Organization + WebSite blocks (missing-only gate keeps pages that arrive
 # with their own ld+json untouched).
 jsonLd:
-  - "@type": Person
+  - '@type': Person
     name: dhaupin
     url: https://github.com/dhaupin
     jobTitle: Gistory maintainer
 
-# Open Graph — rendered by scripts/build-og.mjs (Liberation Sans via resvg).
+# Open Graph - rendered by scripts/build-og.mjs (Liberation Sans via resvg).
 og:
   image: /og-image.png
   type: website

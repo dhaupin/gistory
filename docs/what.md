@@ -22,7 +22,7 @@ Prompts carry `{{variable}}` placeholders. Copying a prompt opens a fill-in form
 
 ## The organization
 
-Tags, projects, drag ordering, pinned threads, and forked variants keep a growing library navigable. Search covers everything, and usage tracking surfaces the prompts you actually reach for.
+Tags, projects, drag ordering, pinned threads, and forked variants keep a growing library navigable. Search covers everything, and usage tracking surfaces the prompts you reach for.
 
 ## The sync
 
