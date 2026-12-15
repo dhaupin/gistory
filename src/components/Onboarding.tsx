@@ -53,7 +53,7 @@ export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, 
             <h3 className="onboarding-title">Welcome to Gistory</h3>
             <p className="onboarding-body">
               Keep every prompt in one place: write it once, find it fast, copy it filled.
-              Everything lives on this device until you turn on sync — then it is
+              Everything lives on this device until you turn on sync. Then it is
               end-to-end encrypted across yours.
             </p>
             <div className="onboarding-actions">
@@ -87,7 +87,7 @@ export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, 
               <>
                 <p className="onboarding-body">
                   A thread holds one prompt (or a whole conversation of variations).
-                  Name it — you can rename it any time.
+                  Name it. You can rename it any time.
                 </p>
                 <input
                   className="input-name onboarding-input"
@@ -120,7 +120,7 @@ export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, 
             <h3 className="onboarding-title"><Cloud size={18} /> Sync across your devices</h3>
             <p className="onboarding-body">
               Sync uses one passphrase plus a pairing code. The passphrase never leaves
-              your devices — the server only stores encrypted data, so pick something
+              your devices. The server only stores encrypted data, so pick something
               memorable: there is no reset.
             </p>
             <p className="onboarding-body">

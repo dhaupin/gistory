@@ -47,7 +47,7 @@ export default function TrashPage({ deleted, onBack }: TrashPageProps) {
 
       <p className="empty-text trash-explainer">
         Deleting is permanent: the removal syncs to every device, and no device keeps
-        the deleted content. This log — synced with the rest of your data — is the
+        the deleted content. This log, synced with the rest of your data, is the
         record of what went away, so an empty board always has an explanation.
       </p>
 

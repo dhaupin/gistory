@@ -545,7 +545,7 @@ Every family project publishes to npm; the project's own surfaces did not always
 
 ### 2026-12-14 (cont.) - session: poststruct gets its teeth back
 
-- **The dash rule.** `language/dash-class` had been `off` because the house voice used em dashes. That left the audit green while 103 dashes shipped. It is `fail` again, and every em dash in the baked pages and the docs source is replaced with a spaced hyphen (the docs already used that shape).
+- **The dash rule.** `language/dash-class` had been `off` because the house voice used em dashes. That left the audit green while 103 dashes shipped. It is `fail` again, and every em dash in the baked pages, the docs source, and the app's user-facing copy is replaced with punctuation or a spaced hyphen (the docs already used that shape).
 - **Docs in scope.** `language.textDirs: ['docs']` brings the Jekyll source under the language module. The FAQ mustache leak is gone, the docs prose quotes are typographic, and the YAML configs no longer carry straight double quotes.
 - **Packs armed.** `prose` (emoji, cliches, shout caps, straight quotes, filler) and `voice-negative-echo` load from the installed poststruct tarball. The shape packs are not check-profile packs and need a host `moduleCtx`, so they stay out of this audit.
 - **Named exceptions.** `language/space-before-punct` is off because Markdown inline code becomes a space in the prose view, and `language/code-residue` is off because docs legitimately name files and npm commands.

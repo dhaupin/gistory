@@ -96,7 +96,7 @@ export default function VariablesManager({
         <div className="variables-explainer">
           <p>
             <code>{'{{placeholders}}'}</code> in prompts turn into a fill-in form when
-            you copy. Save their values here and every copy pre-fills — global ones
+            you copy. Save their values here and every copy pre-fills. Global ones
             apply to all prompts, thread ones only to that thread.
           </p>
         </div>

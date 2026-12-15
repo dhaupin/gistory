@@ -60,7 +60,7 @@ function SyncChip({ sync, onClick }: { sync: SyncChipState; onClick: () => void 
     <button
       className={`sync-chip${sync.status === 'error' ? ' bad' : ''}`}
       onClick={onClick}
-      title="Sync status — open settings"
+      title="Sync status: open settings"
       aria-label={`Sync status: ${label}. Open settings.`}
     >
       {sync.status === 'syncing' ? (
@@ -96,7 +96,7 @@ export default function Header({
             className="logo-home"
             onClick={onHomeClick}
             title="Gistory home"
-            aria-label="Gistory — go to the home page"
+            aria-label="Gistory home page"
           >
             {title}
           </button>

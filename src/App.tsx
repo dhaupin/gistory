@@ -554,7 +554,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       // A device paired before write auth holds no secret: a token minted here
       // could only ever read, and the claim path that used to upgrade such a
       // device is gone. Re-enabling sync creates a fresh, secured chain.
-      throw new Error('This device cannot mint a pairing code — turn sync off and on again to create a fresh chain.')
+      throw new Error('This device cannot mint a pairing code. Turn sync off and on again to create a fresh chain.')
     }
     return pairingTokenFromChain(chain, secret)
   }

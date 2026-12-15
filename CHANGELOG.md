@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed (2026-12-14): poststruct now guards dashes, docs source, and prose packs
 
-- **The dash rule is back on.** `language/dash-class` was `off` because the house voice used em dashes; the audit was green while 103 em dashes shipped. It is `fail` again, and the 28 baked-page and 75 docs-source dashes are gone.
+- **The dash rule is back on.** `language/dash-class` was `off` because the house voice used em dashes; the audit was green while 103 em dashes shipped. It is `fail` again, and the 28 baked-page and 75 docs-source dashes are gone, along with the em dashes in the app's user-facing copy.
 - **Docs source is in scope.** `language.textDirs: ['docs']` puts the Jekyll source under the same language module as the baked pages, so a dash or a cliche in `docs/*.md` fails the audit before the docs deploy.
 - **The prose packs are armed.** `packs:` loads `poststruct/packs/public/prose` (emoji, cliches, shout caps, straight quotes, filler words) and `voice-negative-echo`. The shape packs are not check-profile packs and need a host `moduleCtx`, so they are not armed here.
 - **Two source-only false positives are named.** `language/space-before-punct` fires when the prose extractor replaces Markdown inline code with a space, and `language/code-residue` fires on docs that legitimately name files and npm commands. Both are `off` with the reason in the config.

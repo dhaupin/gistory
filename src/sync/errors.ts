@@ -20,8 +20,8 @@ export function errorMessage(err: unknown): string {
   if (err instanceof SyncError && err.throttled) {
     const wait = err.retryAfterMs ? Math.max(Math.round(err.retryAfterMs / 1000), 1) : null
     return wait
-      ? `Sync is busy right now — changes are saved locally and will upload in about ${wait}s.`
-      : 'Sync is busy right now — changes are saved locally and will upload shortly.'
+      ? `Sync is busy right now. Changes are saved locally and will upload in about ${wait}s.`
+      : 'Sync is busy right now. Changes are saved locally and will upload shortly.'
   }
 
   // A device paired with a pre-write-auth code: it can pull, but every push is
@@ -87,7 +87,7 @@ export function describeDecryptFailures(input: DecryptFailureInput): string {
   const okOther = Object.entries(okBy).filter(([id]) => id !== myDeviceId)
 
   if (failingPeers.length === 0) {
-    return `${failures} change(s) could not be decrypted — this chain has content this device cannot read. Turn sync off and re-join with the chain's passphrase.`
+    return `${failures} change(s) could not be decrypted. This chain has content this device cannot read. Turn sync off and re-join with the chain's passphrase.`
   }
 
   const known = (id: string): boolean => devices.some(d => d.id === id)
@@ -99,23 +99,23 @@ export function describeDecryptFailures(input: DecryptFailureInput): string {
   if (foreign.length > 0) {
     const who = foreign.map(([id]) => senderLabel(id, devices)).join(', ')
     const counts = foreign.reduce((sum, [, n]) => sum + n, 0)
-    return `${counts} change(s) from ${who} could not be decrypted — written outside this chain's shared key. If you don't recognize ${foreign.length === 1 ? 'that device' : 'those devices'}, someone with your chain id may have tampered with the chain; rotate it in Settings (turn sync off, back on, re-pair your devices).`
+    return `${counts} change(s) from ${who} could not be decrypted. Written outside this chain's shared key. If you don't recognize ${foreign.length === 1 ? 'that device' : 'those devices'}, someone with your chain id may have tampered with the chain; rotate it in Settings (turn sync off, back on, re-pair your devices).`
   }
 
   // Nobody else ever decrypted: this device is the mismatched key.
   if (okOther.length === 0) {
-    return `${failures} change(s) could not be decrypted — this device is out of key with the rest of the chain. Most often a stale cached app version, or a passphrase variant from when it paired. Hard-reload this device so it runs the current version; if that doesn't help, turn sync off here and re-join the chain with the same passphrase your other devices use.`
+    return `${failures} change(s) could not be decrypted. This device is out of key with the rest of the chain. Most often a stale cached app version, or a passphrase variant from when it paired. Hard-reload this device so it runs the current version; if that doesn't help, turn sync off here and re-join the chain with the same passphrase your other devices use.`
   }
 
   // Some peers read cleanly, some fail: the failing sender is the odd key out.
   if (failingPeers.length === 1) {
     const [id, count] = failingPeers[0]
     const label = id === 'unknown' ? 'a device it cannot identify' : senderLabel(id, devices)
-    return `${count} change(s) from ${label} could not be decrypted — that device is writing with a different key than the rest of the chain. Hard-reload THAT device so it runs the current version; if it still reports errors, turn sync off there and re-join this chain with the chain's passphrase. Your other devices' changes still sync meanwhile.`
+    return `${count} change(s) from ${label} could not be decrypted. That device is writing with a different key than the rest of the chain. Hard-reload THAT device so it runs the current version; if it still reports errors, turn sync off there and re-join this chain with the chain's passphrase. Your other devices' changes still sync meanwhile.`
   }
 
   const list = failingPeers
     .map(([id, n]) => `${n} from ${id === 'unknown' ? 'an unidentified device' : senderLabel(id, devices)}`)
     .join(', ')
-  return `${failures} change(s) could not be decrypted (${list}) — those devices are writing with a different key than this one. Hard-reload them so they run the current version; if it persists, re-join the chain there with the chain's passphrase. Your other changes still sync meanwhile.`
+  return `${failures} change(s) could not be decrypted (${list}). Those devices are writing with a different key than this one. Hard-reload them so they run the current version; if it persists, re-join the chain there with the chain's passphrase. Your other changes still sync meanwhile.`
 }

@@ -245,7 +245,7 @@ function SyncSettings(props: SettingsProps) {
         <div className="sync-setup">
           <p className="setting-desc">
             Sync uses one passphrase plus a pairing code. The passphrase never leaves
-            your devices — the server only stores encrypted data.
+            your devices. The server only stores encrypted data.
           </p>
 
           <div className="sync-mode-tabs">
@@ -312,7 +312,7 @@ function SyncSettings(props: SettingsProps) {
             <Link size={14} />
             <span>
               {mode === 'create'
-                ? 'Use a memorable phrase — you will need it on every device. Only create a chain on your first device; on every other device choose "Join with a code" so it connects to this one.'
+                ? 'Use a memorable phrase. You will need it on every device. Only create a chain on your first device; on every other device choose "Join with a code" so it connects to this one.'
                 : 'Scan (or paste) the pairing code shown on a device already in the chain, then enter the same passphrase.'}
             </span>
           </div>
@@ -466,7 +466,7 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
         <h3>Background sync</h3>
         <p className="setting-desc">
           Receive other devices' changes within seconds, even when no tab is open.
-          Uses web push. Silent by default — opt in to a “N new messages” notice
+          Uses web push. Silent by default. Opt in to a “N new messages” notice
           below once it is on.
         </p>
       </div>
@@ -721,7 +721,7 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
       // Claude data exports — convertImport sniffs the shape.
       const converted = convertImport(JSON.parse(text))
       if (!converted) {
-        setImportStatus('Error: Unsupported file format — expected a Gistory, ChatGPT, or Claude export')
+        setImportStatus('Error: Unsupported file format. Expected a Gistory, ChatGPT, or Claude export')
         return
       }
       // Hand the snapshot to the app, which owns the state and the
@@ -732,7 +732,7 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
         converted.format === 'chatgpt' ? 'ChatGPT export'
         : converted.format === 'claude' ? 'Claude export'
         : 'Gistory snapshot'
-      setImportStatus(`Imported ${(converted.data.threads || []).length} thread(s), ${(converted.data.projects || []).length} project(s) — ${label}`)
+      setImportStatus(`Imported ${(converted.data.threads || []).length} thread(s), ${(converted.data.projects || []).length} project(s). ${label}`)
       // Keep the export dropdowns in step with what was just imported.
       setTimeout(reloadLists, 0)
     } catch {
@@ -751,7 +751,7 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
             {lastExport
               ? 'Last full backup was over two weeks ago. '
               : 'No full backup yet. '}
-            Sync keeps only the newest 5 snapshots per chain — download a backup to be safe.
+            Sync keeps only the newest 5 snapshots per chain. Download a backup to be safe.
           </span>
           <button
             className="btn-icon"

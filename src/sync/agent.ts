@@ -647,7 +647,7 @@ export class SyncAgent {
     try {
       response = await fetch(`${this.baseUrl}${path}`, init)
     } catch {
-      throw new SyncError('Cannot reach the sync server — are you offline?', 0)
+      throw new SyncError('Cannot reach the sync server. Are you offline?', 0)
     }
 
     const text = await response.text()

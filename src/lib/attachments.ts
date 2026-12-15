@@ -185,7 +185,7 @@ export async function replicateMissingAttachments(
   for (const [id, meta] of metas) {
     if (await have(id)) continue
     if (budget <= 0) {
-      stats.failed.push({ id, reason: 'budget exceeded — picked up on a later pass' })
+      stats.failed.push({ id, reason: 'budget exceeded; picked up on a later pass' })
       continue
     }
     budget--
