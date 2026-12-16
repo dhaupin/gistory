@@ -486,7 +486,9 @@ someone else. Passkeys replace that trust-on-first-use with a public-key proof.
   `secrets.creator_subject`, `secret_usage.subject`, and
   `secret_entitlements.subject`. The old token keeps working and now resolves
   to the account. A token that is never linked remains readable until its own
-  expiry; there is no implicit subject rewrite.
+  expiry; there is no implicit subject rewrite. The desk's legacy card accepts
+  a link code, so an old device can fold into an existing account instead of
+  only creating a new one.
 - **The unauthenticated passkey routes are throttled.** Options and verify draw
   `passkeyOptions`/`passkeyVerify` (30/min per edge IP); enrollment draws
   `secretEnroll` (10/min); link-code minting and legacy linking draw
@@ -501,6 +503,11 @@ someone else. Passkeys replace that trust-on-first-use with a public-key proof.
   a session for the row it did not write. `storePasskey` now returns whether
   `INSERT OR IGNORE ... RETURNING` produced a row; `affectedRows` is the shared
   reader for `meta.changes` with a test-double fallback.
+- **A missing passkey row is not every 401.** Login verify answers an unknown
+  credential with `code: unknown_passkey`; the client re-registers only for
+  that code (or a 404), never for a cancelled prompt, a wrong credential, a
+  wrong origin, or a replayed sign count. Treating every 401 as "the server
+  forgot this credential" silently created a second account.
 - **Crashtest enrolls through the real passkey routes.** `crashtest/synthetic-webauthn.ts`
   supplies a synthetic P-256 authenticator; `secretFixtureEnroll` runs the real
   registration, session exchange, and `/api/secrets/enroll` path, so the secrets
@@ -586,6 +593,7 @@ Rules worth keeping:
 | `src/lib/passkeys.ts` | Browser credential creation/assertion and credential-id storage |
 | `migrations/0008_passkeys.sql` | `passkeys`, `passkey_challenges`, `passkey_sessions` |
 | `migrations/0009_passkey_accounts.sql` | `passkeys.account_id`, challenge account binding, link codes |
+| `migrations/0010_passkey_link_code_account.sql` | per-account link-code cap index |
 | `crashtest/synthetic-webauthn.ts` | Synthetic P-256 authenticator for real passkey routes in crashtest |
 | `tests/passkey-smoke.ts` | Synthetic WebAuthn registration/assertion against real routes + SQLite (ES256 + RS256, UV/origin/RP/challenge/session, account links) |
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |

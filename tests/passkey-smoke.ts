@@ -16,6 +16,7 @@ import { onRequestPost as loginVerifyPost } from '../functions/api/passkey/login
 import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
 import { onRequestPost as linkCodePost } from '../functions/api/passkey/link/code'
 import { base64Url, fromBase64Url, rawEcdsaToDer } from '../functions/_shared/passkeys'
+import { hashToken } from '../functions/_shared/secrets'
 
 let passed = 0
 const failures: string[] = []
@@ -469,7 +470,12 @@ const unknown = await call(loginVerifyPost, '/api/passkey/login/verify', {
   challengeId: unknownOptions.challengeId,
   credential: await assertionCredential(bob, optionChallenge(unknownOptions), 1),
 })
-check('an unknown credential is refused', unknown.status === 401, String(unknown.status))
+const unknownBody = await unknown.json()
+check(
+  'an unknown credential is refused with a distinct code',
+  unknown.status === 401 && unknownBody.code === 'unknown_passkey',
+  `${unknown.status} ${unknownBody.code}`,
+)
 
 // --- exchange -----------------------------------------------------------------
 
@@ -570,6 +576,10 @@ const noProofVerify = await call(registerVerifyPost, '/api/passkey/register/veri
 })
 check('an account-bound challenge needs the account or link code', noProofVerify.status === 401, String(noProofVerify.status))
 
+const unauthCode = await call(linkCodePost, '/api/passkey/link/code', {})
+check('link-code minting needs an account bearer', unauthCode.status === 401, String(unauthCode.status))
+const invalidTokenCode = await callAuth(linkCodePost, '/api/passkey/link/code', {}, 'not-a-real-token')
+check('link-code minting refuses an invalid bearer', invalidTokenCode.status === 401, String(invalidTokenCode.status))
 const codeResponse = await callAuth(linkCodePost, '/api/passkey/link/code', {}, aliceToken)
 const codeBody = await codeResponse.json()
 check('an authenticated account can mint a one-time link code', codeResponse.status === 200 && typeof codeBody.code === 'string', String(codeResponse.status))
@@ -592,6 +602,57 @@ const invalidCodeOptions = await call(registerOptionsPost, '/api/passkey/registe
   linkCode: 'not-a-real-link-code-value',
 })
 check('an invalid link code is refused', invalidCodeOptions.status === 401, String(invalidCodeOptions.status))
+
+const expiredCodeResponse = await callAuth(linkCodePost, '/api/passkey/link/code', {}, aliceToken)
+const expiredCodeBody = await expiredCodeResponse.json()
+sqlite.query('UPDATE passkey_link_codes SET expires_at = 1 WHERE account_id = ?').run(entitlement.subject.slice('passkey:'.length))
+const expiredCodeOptions = await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: expiredCodeBody.code,
+})
+check('an expired link code is refused', expiredCodeOptions.status === 401, String(expiredCodeOptions.status))
+
+const codeRaceResponse = await callAuth(linkCodePost, '/api/passkey/link/code', {}, aliceToken)
+const codeRaceBody = await codeRaceResponse.json()
+const raceOptionsA = await (await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: codeRaceBody.code,
+})).json()
+const raceOptionsB = await (await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: codeRaceBody.code,
+})).json()
+const raceCredentialA = await makeCredential()
+const raceCredentialB = await makeCredential()
+const raceResults = await Promise.all([
+  call(registerVerifyPost, '/api/passkey/register/verify', {
+    challengeId: raceOptionsA.challengeId,
+    credential: await registrationCredential(raceCredentialA, optionChallenge(raceOptionsA)),
+    linkCode: codeRaceBody.code,
+  }),
+  call(registerVerifyPost, '/api/passkey/register/verify', {
+    challengeId: raceOptionsB.challengeId,
+    credential: await registrationCredential(raceCredentialB, optionChallenge(raceOptionsB)),
+    linkCode: codeRaceBody.code,
+  }),
+])
+const raceStatuses = raceResults.map(result => result.status).sort()
+check('concurrent link-code verifies consume the code once', raceStatuses[0] === 200 && raceStatuses[1] === 401, raceStatuses.join('/'))
+
+sqlite.query('DELETE FROM rate_limits').run()
+const cappedCodes: string[] = []
+for (let i = 0; i < 6; i++) {
+  const response = await callAuth(linkCodePost, '/api/passkey/link/code', {}, aliceToken)
+  const code = (await response.json()).code
+  cappedCodes.push(code)
+  // Give each code a distinct age so "newest five" is testable even when the
+  // six mints share a millisecond.
+  sqlite.query('UPDATE passkey_link_codes SET created_at = ? WHERE token_hash = ?').run(i + 1, await hashToken(code))
+}
+const oldestCodeOptions = await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: cappedCodes[0],
+})
+const newestCodeOptions = await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: cappedCodes[5],
+})
+check('only the newest five link codes stay active', oldestCodeOptions.status === 401 && newestCodeOptions.status === 200, `${oldestCodeOptions.status}/${newestCodeOptions.status}`)
 
 const rsaEntitlement = await (await enrollWithToken((await rsaResponse.json()).sessionToken)).json()
 const mismatchOptions = await (await callAuth(

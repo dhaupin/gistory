@@ -153,7 +153,7 @@ bun run db:maintain:check              # verifies the SQL on in-memory SQLite
 
 The secrets relay is opt-in. Without extra bindings it still works for small text-only secrets through the D1 fallback, capped at 1 MB of ciphertext; larger payloads and most images need R2.
 
-1. **Apply the schema.** `migrations/0006_secrets.sql`, `migrations/0007_secret_usage.sql`, `migrations/0008_passkeys.sql`, and `migrations/0009_passkey_accounts.sql` ride the normal migration path (`migrate.yml` on a push to `main`, or `bun run db:migrate:remote`). The usage ledger is what keeps a reveal or delete from refunding the day's create budget.
+1. **Apply the schema.** `migrations/0006_secrets.sql`, `migrations/0007_secret_usage.sql`, `migrations/0008_passkeys.sql`, `migrations/0009_passkey_accounts.sql`, and `migrations/0010_passkey_link_code_account.sql` ride the normal migration path (`migrate.yml` on a push to `main`, or `bun run db:migrate:remote`). The usage ledger is what keeps a reveal or delete from refunding the day's create budget.
 2. **Create an R2 bucket (recommended).** `npx wrangler r2 bucket create gistory-secrets`, then bind it in the Pages dashboard as `GISTRY_SECRETS` (Settings → Bindings → R2 bucket). The routes use the D1 `payload` column when the binding is absent.
 3. **Turnstile (optional).** Create a Turnstile widget for the Pages hostname. Set the server secret as `GISTRY_TURNSTILE_SECRET` in Pages, and the site key as `VITE_TURNSTILE_SITE_KEY` in the build environment. Registration is gated on it; if neither is set, passkey registration is open (fine for local dev; a public deployment should set both).
 

@@ -49,7 +49,12 @@ export const onRequestPost = withBreaker(
     if (!rawId) return errorResponse('Invalid passkey credential', 400)
     const credentialId = base64Url(rawId)
     const passkey = await readPasskey(db, credentialId)
-    if (!passkey) return errorResponse('Unknown passkey', 401)
+    if (!passkey) {
+      // The client re-registers only for a missing row. A distinct code keeps
+      // a bad assertion (401) from being mistaken for "this browser forgot the
+      // credential" and creating a second account.
+      return json({ error: 'Unknown passkey', code: 'unknown_passkey' }, 401)
+    }
 
     const { rpId, origin } = relyingParty(context.request, context.env)
     const verified = await verifyAssertion(challenge, rpId, origin, body.credential, passkey)

@@ -203,3 +203,6 @@ CREATE TABLE IF NOT EXISTS passkey_link_codes (
 
 CREATE INDEX IF NOT EXISTS idx_passkey_link_codes_expires
   ON passkey_link_codes (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_passkey_link_codes_account
+  ON passkey_link_codes (account_id);

@@ -3,7 +3,7 @@
 //
 // A passkey registration/login already proved possession of the credential's
 // private key. This route never accepts a caller-chosen device id: the subject
-// is derived from the passkey's credential id, so knowing a device id cannot
+// is derived from the passkey's account id, so knowing a device id cannot
 // enroll or share someone else's secrets.
 
 import { errorResponse, json, preflight, readJson } from '../../_shared/sync'

@@ -279,8 +279,14 @@ async function enrollWithPasskey(
       return await loginWithPasskey(stored, proCode)
     } catch (err) {
       // The server no longer knows this credential (reset DB, cleared row).
-      // Fall through to a fresh registration; a cancelled prompt does not.
-      if (!(err instanceof SecretsError) || (err.status !== 401 && err.status !== 404)) throw err
+      // Fall through to a fresh registration; a cancelled prompt or a bad
+      // assertion does not. `unknown_passkey` is the relay's explicit marker.
+      if (
+        !(err instanceof SecretsError) ||
+        (err.code !== 'unknown_passkey' && err.status !== 404)
+      ) {
+        throw err
+      }
       clearStoredPasskeyCredentialId()
     }
   }
@@ -389,7 +395,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setTier(issued.tier)
       setLimits(issued.limits)
       setConnectError(null)
+      setAccountError(null)
+      setDeskNotice(null)
       setIssuedLinkCode(null)
+      setLinkCodeInput('')
+      setTurnstileToken('')
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Could not connect to the secrets relay')
     } finally {
@@ -462,6 +472,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setToken('')
     setSubject('')
     setIssuedLinkCode(null)
+    setLinkCodeInput('')
+    setTurnstileToken('')
+    setAccountError(null)
+    setDeskNotice(null)
     setPasswordEdit(null)
     setNewPassword('')
     setConnectError('Your secrets session expired. Connect again.')
@@ -521,7 +535,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setAccountBusy(true)
     setAccountError(null)
     try {
-      const issued = await enrollWithPasskey(turnstileToken, proCode)
+      const issued = await enrollWithPasskey(turnstileToken, proCode, linkCodeInput.trim())
       const linked = await linkLegacySecrets(issued.token, token)
       persistToken(issued.token)
       setToken(issued.token)
@@ -529,6 +543,8 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setTier(issued.tier)
       setLimits(issued.limits)
       setIssuedLinkCode(null)
+      setLinkCodeInput('')
+      setTurnstileToken('')
       setDeskNotice(
         linked.moved.tokens === 0
           ? 'This device is already linked to the passkey account.'
@@ -986,8 +1002,20 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
               <h2>Use a passkey</h2>
               <p className="secrets-muted">
                 This browser has a legacy device session. Link it to a passkey to keep these
-                secrets and this device&apos;s quota when the old token expires.
+                secrets and this device&apos;s quota when the old token expires. Enter a link code
+                to join an existing account, or leave it empty to create a new one.
               </p>
+              <label className="secrets-field">
+                <span>
+                  Link code <span className="secrets-muted">(optional, from another device)</span>
+                </span>
+                <input
+                  value={linkCodeInput}
+                  onChange={event => setLinkCodeInput(event.target.value)}
+                  placeholder="Paste a one-time link code"
+                  autoComplete="one-time-code"
+                />
+              </label>
               <TurnstileGate onToken={setTurnstileToken} />
               {accountError && (
                 <p className="secrets-inline bad" role="alert">
@@ -1000,7 +1028,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                 onClick={() => void linkLegacySubject()}
                 disabled={
                   accountBusy ||
-                  (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken && !storedPasskeyCredentialId())
+                  !passkeySupported() ||
+                  (Boolean(TURNSTILE_SITE_KEY) &&
+                    !turnstileToken &&
+                    !storedPasskeyCredentialId() &&
+                    !linkCodeInput.trim())
                 }
               >
                 {accountBusy ? (

@@ -3,8 +3,8 @@
 //
 // The code is a short-lived bearer for exactly one registration challenge, not
 // an account session: options binds it to a registration challenge, and
-// /api/passkey/register/verify consumes it while adding one credential. The relay stores
-// its SHA-256, never the code.
+// /api/passkey/register/verify consumes it while adding one credential. The
+// relay stores its SHA-256, never the code.
 
 import { errorResponse, json, preflight, readJson } from '../../../_shared/sync'
 import { readEntitlement } from '../../../_shared/secrets'

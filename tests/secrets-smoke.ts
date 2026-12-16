@@ -883,6 +883,8 @@ section('Client wiring')
   check(
     'the desk wires passkey account linking',
     page.includes('passkeyRegisterOptions({ linkToken: token })') &&
+      page.includes("err.code !== 'unknown_passkey'") &&
+      page.includes('enrollWithPasskey(turnstileToken, proCode, linkCodeInput.trim())') &&
       page.includes('linkLegacySecrets(issued.token, token)') &&
       page.includes('passkeyLinkCode(token)'),
   )
