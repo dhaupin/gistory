@@ -40,7 +40,7 @@ Device A pushes blob seq 354 ──▶ relay stores blob (unchanged today)
 ### 2.1 What is deliberately NOT here
 
 - No `manifest.json`, no install prompt, no application icons.
-- No notification UI by default. The opt-in "show a badge on new messages" (shipped step 6) rides on the same plumbing — with one deviation from that parenthetical: **the ping still carries only `{chainId, n}`**; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). Everything else stands: baseline fully silent, nothing except the bearer shows on the wire.
+- No notification UI by default. The opt-in "show a badge on new messages" (shipped step 6) rides on the same plumbing — with one deviation from that parenthetical: **the ping still carries only `{chainId, n}`**; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). The notice is coalesced (`src/sw/notify-policy.ts`): one visible notice, at most one new notice per 10 minutes, skipped counts accumulated, silent and non-re-alerting, because replacing a notification on every wake reads as spam to Chrome. Everything else stands: baseline fully silent, nothing except the bearer shows on the wire.
 - No third-party push service account. VAPID keys are generated locally (`web-push`-style ECDSA P-256 via Web Crypto, one `bun` script), stored as Cloudflare secrets. FCM/autopush are free, keyless delivery endpoints.
 
 ## 3. Architecture changes
@@ -124,7 +124,7 @@ New row, only visible where the capability exists (`'PushManager' in window && '
 
 Toggle ON flow:
 
-1. `Notification.requestPermission()`. Deny → the row reports it and stays off. A data-only subscription from a denied permission page would technically pass on some browsers, but a denied permission also usually bars the wake itself — treat deny as off.
+1. `Notification.requestPermission()`, started before the relay config probe so it stays inside the click's transient activation; awaiting the probe first is the unsolicited-prompt pattern Chrome may flag as notification spam. Deny → the row reports it and stays off. A data-only subscription from a denied permission page would technically pass on some browsers, but a denied permission also usually bars the wake itself — treat deny as off.
 2. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` — note `userVisibleOnly: true` is REQUIRED by Chrome even for fully silent deliveries; it is a capability flag, not a promise to show anything.
 3. POST the subscription to the relay under this chain + deviceId.
 4. Store endpoint locally; mark the toggle on.

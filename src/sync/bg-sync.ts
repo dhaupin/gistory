@@ -87,12 +87,20 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
     throw new Error('This device is missing its chain write secret. Pair it again with a current code to enable background sync.')
   }
 
+  // Start the permission request inside the click's user-activation window.
+  // Awaiting the relay probe first can let that activation lapse, which makes
+  // Chrome treat the prompt as unsolicited and eventually flag the site's
+  // notifications as spam. The config fetch still runs in parallel; the
+  // subscription below waits for both.
+  const permissionPromise = Notification.requestPermission().catch(
+    () => 'denied' as NotificationPermission,
+  )
   const config = await fetchSyncConfig()
   if (!config || !config.enabled || !config.publicKey) {
     throw new Error('This Gistory server does not have background sync configured yet')
   }
 
-  const permission = await Notification.requestPermission()
+  const permission = await permissionPromise
   if (permission !== 'granted') throw new Error('Notifications permission was denied')
 
   const registration = await navigator.serviceWorker.getRegistration()

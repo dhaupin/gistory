@@ -76,8 +76,11 @@ export const SYNC_KEYS = [
   'gistory_push_endpoint',
   // Opt-in badge (step 6): the SW reads this one itself on a wake — it is
   // device-local UI state that uses the shared layer only because that is
-  // where the worker can see it.
+  // where the worker can see it. The last/pending timestamps coalesce notices
+  // so a busy chain cannot turn the badge into a notification stream.
   'gistory_notify_wake',
+  'gistory_notify_last',
+  'gistory_notify_pending',
 ] as const
 
 /** True for a key the module owns. Used by the migration and by tests. */

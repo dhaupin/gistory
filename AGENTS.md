@@ -548,6 +548,19 @@ the inner unmounts. The in-app sidebar uses the same hook, so it traps Tab,
 starts on Close, and restores the burger on close; the public drawer has its
 own link cycle for the same reason.
 
+### 12. A fixed drawer makes any horizontal overflow look like a gap
+
+The sidebar itself was fine. `/secrets` prints selected image file names in
+`.secrets-muted`, and a camera-roll name is one unbroken token; six of them
+widened the document to 559px inside a 390px viewport. The fixed drawer then
+sat at the layout viewport's right edge, so closing it left the overflow
+visible as a gap the width of the drawer. `.secrets-muted` now has
+`min-width: 0` and `overflow-wrap: anywhere`, and the desk/card/list columns
+carry `min-width: 0`. `tests/ui/secrets-expiry.mjs` uploads six unbroken names
+at 390px, opens and closes the burger, and asserts `scrollWidth <= innerWidth`
+with `scrollX === 0` after close. When a drawer "leaves a gap", measure
+`document.documentElement.scrollWidth` before blaming the drawer.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:
@@ -577,7 +590,9 @@ Rules worth keeping:
 
 - **One writer per store, per moment.** If the SW pulled–merged while a page was open, the page's next local save would overwrite the SW's merge with its stale snapshot and bounce the same blobs around the chain — the redirect (`/clients.matchAll`, app-hash pages only + an in-flight gate so two pings cannot race two wake rounds) strikes the double-writer at the root. A frozen background tab drops the immediate pull; its unfreeze visibility handler catches up, so correctness is paced, never lost.
 - **Config that can never work is OFF, not half-on.** `vapidFromEnv` refuses a subject outside RFC 8292 §5.1 (`mailto:`/`https:`) — push services 401 every wake it appears in, reading as "subscribed but never woken".
-- **The badge (optional, step 6) computes its count in the SW, never the wake.** The relay is blind to chain data, so "N new messages" is a snapshot diff in `newMessageCount` and shows only via an opt-in shared pref (`gistory_notify_wake`, read by both page and worker), gated on the closed-tab path (an open page is redirected and needs no popup). `notificationclick` focuses or opens the app. `tag: 'gistory'` keeps successive wakes replacing, not stacking.
+- **The badge (optional, step 6) computes its count in the SW, never the wake.** The relay is blind to chain data, so "N new messages" is a snapshot diff in `newMessageCount` and shows only via an opt-in shared pref (`gistory_notify_wake`, read by both page and worker), gated on the closed-tab path (an open page is redirected and needs no popup). `notificationclick` focuses or opens the app.
+- **A wake notice is coalesced, not refreshed.** Replacing the same `tag: 'gistory'` notification on every wake still reads as a notification stream to Chrome and the user. `src/sw/notify-policy.ts` allows one visible notice, then at most one new notice per 10 minutes; skipped counts accumulate in `gistory_notify_pending`, and the shown notice is `silent: true` / `renotify: false`. The pure policy is tested in `sync:smoke`; the SW also checks `getNotifications({ tag: 'gistory' })` before showing.
+- **Request notification permission inside the click, not after an await.** `enableAndSubscribe` starts `Notification.requestPermission()` before `fetchSyncConfig()` and runs the probe in parallel. Awaiting the probe first can outlive transient user activation, which is the unsolicited-prompt pattern Chrome flags as notification spam.
 - **Wake outcomes are tail-visible.** `pruned`/`failed`/budget-skip always log (`[wake] …`, hostname-only — the endpoint path carries a subscription token); a full round summary logs when `DEBUG_WAKE=1` is on the Pages project. Client-side `gistory_draft_*` rows of deleted threads are swept on boot, on local delete, and after every merge-with-changes (`sweepDrafts`).
 
 - **The ping is pacing, not truth.** Watermarks + catch-up-on-open are the correctness net; every other path already works without it. The fan budget sits above an ordinary client's debounce-driven push rate, so a well device never sees a skip.
@@ -608,6 +623,7 @@ Rules worth keeping:
 | `src/components/SharePage.tsx` | Public `/s/<id>#k=...` reveal page (reveal-not-visit, password, curtain) |
 | `src/components/SecretsPage.tsx` | Standalone `/secrets` creator desk (enroll/session, create, list, receipts) |
 | `src/sw/sw.ts` | Service worker SOURCE — wake path (pull/merge/push, BroadcastChannel nudge); bundled to `dist/sw.js` |
+| `src/sw/notify-policy.ts` | Pure wake-notice cadence: opt-in, one visible notice, 10-minute cooldown, accumulated count |
 | `src/ui/view-state.tsx` | `ViewStateProvider` / `useViewState` — the synced arrangement API |
 | `src/ui/sortable.tsx` | `SortableProvider` / `SortableRow` / `SortableHandle` — pointer + keyboard drag |
 | `labs/TASKS.md` | Rolling work log — update before/after each pass |

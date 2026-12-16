@@ -25,6 +25,7 @@ import { normalizeVariables } from '../lib/variables'
 import { loadData } from '../lib/store'
 import { loadView, saveView } from '../sync/view-state'
 import { loadSecretDeletes, loadSecretRegistry, replaceSecretRegistry } from '../lib/secrets-registry'
+import { addWakeNoticeCount, shouldShowWakeNotice, wakeNoticeBody } from './notify-policy'
 
 const KEY_THREADS = 'gistory_threads'
 const KEY_MESSAGES = 'gistory_messages'
@@ -41,6 +42,8 @@ const KEY_WRITE_SECRET = 'gistory_write_secret'
 // messages. Device-local UI state that rides the shared layer because the
 // worker is the only reader on this path.
 const KEY_NOTIFY = 'gistory_notify_wake'
+const KEY_NOTIFY_LAST = 'gistory_notify_last'
+const KEY_NOTIFY_PENDING = 'gistory_notify_pending'
 const CHANNEL_NAME = 'gistory-sync'
 
 /** The same snapshot read the page's App.snapshot() performs, from IDB. */
@@ -134,7 +137,10 @@ const swGlobal = self as unknown as {
     showNotification: (title: string, opts?: {
       body?: string
       tag?: string
+      silent?: boolean
+      renotify?: boolean
     }) => Promise<void>
+    getNotifications?: (opts?: { tag?: string }) => Promise<unknown[]>
   }
 }
 
@@ -162,15 +168,43 @@ function newMessageCount(before: SyncData, after: SyncData): number {
  * already exists here; still, show it only when the toggle is on AND the
  * permission survives (it can be revoked from OS settings), and never throw:
  * a broken badge is pacing, not data.
+ *
+ * The notice is deliberately coalesced. Replacing one notification on every
+ * wake still looks like a notification stream to Chrome and to the user, and
+ * Chrome may label the site's notifications as spam. Keep one visible notice
+ * until it is dismissed, then allow at most one new notice per cooldown; count
+ * the messages skipped in the meantime so the next notice is honest.
  */
 async function showBadge(count: number): Promise<void> {
   try {
     const notif = (self as unknown as { Notification?: { permission: string } }).Notification
     if (!notif || notif.permission !== 'granted') return
+
+    const pending = addWakeNoticeCount(Number(stGetString(KEY_NOTIFY_PENDING) || 0), count)
+    stSetString(KEY_NOTIFY_PENDING, String(pending))
+
+    let visible = 0
+    try {
+      visible = (await swGlobal.registration.getNotifications?.({ tag: 'gistory' }))?.length ?? 0
+    } catch {
+      /* older browser: the cooldown below is still enough to stop a stream */
+    }
+    const now = Date.now()
+    if (!shouldShowWakeNotice({
+      optedIn: true,
+      visible,
+      lastShownAt: Number(stGetString(KEY_NOTIFY_LAST) || 0),
+      now,
+    })) return
+
     await swGlobal.registration.showNotification('Gistory', {
-      body: count === 1 ? '1 new message' : `${count} new messages`,
-      tag: 'gistory', // successives wakes replace the badge, not stack it
+      body: wakeNoticeBody(pending),
+      tag: 'gistory', // one notice, never a stack
+      silent: true,
+      renotify: false,
     })
+    stSetString(KEY_NOTIFY_PENDING, null)
+    stSetString(KEY_NOTIFY_LAST, String(now))
   } catch {
     /* best effort by contract */
   }

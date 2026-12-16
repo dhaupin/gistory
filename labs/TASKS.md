@@ -652,3 +652,23 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 - The key, claim, and password routes answer 410 for expired rows; `secrets:smoke` pins key/claim/password 410 and the sweep's expired marking.
 - `status` maps `active` + past `expires_at` to `expired` on read, so the desk does not need to wait for the sweep.
 - The desk refreshes every 30s while visible and on visibility return, with one in-flight request and a synchronous `recordsRef` commit.
+
+### 2026-12-14 (cont.) - session: sidebar gap root cause, and notification cadence
+
+**User reports**
+- After closing the burger/sidebar on a phone, a gap the width of the sidebar remained on the right.
+- Chrome began labelling the site's notifications as spam after a while of sync back-and-forth.
+
+**Findings**
+- The gap was horizontal document overflow, not a sidebar that failed to unmount. `/secrets` lists selected image file names in `.secrets-muted`; camera-roll names are one unbroken token, so six of them widened the document to 559px in a 390px viewport. The fixed drawer then sat at the layout viewport's right edge. A plain `setViewport` did not reproduce it because the repro had no files selected.
+- Background sync requested notification permission only after `await fetchSyncConfig()`. That can outlive the click's transient user activation, which is exactly the pattern Chrome treats as an unsolicited/abusive prompt and can eventually flag as spam.
+- Wake notices replaced the same notification on every wake (`tag: 'gistory'`), so a busy chain looked like a notification stream even though it never stacked. Chrome's spam heuristics count repeated notice updates.
+
+**Fixed**
+- `.secrets-muted` now has `min-width: 0` and `overflow-wrap: anywhere`; the desk/card/list columns carry `min-width: 0`. `tests/ui/secrets-expiry.mjs` uploads six unbroken camera-roll names at 390px, opens and closes the burger, and asserts `scrollWidth <= innerWidth` with `scrollX === 0` after close.
+- `enableAndSubscribe` starts `Notification.requestPermission()` before the config probe and runs the probe in parallel, keeping the prompt inside the gesture. `sync:smoke` pins the order.
+- New pure `src/sw/notify-policy.ts`: one visible notice at a time, a 10-minute cooldown, accumulated counts for skipped wakes, and `silent: true` / `renotify: false`. The SW stores `gistory_notify_last` and `gistory_notify_pending` through the shared IDB layer. `sync:smoke` pins the policy and the SW wiring.
+- No feature removed.
+
+**Proof**
+- `sync:smoke` 539/539; `secrets-expiry` 13/13; full `test:ui` 463/463; `typecheck` all three configs; `lint` 0 errors (4 intentional react-refresh warnings); `ui:audit` 144 states / 0 findings; `build` + prerender 6/6 pages, 0 findings; `npm test` 80/80; `crashtest:run` 77 (0 exploited); `db:migrate:check` and `db:maintain:check` green.

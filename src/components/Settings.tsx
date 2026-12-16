@@ -566,11 +566,16 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
             type="checkbox"
             checked={badge}
             onChange={(e) => {
-              setBadge(e.target.checked)
-              stSetString('gistory_notify_wake', e.target.checked ? '1' : null)
+              const on = e.target.checked
+              setBadge(on)
+              stSetString('gistory_notify_wake', on ? '1' : null)
+              if (!on) {
+                stSetString('gistory_notify_pending', null)
+                stSetString('gistory_notify_last', null)
+              }
             }}
           />
-          <span>Show a “N new messages” notice when a background wake arrives and no tab is open</span>
+          <span>Show a “N new messages” notice when a background wake arrives and no tab is open (at most one every 10 minutes)</span>
         </label>
       )}
     </div>

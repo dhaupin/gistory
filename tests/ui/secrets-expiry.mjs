@@ -2,6 +2,10 @@
 // modal or a created-link panel. Both are snapshots in component state, so a
 // status refresh has to reconcile them.
 
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 const LIMITS = {
   textBytes: 262144,
   images: 6,
@@ -224,6 +228,55 @@ export default async function run({ check, baseUrl, browser }) {
       await page.evaluate(() => document.body.textContent.includes('no longer active')),
     )
 
+    await page.close()
+    await desk.context.close()
+  }
+
+  // Camera-roll filenames have no break opportunities. The picker's filename
+  // line used to widen the whole desk past a phone viewport; opening and
+  // closing the fixed sidebar then left that extra width looking like a gap.
+  {
+    const desk = await openDesk(browser, baseUrl, { records: [record(OLD_ID, 'Long filenames')] })
+    const { page } = desk
+    await page.setViewport({ width: 390, height: 844 })
+    await page.waitForSelector('input[type=file]', { timeout: 15000 })
+    const dir = await mkdtemp(join(tmpdir(), 'gistory-secret-names-'))
+    const files = []
+    for (let i = 0; i < 6; i++) {
+      const file = join(dir, `IMG20261214040000verylongcamerarollfilenamewithoutbreaks${i}.png`)
+      await writeFile(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=', 'base64'))
+      files.push(file)
+    }
+    const picker = await page.$('input[type=file]')
+    await picker.uploadFile(...files)
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)))
+    const before = await page.evaluate(() => ({
+      viewport: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollX,
+    }))
+    check(
+      'unbroken image filenames wrap instead of widening the desk',
+      before.scrollWidth <= before.viewport,
+      JSON.stringify(before),
+    )
+
+    await page.click('.btn-burger')
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)))
+    await page.click('.sidebar [aria-label="Close menu"]')
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)))
+    const after = await page.evaluate(() => ({
+      viewport: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollX,
+    }))
+    check(
+      'closing the sidebar leaves no horizontal gap',
+      after.scrollWidth <= after.viewport && after.scrollX === 0,
+      JSON.stringify(after),
+    )
+
+    await rm(dir, { recursive: true, force: true })
     await page.close()
     await desk.context.close()
   }

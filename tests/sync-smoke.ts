@@ -42,6 +42,12 @@ import { describeDecryptFailures, errorMessage, isOutOfKeyPull } from '../src/sy
 import { SyncError, newWriteSecret, retryAfterFrom } from '../src/sync/agent'
 import { SyncQos, backoffDelay, isTerminalPushFailure, pushAlreadySent } from '../src/sync/qos'
 import {
+  WAKE_NOTICE_COOLDOWN_MS,
+  addWakeNoticeCount,
+  shouldShowWakeNotice,
+  wakeNoticeBody,
+} from '../src/sw/notify-policy'
+import {
   BREAKER_POLICY,
   MAX_BODY_BYTES,
   POLICIES,
@@ -3544,6 +3550,11 @@ check(
   'background sync refuses to enable without a write secret',
   /missing its chain write secret/.test(bgSyncSource),
 )
+check(
+  'the notification permission request starts inside the click gesture',
+  bgSyncSource.indexOf('Notification.requestPermission()') <
+    bgSyncSource.indexOf('await fetchSyncConfig()'),
+)
 
 // The step-3 invariant that matters most: with no subscription stored, a push
 // is bit-for-bit today's behavior. Fan-out arrives in step 4 and must not
@@ -3618,6 +3629,16 @@ check('the badge doubles as a deep link (notification click focuses/opens the ap
   /notificationclick/.test(swSource))
 check('the badge never fires on the redirect path (the call comes after the branch)',
   swSource.indexOf('notifyOpenPages(0)') < swSource.indexOf('void showBadge('))
+check('wake notices are coalesced: one visible, then a cooldown',
+  /getNotifications/.test(swSource) && /WAKE_NOTICE_COOLDOWN_MS|shouldShowWakeNotice/.test(swSource))
+check('the wake notice is silent and does not re-alert',
+  /silent:\s*true/.test(swSource) && /renotify:\s*false/.test(swSource))
+check('wake notice policy is opt-in and respects a visible notice',
+  !shouldShowWakeNotice({ optedIn: false, visible: 0, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }) &&
+    !shouldShowWakeNotice({ optedIn: true, visible: 1, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }) &&
+    shouldShowWakeNotice({ optedIn: true, visible: 0, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }))
+check('skipped wake counts accumulate for the next honest notice',
+  addWakeNoticeCount(2, 3) === 5 && wakeNoticeBody(1) === '1 new message' && wakeNoticeBody(2) === '2 new messages')
 
 // --- wire form of one wake ----------------------------------------------------
 

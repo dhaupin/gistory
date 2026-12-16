@@ -3765,6 +3765,7 @@ textarea::placeholder {
 .share-page,
 .secrets-page {
   max-width: 860px;
+  min-width: 0;
   margin: 0 auto;
   padding: 1.25rem 1rem 3rem;
 }
@@ -3838,6 +3839,20 @@ textarea::placeholder {
   color: var(--text-dim);
   margin: 0;
   font-size: 0.92rem;
+}
+
+/* The image picker lists selected file names, and a camera-roll name has no
+   break opportunities. Without this the line widened the whole desk past the
+   phone viewport, leaving the fixed sidebar looking like a permanent gap. */
+.secrets-muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.secrets-page .secrets-card,
+.secrets-page .secrets-created,
+.secrets-page .secrets-list {
+  min-width: 0;
 }
 
 .secrets-hero {
