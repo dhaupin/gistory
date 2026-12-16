@@ -22,10 +22,10 @@ import { POLICIES, consumeLimit } from './guards'
 // --- Egress policy: which hosts a wake may ever target ------------------------
 //
 // A wake is the relay making an OUTBOUND HTTPS POST to a stored `endpoint`,
-// and that endpoint arrives from `POST /sync/subscribe` — a route that
-// deliberately requires no write secret. Validating it as "an https URL"
-// alone let a caller point the relay's egress at an arbitrary host (an SSRF
-// primitive; see dhaupin/gistory#55). The fix is an allow-list of the push
+// and that endpoint arrives from `POST /sync/subscribe` — a write-auth'd route,
+// but a write-secret holder must still not be able to point the relay's egress
+// at an arbitrary host. Validating it as "an https URL" alone was an SSRF
+// primitive (see dhaupin/gistory#55). The fix is an allow-list of the push
 // services a REAL subscription is minted on (the hosts the PRD names),
 // enforced at subscribe time AND re-checked before every wake, so a row
 // written before the rule cannot fire either.

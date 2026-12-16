@@ -478,7 +478,7 @@ Rules worth keeping:
 
 - **The ping is pacing, not truth.** Watermarks + catch-up-on-open are the correctness net; every other path already works without it. The fan budget sits above an ordinary client's debounce-driven push rate, so a well device never sees a skip.
 - **Liveness is a positive signal, not an absence of failures.** Failed wakes do NOT age a row (their staleness is what the sweep acts on, and counting them would prune a working-but-slow device); a wake the push service ACCEPTED stamps `last_seen`, and the maintenance sweep (`db-maintain.mjs` rule 5, `--subs-days`, default 30) drops only rows with no confirmed stamp. A sweep-stranded device self-heals: every app open re-posts its stored subscription (`src/sync/bg-sync.ts revalidateWakeTarget`, an idempotent upsert, reuses the browser's own subscription — no permission prompt). That re-POST is also what refreshes keys after a browser renews its subscription.
-- **Wake-target storage is capped per chain (100).** `subscribe` deliberately needs no write secret, so without a cap a public chain id is an unbounded D1 row factory. The cap allows an existing endpoint to refresh but refuses a new one, and a foreign endpoint cannot move into a full chain (moving rows would grow it past the cap). Fan-out addresses at most 50 rows per round; 100 leaves headroom for a few browsers per device while bounding growth.
+- **Wake-target storage is capped per chain (100).** `subscribe` writes are write-auth'd, but a cap still bounds a compromised or buggy secret holder. The cap allows an existing endpoint to refresh but refuses a new one, and a foreign endpoint cannot move into a full chain (moving rows would grow it past the cap). Fan-out addresses at most 50 rows per round; 100 leaves headroom for a few browsers per device while bounding growth.
 - **Edit `src/sw/sw.ts`, never its bundles.** `dist/sw.js` is build output, `public/sw.js` the dev-time passive placeholder. The wake path deliberately shares the page's agent crypto + merge + `src/sync/idb.ts` — divergent copies are how wakes silently corrupt a chain.
 - **`userVisibleOnly: true` is a Chrome hard requirement** for `pushManager.subscribe` even though deliveries are fully silent here (a capability flag, not a promise to notify). Do not drop it.
 - The relay stays blind end to end: the wake payload carries no chain data and is itself encrypted per endpoint, so even FCM sees only ciphertext.
@@ -512,7 +512,7 @@ Rules worth keeping:
 | `functions/sync/push.ts` | Accept encrypted blobs → D1, assign seq |
 | `functions/sync/pull.ts` | Return filtered blobs ← D1 |
 | `functions/sync/status.ts` | Chain health checkpoint (throttled; roster shown to members only) |
-| `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by endpoint+deviceId |
+| `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by endpoint+deviceId; writes require the chain write secret |
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
@@ -558,7 +558,7 @@ Rules worth keeping:
 - **Charge write budgets after write auth.** `/sync/push` and `/sync/attach` used to consume the per-device and per-chain request buckets before checking the write secret, so a stranger could spend a victim's bucket with a public device id and random chain ids. Both now do chain lookup, write auth, then the request buckets, then the byte budget.
 - **D1 caps a statement at 100 bound parameters.** The status route binds the creator subject plus ids, so the id page is 99, and `fetchSecretStatus` chunks at 99. A 100-id page would have been a 500 on real D1 while passing in-memory SQLite.
 - **Opaque bodies stream.** `readBytes` reads a request body in chunks, cancels at the cap, and returns null; `readJson` decodes the bounded bytes. `withBreaker` still rejects a declared oversized `Content-Length` before the handler runs.
-- **Open finding: `/sync/subscribe` has no write secret.** Anyone who knows a public chain id can register an allowed push-service endpoint, receive silent wake metadata, and fill the 100-target cap. The endpoint allow-list blocks SSRF; the auth decision is still open.
+- **Wake-target writes are write-auth'd.** `POST` and `DELETE /sync/subscribe` require the chain write secret, charged to the same per-chain `write-fail` budget as push/attach. A public chain id alone can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Read-only legacy pairing tokens can still pull but cannot enable background wake; `bg-sync.ts` refuses the toggle before asking for permission.
 
 ## Testing Notes
 

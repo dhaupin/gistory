@@ -3260,15 +3260,37 @@ const KEY_P = 'b'.repeat(87) // base64url-shaped P-256 key material
 const KEY_A = 'a'.repeat(43)
 const ENDPODE = 'https://fcm.googleapis.com/fcm/send/end-aaaaaaaa-1'
 const ENDPODE2 = 'https://updates.push.services.mozilla.com/pushdb/end-bbbbb-2'
+const SECRET_B = 'a'.repeat(43)
 
 const config = await (await fetch('https://local.test/sync/subscribe')).json()
 check('GET reports push wiring is off in step 3', config.enabled === false && config.publicKey === null)
+
+const noSecretSub = await fetch('https://local.test/sync/subscribe', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
+  }),
+})
+check('a wake target requires the write secret', noSecretSub.status === 401, String(noSecretSub.status))
+const wrongSecretSub = await fetch('https://local.test/sync/subscribe', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: newWriteSecret(),
+    endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
+  }),
+})
+check('a wrong write secret cannot store a wake target', wrongSecretSub.status === 403, String(wrongSecretSub.status))
+const noSecretRow = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
+check('refused wake targets leave no row', Number(noSecretRow?.n) === 0, String(noSecretRow?.n))
 
 const subRes = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3280,7 +3302,7 @@ await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3292,7 +3314,7 @@ check('re-subscribing the same endpoint does not duplicate rows', Number(afterRe
 await handshakePost({
   request: new Request('https://local.test/sync/handshake', {
     method: 'POST',
-    body: JSON.stringify({ chainId: CHAIN_B, deviceId: 'chain-b-creator', writeSecret: 'a'.repeat(43) }),
+    body: JSON.stringify({ chainId: CHAIN_B, deviceId: 'chain-b-creator', writeSecret: SECRET_B }),
   }),
   env,
 })
@@ -3301,7 +3323,7 @@ await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_B, deviceId: 'subscriber-01',
+    chainId: CHAIN_B, deviceId: 'subscriber-01', writeSecret: SECRET_B,
     endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3312,7 +3334,7 @@ const moveBack = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3322,7 +3344,7 @@ const badChain = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: 'ghost-chain-9999', deviceId: 'subscriber-01',
+    chainId: 'ghost-chain-9999', deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: ENDPODE, keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3332,22 +3354,22 @@ const badEndpoint = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: 'http://not-secure.example/push', keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
 check('a plaintext endpoint is refused', badEndpoint.status === 400, String(badEndpoint.status))
 
-// Egress allow-list (dhaupin/gistory#55): subscribe requires no write secret,
-// so an endpoint is only as safe as its host. An https URL on a NON-push host
-// would make the relay's wake fan-out POST to an attacker-named host — refused
-// at subscribe time, and (for a row written before this rule) skipped at
-// fan-out. A real push-service host is accepted.
+// Egress allow-list (dhaupin/gistory#55): the endpoint host is a separate
+// rule from the write secret. An https URL on a NON-push host would make the
+// relay's wake fan-out POST to an attacker-named host — refused at subscribe
+// time, and (for a row written before this rule) skipped at fan-out. A real
+// push-service host is accepted.
 const offHost = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: 'https://attacker.example/collect', keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3358,7 +3380,7 @@ const suffixTrick = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: 'https://evilfcm.googleapis.com/fcm/send/x', keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3367,7 +3389,7 @@ const allowedSub = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: 'https://updates.push.services.mozilla.com/pushdb/ok-1', keys: { p256dh: KEY_P, auth: KEY_A },
   }),
 })
@@ -3377,18 +3399,25 @@ const badKey = await fetch('https://local.test/sync/subscribe', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    chainId: CHAIN_A, deviceId: 'subscriber-01',
+    chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A,
     endpoint: ENDPODE2, keys: { p256dh: 'nope', auth: KEY_A },
   }),
 })
 check('an unusable p256dh is refused', badKey.status === 400, String(badKey.status))
 
-// Storage-fill bound: subscribe needs no write secret, so without a per-chain
-// cap it is an unbounded row factory for anyone who knows a public chain id.
-// Fan-out only ever addresses 50 targets per push; the cap leaves headroom.
+// Storage-fill bound: even a write-secret holder should not be able to make a
+// chain's wake-target table unbounded. Fan-out only ever addresses 50 targets
+// per push; the cap leaves headroom.
 {
   const capChain = 'cap-chain-01'
-  await d1.prepare('INSERT INTO chains (id, created_at, version) VALUES (?, ?, 1)').bind(capChain, Date.now()).run()
+  const capSecret = newWriteSecret()
+  await handshakePost({
+    request: new Request('https://local.test/sync/handshake', {
+      method: 'POST',
+      body: JSON.stringify({ chainId: capChain, deviceId: 'cap-owner', writeSecret: capSecret }),
+    }),
+    env,
+  })
   for (let i = 0; i < 100; i++) {
     await d1
       .prepare(
@@ -3402,7 +3431,7 @@ check('an unusable p256dh is refused', badKey.status === 400, String(badKey.stat
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      chainId: capChain, deviceId: 'cap-device-new',
+      chainId: capChain, deviceId: 'cap-device-new', writeSecret: capSecret,
       endpoint: 'https://fcm.googleapis.com/fcm/send/cap-new', keys: { p256dh: KEY_P, auth: KEY_A },
     }),
   })
@@ -3411,7 +3440,7 @@ check('an unusable p256dh is refused', badKey.status === 400, String(badKey.stat
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      chainId: capChain, deviceId: 'cap-device-new',
+      chainId: capChain, deviceId: 'cap-device-new', writeSecret: capSecret,
       endpoint: 'https://fcm.googleapis.com/fcm/send/cap-0', keys: { p256dh: KEY_P, auth: KEY_A },
     }),
   })
@@ -3427,7 +3456,7 @@ check('an unusable p256dh is refused', badKey.status === 400, String(badKey.stat
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      chainId: capChain, deviceId: 'cap-other-device',
+      chainId: capChain, deviceId: 'cap-other-device', writeSecret: capSecret,
       endpoint: 'https://fcm.googleapis.com/fcm/send/cap-foreign', keys: { p256dh: KEY_P, auth: KEY_A },
     }),
   })
@@ -3437,10 +3466,18 @@ check('an unusable p256dh is refused', badKey.status === 400, String(badKey.stat
   await d1.prepare('DELETE FROM chains WHERE id = ?').bind(capChain).run()
 }
 
+const noSecretDelete = await fetch('https://local.test/sync/subscribe', {
+  method: 'DELETE',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ chainId: CHAIN_A, deviceId: 'subscriber-01', endpoint: ENDPODE }),
+})
+const afterNoSecretDelete = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
+check('a wake target DELETE also requires the write secret', noSecretDelete.status === 401 && Number(afterNoSecretDelete?.n) === 1, String(noSecretDelete.status))
+
 const wrongOwner = await fetch('https://local.test/sync/subscribe', {
   method: 'DELETE',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ endpoint: ENDPODE, deviceId: 'not-the-owner' }),
+  body: JSON.stringify({ chainId: CHAIN_A, deviceId: 'not-the-owner', writeSecret: SECRET_A, endpoint: ENDPODE }),
 })
 const stillThere = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
 check('DELETE by a different device does not drop the row', wrongOwner.status === 200 && Number(stillThere?.n) === 1)
@@ -3448,10 +3485,27 @@ check('DELETE by a different device does not drop the row', wrongOwner.status ==
 const ownerDelete = await fetch('https://local.test/sync/subscribe', {
   method: 'DELETE',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ endpoint: ENDPODE, deviceId: 'subscriber-01' }),
+  body: JSON.stringify({ chainId: CHAIN_A, deviceId: 'subscriber-01', writeSecret: SECRET_A, endpoint: ENDPODE }),
 })
 const gone = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
 check('DELETE by the owning device removes the row', ownerDelete.status === 200 && Number(gone?.n) === 0, String(gone?.n))
+
+const subscribeRouteSource = readFileSync(new URL('../functions/sync/subscribe.ts', import.meta.url), 'utf8')
+check(
+  'subscribe verifies the write secret before storing a target',
+  subscribeRouteSource.indexOf('constantTimeEqualHex(await hashWriteSecret') <
+    subscribeRouteSource.indexOf('INSERT INTO push_subscriptions'),
+)
+const bgSyncSource = readFileSync(new URL('../src/sync/bg-sync.ts', import.meta.url), 'utf8')
+check(
+  'background sync sends the stored write secret',
+  (bgSyncSource.match(/getStoredWriteSecret\(\)/g) || []).length >= 3 &&
+    (bgSyncSource.match(/\bwriteSecret,/g) || []).length >= 2,
+)
+check(
+  'background sync refuses to enable on a read-only token',
+  /cannot write to it/.test(bgSyncSource),
+)
 
 // The step-3 invariant that matters most: with no subscription stored, a push
 // is bit-for-bit today's behavior. Fan-out arrives in step 4 and must not

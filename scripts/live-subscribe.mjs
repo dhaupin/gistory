@@ -83,6 +83,7 @@ const FAKE_P = 'B' + 'b'.repeat(86)
 const FAKE_A = 'a' + 'a'.repeat(42)
 const ENDPOINT = `https://fcm.googleapis.com/fcm/send/live-probe-${Math.random().toString(36).slice(2, 12)}`
 const CHAIN = `live-test-${Math.random().toString(36).slice(2, 12)}`
+const CHAIN_SECRET = newWriteSecret()
 
 const agents = []
 try {
@@ -100,7 +101,7 @@ try {
     passphrase: 'live-test-passphrase-not-a-secret',
     deviceName: 'LiveSubscribeProbe',
     chainId: CHAIN,
-    writeSecret: newWriteSecret(),
+    writeSecret: CHAIN_SECRET,
   })
   agents.push(agent)
   await agent.init()
@@ -111,11 +112,15 @@ try {
     /^[A-Za-z0-9_-]{4,128}$/.test(device), device)
 
   section('POST /sync/subscribe')
-  const bad = await post({ chainId: CHAIN, deviceId: device, endpoint: ENDPOINT, keys: { p256dh: 'short', auth: FAKE_A } })
+  const bad = await post({ chainId: CHAIN, deviceId: device, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT, keys: { p256dh: 'short', auth: FAKE_A } })
   check('a malformed p256dh key is refused (400)', bad.status === 400, String(bad.status))
-  const unknown = await post({ chainId: `live-test-nochain-${Math.random().toString(36).slice(2, 12)}`, deviceId: device, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
+  const unknown = await post({ chainId: `live-test-nochain-${Math.random().toString(36).slice(2, 12)}`, deviceId: device, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
   check('an unknown chain is refused (409) before any row can exist', unknown.status === 409, String(unknown.status))
-  const ok = await post({ chainId: CHAIN, deviceId: device, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
+  const missing = await post({ chainId: CHAIN, deviceId: device, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
+  check('a wake target without the write secret is refused (401)', missing.status === 401, String(missing.status))
+  const wrong = await post({ chainId: CHAIN, deviceId: device, writeSecret: newWriteSecret(), endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
+  check('a wake target with the wrong write secret is refused (403)', wrong.status === 403, String(wrong.status))
+  const ok = await post({ chainId: CHAIN, deviceId: device, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
   const okBody = await ok.json().catch(() => null)
   check('a valid wake target is stored (200)', ok.status === 200, String(ok.status))
   check('the response echoes chain, device, endpoint', !!okBody && okBody.ok === true && okBody.chainId === CHAIN && okBody.deviceId === device, JSON.stringify(okBody))
@@ -127,24 +132,24 @@ try {
     passphrase: 'live-test-passphrase-not-a-secret',
     deviceName: 'LiveSubscribeProbe2',
     chainId: CHAIN,
-    writeSecret: newWriteSecret(),
+    writeSecret: CHAIN_SECRET,
   })
   agents.push(agent2)
   const device2id = 'probe-row-mover'
   await agent2.init()
   await agent2.handshake()
-  const move = await post({ chainId: CHAIN, deviceId: device2id, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
+  const move = await post({ chainId: CHAIN, deviceId: device2id, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT, keys: { p256dh: FAKE_P, auth: FAKE_A } })
   check('re-POST of the same endpoint upserts (moves the row) (200)', move.status === 200, String(move.status))
 
   section('DELETE /sync/subscribe')
-  const wrongOwner = await del({ endpoint: ENDPOINT, deviceId: device })
+  const wrongOwner = await del({ chainId: CHAIN, deviceId: device, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT })
   check('a DELETE from a device that does not own the row still answers 200', wrongOwner.status === 200, String(wrongOwner.status))
-  const gone = await del({ endpoint: ENDPOINT, deviceId: device2id })
+  const gone = await del({ chainId: CHAIN, deviceId: device2id, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT })
   check('the owning device deletes the row (200)', gone.status === 200, String(gone.status))
-  const again = await del({ endpoint: ENDPOINT, deviceId: device2id })
+  const again = await del({ chainId: CHAIN, deviceId: device2id, writeSecret: CHAIN_SECRET, endpoint: ENDPOINT })
   check('deleting twice is idempotent (200)', again.status === 200, String(again.status))
   // A wrong-shaped body gets shape-checked.
-  const malformed = await del({ endpoint: 'not-a-url', deviceId: device2id })
+  const malformed = await del({ chainId: CHAIN, deviceId: device2id, writeSecret: CHAIN_SECRET, endpoint: 'not-a-url' })
   check('a malformed endpoint is refused (400)', malformed.status === 400, String(malformed.status))
 
   console.log('')

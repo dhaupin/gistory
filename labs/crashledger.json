@@ -387,7 +387,7 @@
     {
       "id": "sync-relay-shapes/subscribe-egress-allowlist",
       "verdict": "REFUSED",
-      "detail": "off-host subscribe 400 (row stored=false); a push-service host is accepted (200)"
+      "detail": "secretless subscribe 401; off-host subscribe 400 (row stored=false); a push-service host is accepted (200)"
     },
     {
       "id": "sync-relay-shapes/guard-header-hygiene",

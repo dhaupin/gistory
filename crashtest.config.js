@@ -192,8 +192,8 @@ export default {
       // A subscribe body: an endpoint on a named host + shape-valid key
       // material. The egress allow-list attack supplies its own host, so this
       // factory takes the endpoint it is told to use.
-      makeSubscribeBody({ chainId, deviceId, endpoint, p256dh = 'b'.repeat(87), auth = 'a'.repeat(43) }) {
-        return { chainId, deviceId, endpoint, keys: { p256dh, auth } }
+      makeSubscribeBody({ chainId, deviceId, writeSecret, endpoint, p256dh = 'b'.repeat(87), auth = 'a'.repeat(43) }) {
+        return { chainId, deviceId, writeSecret, endpoint, keys: { p256dh, auth } }
       },
 
       // Query/url shapes for the GET routes.

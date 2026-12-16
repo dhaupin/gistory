@@ -6,16 +6,19 @@
 //   GET    /sync/subscribe                      → push wiring state (step 4
 //                                                 will add the VAPID public
 //                                                 key here)
-//   POST   /sync/subscribe { chainId, deviceId, endpoint, keys{p256dh,auth} }
-//                                              → upsert the wake target
-//   DELETE /sync/subscribe { endpoint, deviceId }
+//   POST   /sync/subscribe { chainId, deviceId, writeSecret, endpoint,
+//                            keys{p256dh,auth} }  → upsert the wake target
+//   DELETE /sync/subscribe { chainId, deviceId, writeSecret, endpoint }
 //                                              → forget one wake target
 //
+// POST and DELETE require the chain's write secret. A wake target is a
+// durable capability on a public chain id: without the secret, anyone who
+// knows the id could register an allowed push-service endpoint, receive the
+// silent wake metadata, and fill the 100-target cap. The secret is the same
+// membership capability the handshake and push routes use; a read-only
+// legacy pairing token can still pull, but cannot enable background wake.
+//
 // What this route deliberately does NOT do:
-//   • require the write secret. Subscribing adds no chain data and sends no
-//     wake; the worst a chain-id guesser can do is add a target on a path
-//     INTO their own device, and the fan budget in step 4 bounds how many
-//     wakes any chain can generate. Writes to DATA remain secret-gated.
 //   • interpret `endpoint` beyond shape. It is an opaque URL minted by the
 //     push service (FCM/autopush); the relay checks it is https, bounded, and
 //     on an allowed push-service host — the host allow-list is what stops a
@@ -25,22 +28,34 @@
 import {
   errorResponse,
   chainExists,
+  constantTimeEqualHex,
+  getChainPushHash,
+  hashWriteSecret,
   isValidChainId,
   isValidDeviceId,
+  isValidWriteSecret,
   json,
   preflight,
   readJson,
+  type D1Database,
 } from '../_shared/sync'
-import { POLICIES, guardRoute, inspectBody, scopedSubject, withBreaker } from '../_shared/guards'
+import {
+  POLICIES,
+  chargeFailure,
+  guardRoute,
+  inspectBody,
+  scopedSubject,
+  throttledResponse,
+  withBreaker,
+} from '../_shared/guards'
 import { vapidFromEnv, isAllowedPushEndpoint } from '../_shared/push-fanout'
 
 const ENDPOINT_MAX_CHARS = 1024
 /**
  * A chain cannot legitimately need more wake targets than fan-out will ever
- * address in one round (sendFanOut uses LIMIT 50). Without a cap, subscribe —
- * which deliberately needs no write secret — is an unbounded D1 row factory
- * for anyone who knows a (public) chain id. The cap leaves headroom for a
- * handful of browsers per device while bounding that growth.
+ * address in one round (sendFanOut uses LIMIT 50). The cap leaves headroom
+ * for a handful of browsers per device while bounding growth even when a
+ * write-secret holder misbehaves.
  */
 const MAX_WAKE_TARGETS_PER_CHAIN = 100
 // Key material is bounded by the regex in isValidPushKey (16..256 chars); no
@@ -61,6 +76,44 @@ function isValidEndpoint(endpoint: unknown): endpoint is string {
 /** Both Web Push client keys arrive base64url and are bounded, never parsed. */
 function isValidPushKey(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(value)
+}
+
+/**
+ * Refuse a wake-target write unless the caller presents the chain's write
+ * secret. A missing or wrong secret is charged to the chain's write-fail
+ * budget, exactly like push/attach, so omitting the field is not free.
+ */
+async function writeAuthRefusal(
+  db: D1Database,
+  chainId: string,
+  secret: unknown,
+): Promise<Response | null> {
+  if (!(await chainExists(db, chainId))) {
+    return errorResponse('Unknown sync chain — run handshake first', 409)
+  }
+  const storedHash = await getChainPushHash(db, chainId)
+  if (!storedHash) return errorResponse('Chain write auth is missing', 500)
+  if (!isValidWriteSecret(secret)) {
+    const budget = await chargeFailure(db, 'write-fail', chainId, POLICIES.writeFailures)
+    if (!budget.ok) {
+      return throttledResponse(
+        budget.retryAfterMs,
+        'Too many rejected write attempts — slow down and try again shortly.',
+      )
+    }
+    return errorResponse('Missing or malformed write secret', 401)
+  }
+  if (!constantTimeEqualHex(await hashWriteSecret(secret), storedHash)) {
+    const budget = await chargeFailure(db, 'write-fail', chainId, POLICIES.writeFailures)
+    if (!budget.ok) {
+      return throttledResponse(
+        budget.retryAfterMs,
+        'Too many rejected write attempts — slow down and try again shortly.',
+      )
+    }
+    return errorResponse('Wrong write secret — this device cannot write to the chain', 403)
+  }
+  return null
 }
 
 export const onRequestOptions = async () => preflight()
@@ -91,6 +144,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   const chainId = typeof body.chainId === 'string' ? body.chainId.trim() : ''
   const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : ''
+  const writeSecret = body.writeSecret
   const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : ''
 
   const keys = body.keys && typeof body.keys === 'object' ? body.keys : body
@@ -111,9 +165,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
   })
   if (!verdict.ok) return verdict.response
 
-  if (!(await chainExists(db, chainId))) {
-    return errorResponse('Unknown sync chain — run handshake first', 409)
-  }
+  const authRefusal = await writeAuthRefusal(db, chainId, writeSecret)
+  if (authRefusal) return authRefusal
 
   const targetCount = await db
     .prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE chain_id = ?')
@@ -161,9 +214,12 @@ export const onRequestDelete = withBreaker(async (db, context) => {
   const waf = inspectBody(body, { maxDataBytes: 0 })
   if (!waf.ok) return errorResponse(waf.reason, 400)
 
-  const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : ''
+  const chainId = typeof body.chainId === 'string' ? body.chainId.trim() : ''
   const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : ''
+  const writeSecret = body.writeSecret
+  const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : ''
 
+  if (!isValidChainId(chainId)) return errorResponse('Invalid chainId')
   if (!isValidDeviceId(deviceId)) return errorResponse('Invalid deviceId')
   if (!isValidEndpoint(endpoint)) return errorResponse('Invalid push endpoint')
 
@@ -175,8 +231,12 @@ export const onRequestDelete = withBreaker(async (db, context) => {
   })
   if (!verdict.ok) return verdict.response
 
+  const authRefusal = await writeAuthRefusal(db, chainId, writeSecret)
+  if (authRefusal) return authRefusal
+
   // The caller must own the row: deleting requires matching BOTH the endpoint
-  // and the deviceId that created it.
+  // and the deviceId that created it. The write secret proves chain membership;
+  // the device/endpoint pair still bounds the delete to this device's row.
   await db
     .prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id = ?')
     .bind(endpoint, deviceId)

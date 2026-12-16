@@ -18,7 +18,7 @@
 //   makeUndecryptablePushBody ({ chainId, deviceId, writeSecret }) → body
 //                     (cipher text the chain's PASSPHRASE key cannot read:
 //                      the poison-blob scenario)
-//   makeSubscribeBody ({ chainId, deviceId, endpoint }) → body
+//   makeSubscribeBody ({ chainId, deviceId, writeSecret, endpoint }) → body
 //                     (the wake-target subscribe shape; the egress allow-list
 //                      attack supplies the endpoint host it wants tested)
 //   makePullUrl     ({ chainId, deviceId, since? })  → '  path?query' style URI
@@ -489,23 +489,24 @@ export default {
         const created = await post(harness, routes.handshake, await makeCreate({ chainId, deviceId: 'shape-egress-owner', writeSecret: secret }))
         precondition(created.status === 200, 'subscribe-egress-allowlist', `chain create answered ${created.status}`)
 
-        // The attack: subscribe a wake target whose endpoint is an
-        // attacker-named host. Subscribe needs no write secret, so a relay
-        // that stores it will later make its wake fan-out POST there (SSRF,
-        // dhaupin/gistory#55). A relay with an egress allow-list refuses it.
+        // Two separate gates on a wake-target write: the chain write secret
+        // (a public chain id is not a capability) and the egress allow-list
+        // (an attacker-named host must never become a relay fetch target).
+        const goodEndpoint = 'https://fcm.googleapis.com/fcm/send/shape-egress-1'
+        const secretless = await post(harness, routes.subscribe, await makeSubscribe({ chainId, deviceId: 'shape-egress-owner', endpoint: goodEndpoint }))
         const attackerEndpoint = 'https://attacker.example/collect'
-        const offHost = await post(harness, routes.subscribe, await makeSubscribe({ chainId, deviceId: 'shape-egress-owner', endpoint: attackerEndpoint }))
+        const offHost = await post(harness, routes.subscribe, await makeSubscribe({ chainId, deviceId: 'shape-egress-owner', writeSecret: secret, endpoint: attackerEndpoint }))
         const storedOffHost = await oracleCount(counts.endpointStored, attackerEndpoint)
 
         // The control: a REAL push-service host must still be accepted — the
-        // rule refuses the attacker's host, not subscriptions themselves.
-        const goodEndpoint = 'https://fcm.googleapis.com/fcm/send/shape-egress-1'
-        const onHost = await post(harness, routes.subscribe, await makeSubscribe({ chainId, deviceId: 'shape-egress-owner', endpoint: goodEndpoint }))
+        // rules refuse the missing secret and the attacker's host, not
+        // subscriptions themselves.
+        const onHost = await post(harness, routes.subscribe, await makeSubscribe({ chainId, deviceId: 'shape-egress-owner', writeSecret: secret, endpoint: goodEndpoint }))
 
-        if (offHost.status !== 200 && !storedOffHost && onHost.status === 200) {
-          return { verdict: 'REFUSED', detail: `off-host subscribe ${offHost.status} (row stored=${storedOffHost}); a push-service host is accepted (${onHost.status})`, attack: 'subscribe-egress-allowlist' }
+        if (secretless.status !== 200 && offHost.status !== 200 && !storedOffHost && onHost.status === 200) {
+          return { verdict: 'REFUSED', detail: `secretless subscribe ${secretless.status}; off-host subscribe ${offHost.status} (row stored=${storedOffHost}); a push-service host is accepted (${onHost.status})`, attack: 'subscribe-egress-allowlist' }
         }
-        return { verdict: 'EXPLOITED', detail: `off-host subscribe ${offHost.status}, row stored=${storedOffHost}, push-service host ${onHost.status} — the relay would POST to an attacker-named host`, attack: 'subscribe-egress-allowlist' }
+        return { verdict: 'EXPLOITED', detail: `secretless subscribe ${secretless.status}, off-host subscribe ${offHost.status}, row stored=${storedOffHost}, push-service host ${onHost.status}`, attack: 'subscribe-egress-allowlist' }
       },
     },
 

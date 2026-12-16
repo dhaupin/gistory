@@ -35,6 +35,11 @@ export function getStoredDeviceId(): string | null {
   return stGetString('gistory_device_id')
 }
 
+/** The chain write secret; wake-target writes are gated on it. */
+function getStoredWriteSecret(): string {
+  return stGetString('gistory_write_secret') || ''
+}
+
 function setStoredEndpoint(endpoint: string | null): void {
   stSetString(ENDPOINT_KEY, endpoint)
 }
@@ -71,11 +76,16 @@ export async function fetchSyncConfig(): Promise<{ enabled: boolean; publicKey: 
 
 /**
  * Subscribe this device: user prompt -> PushSubscription -> store on relay.
- * Throws Error with a SHORT user-facing message; the Settings row displays
- * everything it says.
+ * The relay requires the chain write secret for wake targets, so a read-only
+ * legacy token is refused before the permission prompt. Throws Error with a SHORT user-facing message;
+ * the Settings row displays everything it says.
  */
 export async function enableAndSubscribe(chainId: string, deviceId: string): Promise<void> {
   if (!backgroundSyncSupported()) throw new Error('Background sync unsupported on this device')
+  const writeSecret = getStoredWriteSecret()
+  if (!writeSecret) {
+    throw new Error('This device can read this chain but cannot write to it. Pair it again with a current code to enable background sync.')
+  }
 
   const config = await fetchSyncConfig()
   if (!config || !config.enabled || !config.publicKey) {
@@ -109,6 +119,7 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
     body: JSON.stringify({
       chainId,
       deviceId,
+      writeSecret,
       endpoint: json.endpoint,
       keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
     }),
@@ -122,12 +133,14 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
 }
 
 /**
- * Unsubscribe both sides: on the relay (needs the stored endpoint + this
- * device id), then in the browser. Best-effort — a device leaving a chain
- * should stop being woken, but a failed DELETE never blocks the flow.
+ * Unsubscribe both sides: on the relay (needs the chain id, write secret,
+ * stored endpoint, and this device id), then in the browser. Best-effort — a
+ * device leaving a chain should stop being woken, but a failed DELETE never
+ * blocks the flow.
  */
-export async function unsubscribeBackground(deviceId: string): Promise<void> {
+export async function unsubscribeBackground(chainId: string, deviceId: string): Promise<void> {
   const endpoint = getStoredEndpoint()
+  const writeSecret = getStoredWriteSecret()
   const registration = typeof navigator !== 'undefined'
     ? await navigator.serviceWorker?.getRegistration()
     : null
@@ -137,7 +150,7 @@ export async function unsubscribeBackground(deviceId: string): Promise<void> {
       await fetch(`${SYNC_BASE}/sync/subscribe`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint, deviceId }),
+        body: JSON.stringify({ chainId, deviceId, writeSecret, endpoint }),
       })
     } catch {
       /* relay unreachable: the browser-side unsubscribe below still runs */
@@ -170,7 +183,8 @@ export async function unsubscribeBackground(deviceId: string): Promise<void> {
 export async function revalidateWakeTarget(chainId: string): Promise<void> {
   const deviceId = getStoredDeviceId()
   const endpoint = getStoredEndpoint()
-  if (!chainId || !deviceId || !endpoint) return
+  const writeSecret = getStoredWriteSecret()
+  if (!chainId || !deviceId || !endpoint || !writeSecret) return
   if (!backgroundSyncSupported()) return
 
   try {
@@ -195,6 +209,7 @@ export async function revalidateWakeTarget(chainId: string): Promise<void> {
       body: JSON.stringify({
         chainId,
         deviceId,
+        writeSecret,
         endpoint: json.endpoint,
         keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
       }),
@@ -203,7 +218,7 @@ export async function revalidateWakeTarget(chainId: string): Promise<void> {
     // (chain gone, keys malformed): drop the marker so the row reads
     // disabled rather than silently broken. Throttles/pauses (or anything
     // transient) are left alone — the next open can simply retry.
-    if (res.status === 400 || res.status === 404 || res.status === 409) {
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409) {
       setStoredEndpoint(null)
     }
   } catch {

@@ -49,7 +49,7 @@ The app is local-first: reads and writes happen on-device, and sync is best-effo
 
 ## Background sync (web push, optional per device)
 
-Where the browser supports it (Android Chrome/Brave; iOS needs an installed PWA, so it stays on catch-up), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on every push on the chain wakes all *other* subscribed devices - even with no tab open - with a **silent** ping:
+Where the browser supports it (Android Chrome/Brave; iOS needs an installed PWA, so it stays on catch-up), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on every push on the chain wakes all *other* subscribed devices - even with no tab open - with a **silent** ping. Background sync needs the chain write secret; a read-only legacy pairing token can still pull, but the toggle asks for a current code instead of registering a wake target.
 
 ```
 A pushes ──▶ relay stores blob ──▶ VAPID-signed aes128gcm wake (RFC 8291,
@@ -65,7 +65,7 @@ Correctness never depends on the ping: it is pacing, not truth. Watermarks make 
 
 **Optional “N new messages” notice.** Silent stays the default: after a closed-tab wake delivers messages, the worker can show one notification - “Gistory · 3 new messages” - only if the device opted in inside the Settings row (nothing moves on the wire; the count is computed in the worker from the snapshot diff, so the relay still never learns anything about content). Tapping it focuses or opens the app. An open tab never triggers one - the wake is redirected there instead.
 
-**Observability.** Wake outcomes appear in `npx wrangler pages deployment tail`: every `pruned` / `failed` / budget-`skip` outcome always logs (with the push service hostname only - endpoints carry a subscription token). A wake only ever targets an allowed push-service host: the endpoint's host must match the relay's allow-list (`fcm.googleapis.com`, autopush, `*.push.apple.com`, `*.notify.windows.com`) at subscribe time and again before every fetch, so a secretless subscribe cannot aim the relay's egress at an arbitrary host; a round summary logs when a `DEBUG_WAKE=1` variable is added to the Pages project.
+**Observability.** Wake outcomes appear in `npx wrangler pages deployment tail`: every `pruned` / `failed` / budget-`skip` outcome always logs (with the push service hostname only - endpoints carry a subscription token). A wake only ever targets an allowed push-service host: the endpoint's host must match the relay's allow-list (`fcm.googleapis.com`, autopush, `*.push.apple.com`, `*.notify.windows.com`) at subscribe time and again before every fetch, so even an authenticated subscribe cannot aim the relay's egress at an arbitrary host; a round summary logs when a `DEBUG_WAKE=1` variable is added to the Pages project.
 
 ## One-time secrets
 

@@ -450,9 +450,10 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
     setError(null)
     try {
       if (on) {
-        await unsubscribeBackground(deviceId)
+        if (props.chainId) await unsubscribeBackground(props.chainId, deviceId)
         setEndpoint(null)
       } else {
+        if (!props.chainId) throw new Error('No sync chain is active')
         await enableAndSubscribe(props.chainId, deviceId)
         setEndpoint(getStoredEndpoint())
       }

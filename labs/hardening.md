@@ -72,7 +72,7 @@
 - sync-relay-shapes/phantom-device-rows: of 5 join attempts, only 0 rows materialized
 - sync-relay-shapes/waf-body-shapes: 4 hostile body shapes rejected, none authenticated
 - sync-relay-shapes/parser-query-shapes: hostile since/limit clamped (3 probes) and the overlong deviceName stored at 64 chars
-- sync-relay-shapes/subscribe-egress-allowlist: off-host subscribe 400 (row stored=false); a push-service host is accepted (200)
+- sync-relay-shapes/subscribe-egress-allowlist: secretless subscribe 401; off-host subscribe 400 (row stored=false); a push-service host is accepted (200)
 - sync-relay-shapes/guard-header-hygiene: a shaped 429 carries Cache-Control: no-store
 - taxonomy/abuse-not-5xx: 10 abuse shapes answered honestly on "enroll" (statuses: 400)
 - taxonomy/errors-stay-impersonal: 10 abuse shapes answered impersonally on "enroll" - no canary echo, no stack frames
@@ -90,7 +90,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 2563 backend ops across 624 in-process requests from 77 attacks
+- total: 2577 backend ops across 625 in-process requests from 77 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -159,7 +159,7 @@
   - sync-relay-shapes/waf-body-shapes: 28 ops / 5 requests
   - sync-relay-shapes/parser-query-shapes: 75 ops / 5 requests
   - sync-relay-shapes/watermark-pin: 66 ops / 3 requests
-  - sync-relay-shapes/subscribe-egress-allowlist: 35 ops / 3 requests
+  - sync-relay-shapes/subscribe-egress-allowlist: 49 ops / 4 requests
   - sync-relay-shapes/guard-header-hygiene: 409 ops / 21 requests
   - taxonomy/abuse-not-5xx: 10 ops / 10 requests
   - taxonomy/errors-stay-impersonal: 10 ops / 10 requests
