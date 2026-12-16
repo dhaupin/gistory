@@ -14,6 +14,7 @@ import {
   clientIp,
   guardRoute,
   inspectBody,
+  scopedSubject,
   withBreaker,
 } from '../../_shared/guards'
 import { readJson, isValidDeviceId } from '../../_shared/sync'
@@ -31,7 +32,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'secret-enroll',
-    subject: `device:${deviceId}`,
+    subject: scopedSubject(`device:${deviceId}`, context.request),
     policy: POLICIES.secretEnroll,
     request: context.request,
   })

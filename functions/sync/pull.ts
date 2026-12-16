@@ -10,7 +10,7 @@ import {
   preflight,
   serverSeq,
 } from '../_shared/sync'
-import { POLICIES, guardRoute, withBreaker } from '../_shared/guards'
+import { POLICIES, guardRoute, scopedSubject, withBreaker } from '../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -37,11 +37,12 @@ export const onRequestGet = withBreaker(async (db, context) => {
   if (!isValidChainId(chainId)) return errorResponse('Invalid chainId')
   if (!isValidDeviceId(deviceId)) return errorResponse('Invalid deviceId')
 
-  // Throttled per device. A pull loop is the easiest thing for a client (or a
-  // script) to spin, and it is also what starves pushes of D1 time.
+  // Throttled per device AND connecting IP. A device id is public in pull
+  // rows, so a bare-id bucket would let a third party exhaust another device's
+  // allowance; the IP is edge-set and not caller-chosen.
   const verdict = await guardRoute(db, {
     scope: 'pull',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.pull,
     request: context.request,
   })

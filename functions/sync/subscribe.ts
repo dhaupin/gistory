@@ -31,7 +31,7 @@ import {
   preflight,
   readJson,
 } from '../_shared/sync'
-import { POLICIES, guardRoute, inspectBody, withBreaker } from '../_shared/guards'
+import { POLICIES, guardRoute, inspectBody, scopedSubject, withBreaker } from '../_shared/guards'
 import { vapidFromEnv, isAllowedPushEndpoint } from '../_shared/push-fanout'
 
 const ENDPOINT_MAX_CHARS = 1024
@@ -105,7 +105,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'handshake',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.handshake,
     request: context.request,
   })
@@ -169,7 +169,7 @@ export const onRequestDelete = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'handshake',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.handshake,
     request: context.request,
   })

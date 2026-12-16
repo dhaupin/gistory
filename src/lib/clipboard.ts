@@ -19,8 +19,8 @@ export async function copyText(text: string): Promise<boolean> {
   }
   if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
     try {
-      window.prompt('Copy:', text)
-      return true
+      // A canceled prompt means the text never reached a copy surface.
+      return window.prompt('Copy:', text) !== null
     } catch {
       return false
     }

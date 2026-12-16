@@ -43,6 +43,7 @@ import {
   guardRoute,
   inspectBody,
   POLICIES,
+  scopedSubject,
   throttledResponse,
   withBreaker,
 } from '../_shared/guards'
@@ -75,21 +76,11 @@ export const onRequestPost = withBreaker(async (db, context) => {
   if (!isValidCiphertextShape(data)) return errorResponse('Attachment data must be encrypted ciphertext (iv.cipher, base64)')
   if (data.length > MAX_ATTACHMENT_BLOB_BYTES) return errorResponse('Encrypted attachment is too large', 413)
 
-  // Request-rate guards: same double-bucket shape as push — per device stops
-  // one runaway client, per chain stops a set of clients (or one holding a
-  // stolen secret) filling the shared attachment table.
-  // One flood charge for the whole request: the per-device and per-chain
-  // buckets below are separate, but the IP bucket is not two budgets.
+  // The IP flood bucket runs first; the per-device and per-chain request
+  // buckets run after write auth (below), so an unauthenticated caller cannot
+  // spend a device's or chain's allowance by spoofing public ids.
   const flood = await guardFlood(db, context.request)
   if (!flood.ok) return flood.response
-
-  for (const [scope, subject, policy] of [
-    ['attach', deviceId, POLICIES.attach],
-    ['attach-chain', chainId, POLICIES.attachChain],
-  ] as const) {
-    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
-    if (!verdict.ok) return verdict.response
-  }
 
   if (!(await chainExists(db, chainId))) {
     return errorResponse('Unknown sync chain — run handshake first', 409)
@@ -120,6 +111,17 @@ export const onRequestPost = withBreaker(async (db, context) => {
       )
     }
     return errorResponse('Wrong write secret — this device cannot write to the chain', 403)
+  }
+
+  // Request-rate buckets run AFTER write auth. The device id is public in pull
+  // rows, so charging a bare-id attach bucket before auth would let anyone
+  // spend another device's allowance with a random chain id and a wrong secret.
+  for (const [scope, subject, policy] of [
+    ['attach', deviceId, POLICIES.attach],
+    ['attach-chain', chainId, POLICIES.attachChain],
+  ] as const) {
+    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
+    if (!verdict.ok) return verdict.response
   }
 
   // The per-chain daily byte budget, charged after write auth and only for
@@ -199,7 +201,7 @@ export const onRequestGet = withBreaker(async (db, context) => {
   // replication passes are bursty by design.
   const verdict = await guardRoute(db, {
     scope: 'attach',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.attach,
     request: context.request,
   })

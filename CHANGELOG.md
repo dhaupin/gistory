@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **The share page survives slow probes and long TTLs.** A stale key probe cannot replace revealed content, the form appears after 5 seconds, and expiry timers are chunked so a 365-day self-hosted TTL does not fire immediately.
 - **Clipboard access has one guarded path.** A shared helper falls back to a prompt when the Clipboard API is missing, denied, or throws on property access, and a blocked prompt returns `false` instead of throwing.
 - **Cross-browser create retry.** Any fetch `TypeError` is retried, including Safari's `Load failed`, not just errors whose message says fetch or network.
+- **Raw and JSON bodies are streamed to the cap.** `readBytes` cancels a chunked body as soon as it crosses the limit; the secrets create route uses it, and `readJson` no longer buffers an oversized body before checking.
+- **Status queries stay under D1's 100-parameter cap.** The creator subject plus 99 ids is the maximum; the client chunks at 99 so a 100-id page cannot become a 500.
+- **Public ids cannot spend a victim's budget.** Push and attachment request buckets are charged only after write auth, and read, handshake, secret-key, claim, enrollment, and chain-session buckets are scoped by the edge IP.
+- **The secrets registry coalesces overlapping pushes.** A change that lands while a push is in flight schedules one follow-up instead of starting a second concurrent push.
+- **A canceled clipboard prompt reports false.** The fallback no longer claims a copy the user declined.
 
 The npm bundle exports `src/lib/secrets.ts`, so this is a patch-cut candidate (`1.1.2`) after the hardening wave settles. No exported API shape changed.
 

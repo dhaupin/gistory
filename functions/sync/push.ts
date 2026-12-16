@@ -61,22 +61,11 @@ export const onRequestPost = withBreaker(async (db, context) => {
   if (!data) return errorResponse('Missing encrypted data')
   if (data.length > MAX_PAYLOAD_BYTES) return errorResponse('Encrypted payload is too large', 413)
 
-  // --- Throttle, per device and per chain ---------------------------------
-  // Both buckets, because they defend against different things: the device one
-  // stops one runaway client, the chain one stops a *set* of clients (or one
-  // holding a stolen secret) filling storage that every other device must pull.
-  // One flood charge for the whole request: the per-device and per-chain
-  // buckets below are separate, but the IP bucket is not two budgets.
+  // The IP flood bucket runs first; the per-device and per-chain request
+  // buckets run after write auth (below), so an unauthenticated caller cannot
+  // spend a device's or chain's allowance by spoofing public ids.
   const flood = await guardFlood(db, context.request)
   if (!flood.ok) return flood.response
-
-  for (const [scope, subject, policy] of [
-    ['push', deviceId, POLICIES.push],
-    ['push-chain', chainId, POLICIES.pushChain],
-  ] as const) {
-    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
-    if (!verdict.ok) return verdict.response
-  }
 
   if (!(await chainExists(db, chainId))) {
     return errorResponse('Unknown sync chain — run handshake first', 409)
@@ -115,6 +104,17 @@ export const onRequestPost = withBreaker(async (db, context) => {
       )
     }
     return errorResponse('Wrong write secret — this device cannot write to the chain', 403)
+  }
+
+  // Request-rate buckets run AFTER write auth. A device id is public in pull
+  // rows, so charging a bare-id push bucket before auth would let anyone spend
+  // another device's allowance with a random chain id and a wrong secret.
+  for (const [scope, subject, policy] of [
+    ['push', deviceId, POLICIES.push],
+    ['push-chain', chainId, POLICIES.pushChain],
+  ] as const) {
+    const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
+    if (!verdict.ok) return verdict.response
   }
 
   // Byte budget, the storage-cost backstop. The request-rate buckets above

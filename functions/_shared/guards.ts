@@ -187,6 +187,19 @@ const LONG_WINDOW_SCOPES = ['push-chain-bytes', 'attach-chain-bytes'] as const
 const LONG_WINDOW_KEEP_MS = 48 * 60 * 60_000
 const LONG_WINDOW_KEY_MATCH = LONG_WINDOW_SCOPES.map(scope => `key LIKE '${scope}:%'`).join(' OR ')
 
+/**
+ * Bind a client-supplied identity to the connecting IP for read-only routes.
+ *
+ * A device id is public in every pull row, so a per-device bucket keyed by the
+ * bare id is exhaustible by anyone who can read one. The IP is set by the edge
+ * and cannot be chosen by the caller; combining them keeps one device's budget
+ * separate from another caller using its id.
+ */
+export function scopedSubject(id: string, request?: Request): string {
+  const ip = request ? clientIp(request) : ''
+  return ip ? `${id}|${ip}` : id
+}
+
 // --- Throttle ---------------------------------------------------------------
 
 export interface LimitRow {

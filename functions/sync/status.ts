@@ -15,7 +15,7 @@ import {
   preflight,
   serverSeq,
 } from '../_shared/sync'
-import { POLICIES, guardRoute, withBreaker } from '../_shared/guards'
+import { POLICIES, guardRoute, scopedSubject, withBreaker } from '../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -32,7 +32,7 @@ export const onRequestGet = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'pull',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.pull,
     request: context.request,
   })

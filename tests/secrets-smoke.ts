@@ -45,7 +45,8 @@ import {
   secretRegistryFingerprint,
   type SecretRecord,
 } from '../src/lib/secrets-registry'
-import { hashWriteSecret } from '../functions/_shared/sync'
+import { hashWriteSecret, readBytes } from '../functions/_shared/sync'
+import { POLICIES } from '../functions/_shared/guards'
 import { MAX_ACTIVE_ENTITLEMENTS, SECRET_LEASE_MS, issueEntitlement, readEntitlement } from '../functions/_shared/secrets'
 import { onRequestPost as createPost } from '../functions/api/secrets/index'
 import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
@@ -232,6 +233,34 @@ async function replayCreate(
 }
 
 // --- tests -------------------------------------------------------------------
+
+section('Bounded raw body reader')
+{
+  const encoder = new TextEncoder()
+  const makeRequest = (text: string, headers: Record<string, string> = {}) => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(text.slice(0, 3)))
+        controller.enqueue(encoder.encode(text.slice(3)))
+        controller.close()
+      },
+    })
+    return new Request('https://local.test/body', {
+      method: 'POST',
+      headers,
+      body: stream,
+      // @ts-expect-error — duplex is required by undici for a stream body
+      duplex: 'half',
+    })
+  }
+
+  const exact = await readBytes(makeRequest('abcdef'), 6)
+  check('readBytes returns a body at the cap', exact?.byteLength === 6)
+  const tooLarge = await readBytes(makeRequest('abcdef'), 5)
+  check('readBytes cancels a chunked body over the cap', tooLarge === null)
+  const declared = await readBytes(makeRequest('abcdef', { 'content-length': '6' }), 5)
+  check('readBytes refuses a declared body over the cap', declared === null)
+}
 
 section('GSEC1 container')
 {
@@ -425,6 +454,17 @@ section('Replay bypasses quota and refuses expired rows')
 section('Wrong key does not burn')
 {
   const created = await makeSecret(ent.token)
+  const keyFrom = (ip: string) =>
+    fetch(`https://local.test/api/secrets/${created.id}/key`, {
+      headers: { 'cf-connecting-ip': ip },
+    })
+  let lastKey = 0
+  for (let i = 0; i < POLICIES.secretKey.limit; i++) lastKey = (await keyFrom('198.51.100.20')).status
+  check('the key route admits its full per-IP budget', lastKey === 200, String(lastKey))
+  const exhausted = await keyFrom('198.51.100.20')
+  check('the key route throttles one IP', exhausted.status === 429, String(exhausted.status))
+  const otherIp = await keyFrom('198.51.100.21')
+  check('another IP can still read a public secret id', otherIp.status === 200, String(otherIp.status))
   const wrong = await claimRaw(created.id, '0'.repeat(64), newClaimId())
   check('wrong key check is refused', wrong.status === 403)
   const wrongLink = await expectCode(
@@ -811,9 +851,26 @@ section('Client wiring')
     /await ensureStorageReady\(\)[\s\S]*stGetString\('gistory_chain_id'\)/.test(page),
   )
   check(
-    'creator status refresh chunks ids at the server limit',
-    client.includes('offset += 100'),
+    'creator status refresh chunks ids below the D1 parameter cap',
+    client.includes('offset += 99') && client.includes('ids.slice(offset, offset + 99)'),
   )
+  const statusRoute = readFileSync(new URL('../functions/api/secrets/status.ts', import.meta.url), 'utf8')
+  check(
+    'the status route leaves room for the creator subject',
+    statusRoute.includes('.slice(0, 99)'),
+  )
+  for (const [route, label] of [
+    ['[id]/key', 'secret key'],
+    ['[id]/claim', 'secret claim'],
+    ['enroll', 'enrollment'],
+    ['session', 'chain session'],
+  ] as const) {
+    const source = readFileSync(new URL(`../functions/api/secrets/${route}.ts`, import.meta.url), 'utf8')
+    check(
+      `${label} throttles public ids per connecting IP`,
+      /scopedSubject\(/.test(source),
+    )
+  }
 }
 
 section('Thread and message attachment')

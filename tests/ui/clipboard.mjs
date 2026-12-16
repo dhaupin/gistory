@@ -12,7 +12,7 @@ export default async function run({ check, eq, baseUrl, browser }) {
     window.__promptCalls = []
     window.prompt = (message, value) => {
       window.__promptCalls.push({ message, value })
-      return null
+      return value
     }
   })
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -51,6 +51,14 @@ export default async function run({ check, eq, baseUrl, browser }) {
   check('the native Clipboard API still wins when available', available.ok && available.copied === 'native text')
   check('the native path does not prompt', !available.prompted)
 
+  const canceled = await page.evaluate(async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    window.prompt = () => null
+    const mod = await import('/src/lib/clipboard.ts')
+    return mod.copyText('canceled text')
+  })
+  check('a canceled prompt reports false', canceled === false)
+
   const sandboxed = await page.evaluate(async () => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
     window.prompt = () => { throw new Error('prompt blocked') }
@@ -65,7 +73,7 @@ export default async function run({ check, eq, baseUrl, browser }) {
       configurable: true,
     })
     let prompted = ''
-    window.prompt = (_message, value) => { prompted = value; return null }
+    window.prompt = (_message, value) => { prompted = value; return value }
     const mod = await import('/src/lib/clipboard.ts')
     return { ok: await mod.copyText('getter text'), prompted }
   })

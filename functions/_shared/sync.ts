@@ -128,24 +128,68 @@ export function constantTimeEqualHex(a: string, b: string): boolean {
  * The platform's own request-size cap is the outer bound on the second case —
  * this is the layer that keeps us from parsing something we will only reject.
  */
+/**
+ * Read a raw request body without buffering past `maxBytes`.
+ *
+ * `readJson` can only check the real length after `request.text()` has already
+ * buffered the whole body. The secrets create route needs the same protection
+ * for opaque ciphertext, so it reads the stream itself and cancels as soon as
+ * the running total crosses the cap.
+ */
+export async function readBytes(
+  request: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declared) && declared > maxBytes) return null
+
+  let reader: ReadableStreamDefaultReader<Uint8Array>
+  try {
+    if (!request.body) return new Uint8Array(0)
+    reader = request.body.getReader()
+  } catch {
+    return null
+  }
+
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      chunks.push(value)
+    }
+  } catch {
+    return null
+  }
+
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out
+}
+
 export async function readJson(
   request: Request,
   maxBytes = MAX_BODY_BYTES,
 ): Promise<any | null> {
-  const declared = Number(request.headers.get('content-length') ?? '0')
-  if (Number.isFinite(declared) && declared > maxBytes) return null
-
+  const bytes = await readBytes(request, maxBytes)
+  if (!bytes) return null
   let text: string
   try {
-    text = await request.text()
+    text = new TextDecoder().decode(bytes)
   } catch {
     return null
   }
-  // Length is compared in characters, not bytes, which is an under-count for
-  // multi-byte input and therefore errs toward accepting — the safe direction
-  // to be wrong in here, given the pre-read check already bounds the honest case.
-  if (text.length > maxBytes) return null
-
   try {
     return JSON.parse(text)
   } catch {

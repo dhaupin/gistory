@@ -38,6 +38,8 @@ export function startSecretsRegistrySync(
   let agent: SyncAgent | null = null
   let connecting: Promise<SyncAgent | null> | null = null
   let busy = false
+  let pushing = false
+  let pendingPush = false
   let readOnly = false
   let pushTimer: number | null = null
   let pullTimer: number | null = null
@@ -92,27 +94,40 @@ export function startSecretsRegistrySync(
   }
 
   async function pushRegistry(snapshot = secretRegistrySnapshot()): Promise<void> {
-    const fingerprint = secretRegistryFingerprint(snapshot)
-    if (fingerprint === lastPushed) return
-    const current = await ensureAgent()
-    if (!current) return
-    if (!stGetString('gistory_write_secret')) {
-      status('read-only')
+    if (pushing) {
+      pendingPush = true
       return
     }
-    // Claim the fingerprint before the request so a local-change event that
-    // lands during the push does not send the same snapshot twice. A failed
-    // push clears it, and the next pull/event retries.
-    lastPushed = fingerprint
+    pushing = true
     try {
-      await current.push({
-        secrets: snapshot.records,
-        secretDeletes: snapshot.deleted,
-      })
-      status(readOnly ? 'read-only' : 'synced')
-    } catch {
-      lastPushed = ''
-      status('error')
+      const fingerprint = secretRegistryFingerprint(snapshot)
+      if (fingerprint === lastPushed) return
+      const current = await ensureAgent()
+      if (!current) return
+      if (!stGetString('gistory_write_secret')) {
+        status('read-only')
+        return
+      }
+      // Claim the fingerprint before the request so a local-change event that
+      // lands during the push does not send the same snapshot twice. A failed
+      // push clears it, and the next pull/event retries.
+      lastPushed = fingerprint
+      try {
+        await current.push({
+          secrets: snapshot.records,
+          secretDeletes: snapshot.deleted,
+        })
+        status(readOnly ? 'read-only' : 'synced')
+      } catch {
+        lastPushed = ''
+        status('error')
+      }
+    } finally {
+      pushing = false
+      if (pendingPush) {
+        pendingPush = false
+        schedulePush()
+      }
     }
   }
 

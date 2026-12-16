@@ -592,7 +592,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function copyLink(record: SecretRecord) {
     const url = buildSecretUrl(window.location.origin, record.id, record.urlKey, record.passwordRequired)
-    if (!(await copyText(url))) return
+    if (!(await copyText(url))) {
+      setDeskNotice('Could not copy the link. Clipboard access is blocked in this browser.')
+      return
+    }
+    setDeskNotice(null)
     setCopiedId(record.id)
     window.setTimeout(() => setCopiedId(null), 1600)
   }
@@ -913,7 +917,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     type="button"
                     className="btn btn-secondary"
                     onClick={() => {
-                      void copyText(createdUrl)
+                      void copyText(createdUrl).then(ok => {
+                        if (!ok) setDeskNotice('Could not copy the link. Clipboard access is blocked in this browser.')
+                      })
                     }}
                   >
                     <Copy size={16} aria-hidden="true" /> Copy

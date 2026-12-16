@@ -756,14 +756,16 @@ export async function fetchSecretStatus(
   ids: string[],
 ): Promise<Array<Record<string, unknown>>> {
   const secrets: Array<Record<string, unknown>> = []
-  for (let offset = 0; offset < ids.length; offset += 100) {
+  // D1 allows 100 bound parameters per statement and the creator subject is
+  // one of them; leave room for it so a 100-id page cannot become a 500.
+  for (let offset = 0; offset < ids.length; offset += 99) {
     const result = await apiJson<{ secrets: Array<Record<string, unknown>> }>('/status', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ ids: ids.slice(offset, offset + 100) }),
+      body: JSON.stringify({ ids: ids.slice(offset, offset + 99) }),
     })
     secrets.push(...result.secrets)
   }

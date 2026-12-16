@@ -2,7 +2,7 @@
 
 import { errorResponse, json, preflight } from '../../../_shared/sync'
 import { isValidSecretId } from '../../../_shared/secrets'
-import { POLICIES, guardRoute, withBreaker } from '../../../_shared/guards'
+import { POLICIES, guardRoute, scopedSubject, withBreaker } from '../../../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -21,7 +21,8 @@ export const onRequestGet = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'secret-key',
-    subject: id,
+    // The id is public in the share link, so bind the bucket to the edge IP.
+    subject: scopedSubject(id, context.request),
     policy: POLICIES.secretKey,
     request: context.request,
   })

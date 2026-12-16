@@ -50,7 +50,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
   if (!waf.ok) return errorResponse(waf.reason, 400)
 
   const ids = Array.isArray(body.ids)
-    ? body.ids.filter((id: unknown) => isValidSecretId(id)).slice(0, 100)
+    // 99 ids plus the creator subject stay inside D1's 100-parameter cap.
+    ? body.ids.filter((id: unknown) => isValidSecretId(id)).slice(0, 99)
     : []
   if (!ids.length) return json({ secrets: [] })
 

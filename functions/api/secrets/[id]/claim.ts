@@ -23,6 +23,7 @@ import {
   clientIp,
   guardRoute,
   inspectBody,
+  scopedSubject,
   withBreaker,
 } from '../../../_shared/guards'
 
@@ -95,7 +96,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'secret-claim',
-    subject: id,
+    // The id is public in the share link, so bind the bucket to the edge IP.
+    subject: scopedSubject(id, context.request),
     policy: POLICIES.secretClaim,
     request: context.request,
   })

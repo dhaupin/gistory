@@ -24,7 +24,7 @@ import {
   serverSeq,
   setChainPushHash,
 } from '../_shared/sync'
-import { POLICIES, breakerRecord, guardRoute, inspectBody, withBreaker } from '../_shared/guards'
+import { POLICIES, breakerRecord, guardRoute, inspectBody, scopedSubject, withBreaker } from '../_shared/guards'
 
 export const onRequestOptions = async () => preflight()
 
@@ -50,7 +50,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
   // existing chains expensive rather than free.
   const verdict = await guardRoute(db, {
     scope: 'handshake',
-    subject: deviceId,
+    subject: scopedSubject(deviceId, context.request),
     policy: POLICIES.handshake,
     request: context.request,
   })

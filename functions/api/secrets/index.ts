@@ -5,7 +5,7 @@
 // key and a key-check verifier, but never the URL key, the file key, or the
 // password.
 
-import { errorResponse, json, preflight } from '../../_shared/sync'
+import { errorResponse, json, preflight, readBytes } from '../../_shared/sync'
 import {
   D1_PAYLOAD_MAX_BYTES,
   MAX_SECRET_BODY_BYTES,
@@ -57,12 +57,8 @@ export const onRequestPost = withBreaker(
     const expires = parseExpiresAt(context.request.headers.get('x-gistry-expires-at'))
     if (!expires.ok) return errorResponse('Invalid expiry')
 
-    let bytes: Uint8Array
-    try {
-      bytes = new Uint8Array(await context.request.arrayBuffer())
-    } catch {
-      return errorResponse('Could not read the encrypted payload')
-    }
+    const bytes = await readBytes(context.request, MAX_SECRET_BODY_BYTES)
+    if (!bytes) return errorResponse('Encrypted payload is too large', 413)
     if (bytes.byteLength === 0) return errorResponse('Missing encrypted payload')
     if (bytes.byteLength > MAX_SECRET_BODY_BYTES) {
       return errorResponse('Encrypted payload is too large', 413)

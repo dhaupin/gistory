@@ -90,7 +90,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 2622 backend ops across 624 in-process requests from 77 attacks
+- total: 2563 backend ops across 624 in-process requests from 77 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -147,16 +147,16 @@
   - session/logout-invalidates: 0 ops / 0 requests
   - state/enumeration-oracle: 0 ops / 0 requests
   - state/id-collision-alias: 0 ops / 0 requests
-  - sync-relay-shapes/takeover-by-own-secret: 60 ops / 3 requests
-  - sync-relay-shapes/create-race-second-writer: 84 ops / 4 requests
-  - sync-relay-shapes/secret-format-variants: 76 ops / 5 requests
+  - sync-relay-shapes/takeover-by-own-secret: 50 ops / 3 requests
+  - sync-relay-shapes/create-race-second-writer: 77 ops / 4 requests
+  - sync-relay-shapes/secret-format-variants: 54 ops / 5 requests
   - sync-relay-shapes/existence-oracle: 42 ops / 3 requests
   - sync-relay-shapes/member-rename-nuisance: 37 ops / 2 requests
-  - sync-relay-shapes/spoofed-device-write: 47 ops / 2 requests
+  - sync-relay-shapes/spoofed-device-write: 37 ops / 2 requests
   - sync-relay-shapes/status-nonmember-read: 37 ops / 2 requests
   - sync-relay-shapes/chain-rows-farm: 579 ops / 25 requests
   - sync-relay-shapes/phantom-device-rows: 102 ops / 6 requests
-  - sync-relay-shapes/waf-body-shapes: 38 ops / 5 requests
+  - sync-relay-shapes/waf-body-shapes: 28 ops / 5 requests
   - sync-relay-shapes/parser-query-shapes: 75 ops / 5 requests
   - sync-relay-shapes/watermark-pin: 66 ops / 3 requests
   - sync-relay-shapes/subscribe-egress-allowlist: 35 ops / 3 requests

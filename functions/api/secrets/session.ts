@@ -19,6 +19,7 @@ import {
   chargeFailure,
   guardRoute,
   inspectBody,
+  scopedSubject,
   throttledResponse,
   withBreaker,
 } from '../../_shared/guards'
@@ -37,7 +38,7 @@ export const onRequestPost = withBreaker(async (db, context) => {
 
   const verdict = await guardRoute(db, {
     scope: 'secret-session',
-    subject: `chain:${chainId}`,
+    subject: scopedSubject(`chain:${chainId}`, context.request),
     policy: POLICIES.secretSession,
     request: context.request,
   })

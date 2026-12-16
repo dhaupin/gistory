@@ -552,6 +552,14 @@ Rules worth keeping:
 | `CHANGELOG.md` | Keep-a-Changelog format; every release bumps `package.json` + appends a section in the SAME commit (the tag release reads the version from package.json, not the changelog) |
 | `scripts/build-og.mjs` | Regenerates the OG cards (`npm run build:og`): `docs/og-image.png`, `public/og-image.png` (ssr.config ogImage), `horcrux/handoff/prestruct-og-image.png` (handoff for dhaupin/prestruct#31 — their og:image is an SVG, which the big crawlers refuse) |
 
+## Guard keying (security pass 2026-12-14)
+
+- **A device id is public, not a capability.** It rides every pull row, and a share-link secret id is public by design. Bare-id throttle buckets are therefore exhaustible by anyone who can read one. Read, handshake, secret-key, claim, enrollment, and chain-session routes use `scopedSubject(id, request)` so the edge IP is part of the bucket key.
+- **Charge write budgets after write auth.** `/sync/push` and `/sync/attach` used to consume the per-device and per-chain request buckets before checking the write secret, so a stranger could spend a victim's bucket with a public device id and random chain ids. Both now do chain lookup, write auth, then the request buckets, then the byte budget.
+- **D1 caps a statement at 100 bound parameters.** The status route binds the creator subject plus ids, so the id page is 99, and `fetchSecretStatus` chunks at 99. A 100-id page would have been a 500 on real D1 while passing in-memory SQLite.
+- **Opaque bodies stream.** `readBytes` reads a request body in chunks, cancels at the cap, and returns null; `readJson` decodes the bounded bytes. `withBreaker` still rejects a declared oversized `Content-Length` before the handler runs.
+- **Open finding: `/sync/subscribe` has no write secret.** Anyone who knows a public chain id can register an allowed push-service endpoint, receive silent wake metadata, and fill the 100-target cap. The endpoint allow-list blocks SSRF; the auth decision is still open.
+
 ## Testing Notes
 
 - **Typecheck: `bun run typecheck`.** Two passes, deliberately: `tsc -b` for `src/`, then `tsc -p tsconfig.functions.json` for the Pages Functions. `functions/` is **not** in the root `include`. The app has always run `strict: false`, and under `strict: false` `strictNullChecks` is off, which means discriminated unions (`{ ok: true } | { ok: false }`) can no longer be narrowed on their discriminant. `guards.ts` narrows on exactly that, so compiling the server in the root config would demand `as` casts all over it and throw away the very checking this is for. The relay is five routes plus two shared modules where a type error is a 500 for every user, so it gets the stricter pass instead of the looser one. If you add a guard helper that returns a discriminated union, it will typecheck in `tsconfig.functions.json` and *fail* in the root config — that asymmetry is intended.

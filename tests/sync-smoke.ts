@@ -2577,6 +2577,55 @@ activeStorage = storageG
 const stillPushes = await agentG.push({ threads: [], messages: {}, projects: [], deleted: emptyDeleted() })
 check('guessing does not spend the owner push budget', typeof stillPushes === 'number', String(stillPushes))
 
+// A public device id must not let a third party spend that device's push
+// bucket through unknown chain ids. Before write auth moved ahead of the
+// request buckets, this loop made the owner's next push 429.
+{
+  const victimChain = 'spoof-victim-chain-01'
+  const victimSecret = newWriteSecret()
+  const victimDevice = 'spoof-victim-device'
+  const victimHandshake = await handshakePost({
+    request: new Request('https://local.test/sync/handshake', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chainId: victimChain, deviceId: victimDevice, deviceName: 'Victim', writeSecret: victimSecret }),
+    }),
+    env,
+  })
+  check('the spoof test creates its victim chain', victimHandshake.status === 200, String(victimHandshake.status))
+  const first = await pushPost({
+    request: new Request('https://local.test/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chainId: victimChain, deviceId: victimDevice, data: 'aaa.bbb', writeSecret: victimSecret }),
+    }),
+    env,
+  })
+  check('the victim can push before the spoof attempt', first.status === 200, String(first.status))
+  let lastSpoof = 0
+  for (let i = 0; i <= POLICIES.push.limit; i++) {
+    const res = await pushPost({
+      request: new Request('https://local.test/sync/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chainId: `spoof-chain-${String(i).padStart(3, '0')}`, deviceId: victimDevice, data: 'aaa.bbb' }),
+      }),
+      env,
+    })
+    lastSpoof = res.status
+  }
+  check('unknown-chain spoofs are refused before the victim budget', lastSpoof === 409, String(lastSpoof))
+  const afterSpoof = await pushPost({
+    request: new Request('https://local.test/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chainId: victimChain, deviceId: victimDevice, data: 'aaa.bbb', writeSecret: victimSecret }),
+    }),
+    env,
+  })
+  check('a spoofed device id cannot exhaust the victim push budget', afterSpoof.status === 200, String(afterSpoof.status))
+}
+
 // ── Flood resistance ─────────────────────────────────────────────────────────
 // Two adversarial shapes beyond the guess-the-secret budget above: the CHEAPEST
 // push flood (omit the write secret entirely) and the identity-rotating flood
@@ -2939,6 +2988,28 @@ check(
   'push charges the IP flood bucket once, not once per identity bucket',
   /guardFlood\(db, context\.request\)/.test(pushRoute) && /skipFlood: true/.test(pushRoute),
 )
+check(
+  'push request buckets run only after write auth',
+  pushRoute.indexOf('constantTimeEqualHex(await hashWriteSecret') < pushRoute.indexOf("['push', deviceId"),
+)
+const attachRouteSource = readFileSync(new URL('../functions/sync/attach.ts', import.meta.url), 'utf8')
+check(
+  'attach request buckets run only after write auth',
+  attachRouteSource.indexOf('constantTimeEqualHex(await hashWriteSecret') < attachRouteSource.indexOf("['attach', deviceId"),
+)
+for (const [route, label] of [
+  ['pull', 'pull'],
+  ['status', 'status'],
+  ['handshake', 'handshake'],
+  ['attach', 'attachment GET'],
+  ['subscribe', 'wake-target subscription'],
+] as const) {
+  const source = readFileSync(new URL(`../functions/sync/${route}.ts`, import.meta.url), 'utf8')
+  check(
+    `${label} budgets are scoped to the connecting IP`,
+    /scopedSubject\(deviceId, context\.request\)/.test(source),
+  )
+}
 const attachRoute = readFileSync(new URL('../functions/sync/attach.ts', import.meta.url), 'utf8')
 check(
   'attach charges the IP flood bucket once, not once per identity bucket',
@@ -4152,6 +4223,11 @@ check(
 check(
   'SyncAgent persists the pull watermark through watermarkKey()',
   /stSetString\(this\.watermarkKey\(\), String\(this\.lastSeq\)\)/.test(syncSource),
+)
+check(
+  'the secrets registry coalesces a change that lands during a push',
+  /if \(pushing\) \{[\s\S]*?pendingPush = true/.test(secretsSyncSource) &&
+    /if \(pendingPush\) \{[\s\S]*?schedulePush\(\)/.test(secretsSyncSource),
 )
 
 // --- summary -----------------------------------------------------------------
