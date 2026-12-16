@@ -3627,18 +3627,28 @@ check('the badge is strictly opt-in via the shared pref key',
   /KEY_NOTIFY === '1'/.test(swSource) || /KEY_NOTIFY\) === '1'/.test(swSource))
 check('the badge doubles as a deep link (notification click focuses/opens the app)',
   /notificationclick/.test(swSource))
-check('the badge never fires on the redirect path (the call comes after the branch)',
-  swSource.indexOf('notifyOpenPages(0)') < swSource.indexOf('void showBadge('))
+check('the opt-in count update never fires on the redirect path (it comes after the branch)',
+  swSource.indexOf('notifyOpenPages(0)') < swSource.indexOf('showWakeNotice(newCount)'))
+check('a closed-tab wake keeps one quiet notice for Chrome userVisibleOnly',
+  /await showWakeNotice\(0\)/.test(swSource) &&
+    wakeNoticeBody(0) === 'Gistory is syncing in the background')
+check('a hidden app tab still gets the notice (only a visible tab exempts it)',
+  /visibilityState === 'visible'/.test(swSource) && /hasVisibleAppPage/.test(swSource))
 check('wake notices are coalesced: one visible, then a cooldown',
   /getNotifications/.test(swSource) && /WAKE_NOTICE_COOLDOWN_MS|shouldShowWakeNotice/.test(swSource))
 check('the wake notice is silent and does not re-alert',
   /silent:\s*true/.test(swSource) && /renotify:\s*false/.test(swSource))
-check('wake notice policy is opt-in and respects a visible notice',
-  !shouldShowWakeNotice({ optedIn: false, visible: 0, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }) &&
-    !shouldShowWakeNotice({ optedIn: true, visible: 1, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }) &&
-    shouldShowWakeNotice({ optedIn: true, visible: 0, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }))
+check('a count refused by the cooldown is still accumulated for the next notice',
+  /if \(count > 0\) \{[\s\S]{0,200}addWakeNoticeCount[\s\S]{0,900}shouldShowWakeNotice/.test(swSource))
+check('wake notice policy shows when none is visible, then rate-limits updates',
+  shouldShowWakeNotice({ visible: 0, lastShownAt: 0, now: 0 }) &&
+    !shouldShowWakeNotice({ visible: 1, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS - 1 }) &&
+    shouldShowWakeNotice({ visible: 1, lastShownAt: 0, now: WAKE_NOTICE_COOLDOWN_MS }))
+check('an open app tab clears the worker notice',
+  /clearWakeNotice/.test(bgSyncSource) && /void clearWakeNotice\(\)/.test(appSource))
 check('skipped wake counts accumulate for the next honest notice',
-  addWakeNoticeCount(2, 3) === 5 && wakeNoticeBody(1) === '1 new message' && wakeNoticeBody(2) === '2 new messages')
+  addWakeNoticeCount(2, 3) === 5 && wakeNoticeBody(0) === 'Gistory is syncing in the background' &&
+    wakeNoticeBody(1) === '1 new message' && wakeNoticeBody(2) === '2 new messages')
 
 // --- wire form of one wake ----------------------------------------------------
 

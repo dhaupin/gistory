@@ -63,7 +63,7 @@ import { parseSort, toSortParam, type SortState } from './ui/sort'
 // Exported from src/sync/identity.ts since rollout step 3 — the background-sync
 // plumbing needs the same base, and duplicating the env read invites drift.
 import { SYNC_BASE } from './sync/identity'
-import { revalidateWakeTarget } from './sync/bg-sync'
+import { clearWakeNotice, revalidateWakeTarget } from './sync/bg-sync'
 
 const DELETED_KEY = 'gistory_deleted'
 
@@ -624,6 +624,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
 
   // Restore the agent on load when sync was previously enabled.
   useEffect(() => {
+    // A visible app tab satisfies Chrome's userVisibleOnly requirement, so the
+    // worker's quiet background notice is no longer needed.
+    void clearWakeNotice()
     const key = stGetString('gistory_sync_key')
     const chain = stGetString('gistory_chain_id')
     const writeSecret = stGetString('gistory_write_secret')
@@ -691,7 +694,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     if (!syncEnabled || !syncReady) return
     const interval = window.setInterval(() => { void syncNow({ push: false }) }, 60000)
     const onWake = () => {
-      if (document.visibilityState === 'visible') void syncNow({ push: false })
+      if (document.visibilityState !== 'visible') return
+      void clearWakeNotice()
+      void syncNow({ push: false })
     }
     document.addEventListener('visibilitychange', onWake)
     window.addEventListener('online', onWake)

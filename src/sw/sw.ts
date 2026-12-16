@@ -130,7 +130,7 @@ const swGlobal = self as unknown as {
     matchAll: (opts?: {
       type?: string
       includeUncontrolled?: boolean
-    }) => Promise<{ url: string }[]>
+    }) => Promise<{ url: string; visibilityState?: string }[]>
     openWindow: (url: string) => Promise<void>
   }
   registration: {
@@ -163,35 +163,41 @@ function newMessageCount(before: SyncData, after: SyncData): number {
 }
 
 /**
- * The visible half of a wake — strictly opt-in. Chrome's `userVisibleOnly`
- * flag demanded notification permission at subscribe time, so the permission
- * already exists here; still, show it only when the toggle is on AND the
- * permission survives (it can be revoked from OS settings), and never throw:
- * a broken badge is pacing, not data.
- *
- * The notice is deliberately coalesced. Replacing one notification on every
- * wake still looks like a notification stream to Chrome and to the user, and
- * Chrome may label the site's notifications as spam. Keep one visible notice
- * until it is dismissed, then allow at most one new notice per cooldown; count
- * the messages skipped in the meantime so the next notice is honest.
+ * Chrome enforces `userVisibleOnly` on Web Push. With no visible tab and no
+ * visible notification, a wake spends Chrome's small silent-push budget; once
+ * that is gone Chrome shows its own generic notification, which users read as
+ * spam. So every closed-tab wake keeps ONE quiet notice visible (`count = 0`
+ * means the baseline notice). The opt-in badge only updates that notice with a
+ * message count, at most once per cooldown; skipped counts accumulate so the
+ * next update is honest. The permission was required at subscribe time, but
+ * check it anyway (it can be revoked from OS settings), and never throw: a
+ * broken badge is pacing, not data.
  */
-async function showBadge(count: number): Promise<void> {
+async function showWakeNotice(count: number): Promise<void> {
   try {
     const notif = (self as unknown as { Notification?: { permission: string } }).Notification
     if (!notif || notif.permission !== 'granted') return
 
-    const pending = addWakeNoticeCount(Number(stGetString(KEY_NOTIFY_PENDING) || 0), count)
-    stSetString(KEY_NOTIFY_PENDING, String(pending))
+    // Accumulate BEFORE the cadence gate: a count update refused by the
+    // cooldown must still survive for the next notice.
+    let pending = Number(stGetString(KEY_NOTIFY_PENDING) || 0)
+    if (count > 0) {
+      pending = addWakeNoticeCount(pending, count)
+      stSetString(KEY_NOTIFY_PENDING, String(pending))
+    }
 
     let visible = 0
     try {
       visible = (await swGlobal.registration.getNotifications?.({ tag: 'gistory' }))?.length ?? 0
     } catch {
-      /* older browser: the cooldown below is still enough to stop a stream */
+      /* older browser: the cooldown below still stops a badge-update stream */
     }
+    // A baseline notice never replaces an existing notice: it only exists to
+    // satisfy Chrome when there is none. A count update may replace it, but
+    // only after the cooldown.
+    if (count <= 0 && visible > 0) return
     const now = Date.now()
     if (!shouldShowWakeNotice({
-      optedIn: true,
       visible,
       lastShownAt: Number(stGetString(KEY_NOTIFY_LAST) || 0),
       now,
@@ -204,7 +210,9 @@ async function showBadge(count: number): Promise<void> {
       renotify: false,
     })
     stSetString(KEY_NOTIFY_PENDING, null)
-    stSetString(KEY_NOTIFY_LAST, String(now))
+    // A baseline show does not start the badge cooldown; otherwise the count
+    // update in this same wake would be refused.
+    if (count > 0) stSetString(KEY_NOTIFY_LAST, String(now))
   } catch {
     /* best effort by contract */
   }
@@ -216,6 +224,22 @@ async function hasLiveAppPage(): Promise<boolean> {
     return clients.some((c) => {
       try {
         return new URL(c.url).hash.startsWith('#/')
+      } catch {
+        return false
+      }
+    })
+  } catch {
+    return false
+  }
+}
+
+/** Chrome's userVisibleOnly check counts a VISIBLE tab, not a hidden one. */
+async function hasVisibleAppPage(): Promise<boolean> {
+  try {
+    const clients = await swGlobal.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    return clients.some((c) => {
+      try {
+        return c.visibilityState === 'visible' && new URL(c.url).hash.startsWith('#/')
       } catch {
         return false
       }
@@ -250,6 +274,13 @@ async function runWake(chainId: string): Promise<void> {
   // merge with its stale snapshot, bouncing the same data around the chain.
   // With no live app page this branch is skipped and the SW does the work.
   if (await hasLiveAppPage()) {
+    // A hidden app tab still owns the wake (it catches up on unfreeze), but it
+    // does not satisfy Chrome's visible-tab exemption. Keep the quiet notice
+    // until a tab is actually visible.
+    if (!(await hasVisibleAppPage())) {
+      await ensureStorageReady()
+      await showWakeNotice(0)
+    }
     notifyOpenPages(0)
     return
   }
@@ -263,6 +294,11 @@ async function runWake(chainId: string): Promise<void> {
   const storedChain = stGetString(KEY_CHAIN)
   if (!passphrase || !storedChain) return
   if (chainId && chainId !== storedChain) return
+
+  // Keep one visible notice while no app tab is open. Chrome's
+  // userVisibleOnly enforcement would otherwise show its own generic
+  // notification once the silent-push budget is spent.
+  await showWakeNotice(0)
 
   const agent = new SyncAgent({
     // Same-origin: a service worker's fetches carry the origin automatically.
@@ -286,7 +322,7 @@ async function runWake(chainId: string): Promise<void> {
     // The badge counts what THIS wake actually delivered, from the snapshot
     // diff, exactly here where the data is decryptable.
     const newCount = newMessageCount(before, data)
-    if (newCount > 0 && stGetString(KEY_NOTIFY) === '1') void showBadge(newCount)
+    if (newCount > 0 && stGetString(KEY_NOTIFY) === '1') await showWakeNotice(newCount)
 
     // An undecryptable blob parked the watermark this pull (poisoned chain or
     // wrong passphrase); the next open page re-reports it. Push only a clean

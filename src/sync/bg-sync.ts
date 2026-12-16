@@ -141,6 +141,22 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
 }
 
 /**
+ * Remove the worker's quiet background notice. Called when an app page opens
+ * (a visible tab satisfies Chrome's userVisibleOnly requirement) and when
+ * background sync is turned off.
+ */
+export async function clearWakeNotice(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const notices = await registration?.getNotifications({ tag: 'gistory' })
+    for (const notice of notices ?? []) notice.close()
+  } catch {
+    /* no notice is fine */
+  }
+}
+
+/**
  * Unsubscribe both sides: on the relay (needs the chain id, write secret,
  * stored endpoint, and this device id), then in the browser. Best-effort — a
  * device leaving a chain should stop being woken, but a failed DELETE never
@@ -172,6 +188,7 @@ export async function unsubscribeBackground(chainId: string, deviceId: string): 
     /* the row ages out via the relay's own failure pruning */
   }
   setStoredEndpoint(null)
+  await clearWakeNotice()
 }
 
 /**

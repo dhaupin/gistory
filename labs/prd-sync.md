@@ -40,7 +40,7 @@ Device A pushes blob seq 354 ──▶ relay stores blob (unchanged today)
 ### 2.1 What is deliberately NOT here
 
 - No `manifest.json`, no install prompt, no application icons.
-- No notification UI by default. The opt-in "show a badge on new messages" (shipped step 6) rides on the same plumbing — with one deviation from that parenthetical: **the ping still carries only `{chainId, n}`**; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). The notice is coalesced (`src/sw/notify-policy.ts`): one visible notice, at most one new notice per 10 minutes, skipped counts accumulated, silent and non-re-alerting, because replacing a notification on every wake reads as spam to Chrome. Everything else stands: baseline fully silent, nothing except the bearer shows on the wire.
+- **No notification UI beyond the one quiet notice Chrome requires** while no tab is open. Chrome's `userVisibleOnly` enforcement spends a silent-push budget and then shows its own generic notification once it is exhausted, so the worker shows a `silent: true` baseline notice on the closed-tab path and clears it when an app page opens or background sync is turned off. The opt-in "show new-message counts" (shipped step 6) only updates that notice, at most once per 10 minutes, with skipped counts accumulated (`src/sw/notify-policy.ts`). The ping still carries only `{chainId, n}`; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). Nothing except the bearer shows on the wire.
 - No third-party push service account. VAPID keys are generated locally (`web-push`-style ECDSA P-256 via Web Crypto, one `bun` script), stored as Cloudflare secrets. FCM/autopush are free, keyless delivery endpoints.
 
 ## 3. Architecture changes
@@ -120,12 +120,13 @@ New row, only visible where the capability exists (`'PushManager' in window && '
 
 > 🔔 Background sync — OFF
 > "Get other devices' changes on this phone within seconds, even when no
-> tab is open. Uses web push; you will not see notifications."
+> tab is open. Uses web push. Chrome requires one quiet notice while no tab
+> is open; it is cleared when you open the app."
 
 Toggle ON flow:
 
 1. `Notification.requestPermission()`, started before the relay config probe so it stays inside the click's transient activation; awaiting the probe first is the unsolicited-prompt pattern Chrome may flag as notification spam. Deny → the row reports it and stays off. A data-only subscription from a denied permission page would technically pass on some browsers, but a denied permission also usually bars the wake itself — treat deny as off.
-2. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` — note `userVisibleOnly: true` is REQUIRED by Chrome even for fully silent deliveries; it is a capability flag, not a promise to show anything.
+2. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` — `userVisibleOnly: true` is REQUIRED by Chrome. It is not merely a capability flag: Chrome enforces it with a small silent-push budget and then shows its own generic notification, which is why the worker keeps one quiet notice on the closed-tab path.
 3. POST the subscription to the relay under this chain + deviceId.
 4. Store endpoint locally; mark the toggle on.
 
@@ -163,7 +164,7 @@ Each phone needs this once. There is no fleet-wide admin surface — each device
 
 1. **Chrome wake cadence:** Google can throttle delivery under "site has been idle for weeks" heuristics. Accepted — watermark + catch-up make correctness independent of cadence; the ping is pacing, not truth.
 2. **Brave's shields** — Brave has historically proxied push endpoints to its own service under some shield settings, and each build can behave differently. Per-device verification on the fleet's actual Brave builds is required at rollout step 4 (their device names are 2021/2024 Stylus × Brave and Brave Beta). If one build misbehaves, the other devices still deliver and the misbehaving one falls back to catch-up-on-open.
-3. **Silent push surviving** on Android without a notification: FCM delivers 0-visibility data pushes; Chrome does NOT currently force a visible notification for them (that requirement lives on iOS). Pin the behavior with a real-device receipt at step 4 and keep a showNotification fallback / optional badge flag in the design in case a Chrome policy shift forces visibility someday.
+3. **Silent push on Android is budgeted, not free.** FCM delivers 0-visibility data pushes, but Chrome enforces `userVisibleOnly`: with no visible tab and no visible notification, each wake spends a silent-push budget, and when it runs out Chrome shows its own generic notification. The worker therefore keeps one quiet baseline notice on the closed-tab path; real-device receipts at step 4 should confirm that notice is visible and that Chrome's generic one no longer appears under heavy sync.
 4. **Multi-tab wake:** a ping can wake the SW while a page is also open — the SW's pull must not fight an open page's QoS scheduler. The merge is LWW-idempotent, watermarks live in the shared IndexedDB and both paths read/write through the same stores, so the worst case is one redundant pull + a merge that lands the same bytes. A `BroadcastChannel` "sync happened" poke to open pages (to refresh their UI after a SW merge) is the only glue this needs.
 5. **IndexedDB quota/quota eviction** on Android low-storage: the merged state for this app is small (hundreds of KBs); `navigator.storage` persistence request is added at step 1 to keep Chrome from evicting the one store sync depends on.
 

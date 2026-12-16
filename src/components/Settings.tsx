@@ -7,6 +7,7 @@ import { Badge, Button } from '../ui'
 import ConfirmDialog from './ConfirmDialog'
 import {
   backgroundSyncSupported,
+  clearWakeNotice,
   enableAndSubscribe,
   fetchSyncConfig,
   getStoredDeviceId,
@@ -536,8 +537,8 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
         <h3>Background sync</h3>
         <p className="setting-desc">
           Receive other devices' changes within seconds, even when no tab is open.
-          Uses web push. Silent by default. Opt in to a “N new messages” notice
-          below once it is on.
+          Uses web push. Chrome requires one quiet notice while no tab is open;
+          it is cleared when you open the app.
         </p>
       </div>
       <div className="bg-sync-controls">
@@ -572,10 +573,11 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
               if (!on) {
                 stSetString('gistory_notify_pending', null)
                 stSetString('gistory_notify_last', null)
+                void clearWakeNotice()
               }
             }}
           />
-          <span>Show a “N new messages” notice when a background wake arrives and no tab is open (at most one every 10 minutes)</span>
+          <span>Show new-message counts in the quiet notice (at most one update every 10 minutes)</span>
         </label>
       )}
     </div>
