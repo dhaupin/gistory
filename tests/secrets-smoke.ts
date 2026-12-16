@@ -829,6 +829,7 @@ const secretRecord = (
   const swSource = readFileSync(new URL('../src/sw/sw.ts', import.meta.url), 'utf8')
   const syncSource = readFileSync(new URL('../src/lib/secrets-sync.ts', import.meta.url), 'utf8')
   const pageSource = readFileSync(new URL('../src/components/SecretsPage.tsx', import.meta.url), 'utf8')
+  const shareSource = readFileSync(new URL('../src/components/SharePage.tsx', import.meta.url), 'utf8')
   check(
     'App snapshot carries secrets and tombstones',
     /secrets: secretsRef\.current[\s\S]*secretDeletes: secretDeletesRef\.current/.test(appSource),
@@ -854,6 +855,14 @@ const secretRecord = (
   check(
     'the created panel offers a QR code for the link',
     /QRCodeSVG/.test(pageSource) && /value=\{createdUrl\}/.test(pageSource),
+  )
+  check(
+    'the share copy confirmation timer is cleared on unmount',
+    /copiedTimerRef[\s\S]{0,400}window\.clearTimeout\(copiedTimerRef\.current\)/.test(shareSource),
+  )
+  check(
+    'share copy re-checks mount after the clipboard await',
+    /await copyToClipboard\(payload\.text\)[\s\S]{0,120}if \(!mountedRef\.current\) return/.test(shareSource),
   )
 }
 
@@ -888,11 +897,18 @@ section('Client wiring')
   )
   check(
     'a late status response cannot outlive the token that asked for it',
-    /const requestToken = token[\s\S]{0,500}requestToken !== tokenRef\.current/.test(page),
+    /const requestToken = tokenRef\.current[\s\S]{0,700}requestToken !== tokenRef\.current/.test(page),
   )
   check(
     'a late quota response is scoped to the account that asked for it',
     /const quota = await fetchQuota\(current\)[\s\S]{0,220}current !== tokenRef\.current/.test(page),
+  )
+  check(
+    'a token change during a status request queues the new pass',
+    /if \(refreshBusyRef\.current\) \{\s*pendingStatusRefreshRef\.current = true/.test(page) &&
+      /refreshBusyRef\.current = false[\s\S]{0,500}pendingStatusRefreshRef\.current[\s\S]{0,200}refreshStatusesRef\.current\(true\)/.test(
+        page,
+      ),
   )
   check(
     'a stale quota 401 cannot expire the newer session',
@@ -901,6 +917,34 @@ section('Client wiring')
   check(
     'the desk stops async writes after unmount',
     /mountedRef\.current = false/.test(page),
+  )
+  check(
+    'a stale create cannot expire the newer session',
+    /async function handleCreate[\s\S]{0,300}const requestToken = token[\s\S]{0,2600}requestToken !== tokenRef\.current[\s\S]{0,1000}expireSession/.test(
+      page,
+    ),
+  )
+  check(
+    'stale revoke and delete cannot expire the newer session',
+    /async function handleRevoke[\s\S]{0,300}const requestToken = token[\s\S]{0,900}requestToken !== tokenRef\.current[\s\S]{0,1000}expireSession/.test(
+      page,
+    ) &&
+      /async function handleDelete[\s\S]{0,300}const requestToken = token[\s\S]{0,900}requestToken !== tokenRef\.current[\s\S]{0,1000}expireSession/.test(
+        page,
+      ),
+  )
+  check(
+    'stale password and pro-code changes cannot expire the newer session',
+    /async function handleSavePassword[\s\S]{0,300}const requestToken = token[\s\S]{0,900}requestToken !== tokenRef\.current[\s\S]{0,1000}expireSession/.test(
+      page,
+    ) &&
+      /async function applyProCode[\s\S]{0,400}const requestToken = token[\s\S]{0,500}requestToken !== tokenRef\.current[\s\S]{0,1000}expireSession/.test(
+        page,
+      ),
+  )
+  check(
+    'the desk clears its copy-confirmation timer',
+    /copiedTimerRef[\s\S]{0,500}window\.clearTimeout\(copiedTimerRef\.current\)/.test(page),
   )
   check(
     'token changes update the ref before the next async read',

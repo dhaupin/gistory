@@ -15,6 +15,12 @@ Conventions
 
 ## Now
 
+**Stale secrets mutations and copy timers (2026-12-14, pass 4)**: continued the async-lifecycle audit across the desk's write paths and the recipient page. No feature cuts.
+[x] **Every desk mutation is token-scoped.** Create, revoke, delete, password change, and pro-code upgrade capture the token that started them; a settle after the account changed or the desk unmounted cannot expire the new session or write the old account's record into the new desk.
+[x] **A token change during a status request queues a fresh pass.** `refreshStatuses` reads `tokenRef.current`; when the busy gate made the new token's effect skip, the old request's `finally` runs one silent pass for the current token.
+[x] **Copy timers belong to the page.** `SecretsPage` and `SharePage` clear the 1.6s confirmation timer on unmount and re-check mount after the clipboard await.
+Proof: `secrets:smoke` 180/180, `sync:smoke` 551/551, `npm test` 82/82, `test:ui` 463/463 / 18 suites, `ui:audit` 144 states / 0 findings, `build` 6/6 pages / 0 findings, `probe:dist` PASS, `typecheck`, `lint` 0 errors.
+
 **Stale secrets responses and stopped registry timers (2026-12-14, pass 3)**: focused on async lifecycle after the trailing-slash pass. No feature cuts.
 [x] **Status/quota responses are token-scoped.** `SecretsPage` captures the request token, drops the response if the account changed or the desk unmounted, and applies the same guard to the quota catch path so an old 401 cannot expire a newer session. `commitToken()` updates `tokenRef` before state.
 [x] **A stopped registry sync cannot install a timer.** The first pull is awaited; the initial path re-checks `stopped` before `setInterval`, so an unmount during that pull leaves no live interval.

@@ -93,6 +93,7 @@ export default function SharePage() {
   const revealing = useRef(false)
   const revealedRef = useRef(false)
   const mountedRef = useRef(true)
+  const copiedTimerRef = useRef<number | null>(null)
   const claimId = useRef(newClaimId())
 
   // Object URLs are built once, at reveal, and revoked on unmount. Creating
@@ -104,6 +105,7 @@ export default function SharePage() {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current)
       imageUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
     }
   }, [])
@@ -255,13 +257,19 @@ export default function SharePage() {
 
   async function handleCopy() {
     if (!payload?.text) return
-    if (!(await copyToClipboard(payload.text))) {
+    const copied = await copyToClipboard(payload.text)
+    if (!mountedRef.current) return
+    if (!copied) {
       setError('Could not copy. Clipboard access is blocked in this browser.')
       return
     }
     setError(null)
     setCopied(true)
-    window.setTimeout(() => setCopied(false), 1600)
+    if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null
+      if (mountedRef.current) setCopied(false)
+    }, 1600)
   }
 
   function downloadImage(image: SecretImage, index: number) {

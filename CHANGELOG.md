@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): stale secrets mutations and copy timers
+
+- **A stale mutation cannot sign out a newer account.** Create, revoke, delete, password change, and pro-code upgrade now capture the token that started them and ignore a settle after the account changed or the desk unmounted. Before this, an old account's 401 in any of those paths could call `expireSession()` and sign out the new one, and a successful old mutation could write its record into the new account's desk.
+- **A token change during a status request refreshes the new account.** `refreshStatuses` reads the live token ref; when the token changed while a request was in flight, the busy gate had made the new token's effect skip. The old request's `finally` now queues one fresh pass for the current token, so the desk does not show the previous account's rows until the 30s timer.
+- **Copy-confirmation timers are owned and cleared.** `SecretsPage` and `SharePage` clear their 1.6s "Copied" timer on unmount and re-check `mountedRef` after the clipboard await, so a late clipboard result cannot set state on a closed page.
+- No feature was removed. Gates: `typecheck`, `lint` 0 errors, `sync:smoke` 551/551, `secrets:smoke` 180/180, `npm test` 82/82, `test:ui` 463/463 across 18 suites, `ui:audit` 144 states / 0 findings, `build` 6/6 pages / 0 findings, and `probe:dist` PASS.
+
 ### Fixed (2026-12-14): stale secrets responses and stopped registry timers
 
 - **A late status response cannot sign out a newer account.** `SecretsPage` now tags every status request with the token that started it and drops the response when the token changed or the desk unmounted. Before this, an old account's 401 could call `expireSession()` after the user connected a different account, and old rows could relabel the new desk. The same guard covers the quota success and failure paths.

@@ -349,6 +349,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [createError, setCreateError] = useState<string | null>(null)
   const [createdUrl, setCreatedUrl] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copiedTimerRef = useRef<number | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [registrySync, setRegistrySync] = useState<SecretsRegistrySyncStatus>('off')
   const [passwordEdit, setPasswordEdit] = useState<SecretRecord | null>(null)
@@ -367,6 +368,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const creatingRef = useRef(false)
   const passwordSavingRef = useRef(false)
   const refreshBusyRef = useRef(false)
+  const pendingStatusRefreshRef = useRef(false)
   const refreshStatusesRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
   const recordsRef = useRef(records)
   const tokenRef = useRef(token)
@@ -418,6 +420,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setLinkCodeInput('')
       setTurnstileToken('')
     } catch (err) {
+      if (!mountedRef.current) return
       setConnectError(err instanceof Error ? err.message : 'Could not connect to the secrets relay')
     } finally {
       connectingRef.current = false
@@ -429,6 +432,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current)
     }
   }, [])
 
@@ -588,8 +592,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function refreshStatuses(silent = false) {
     const current = recordsRef.current
-    const requestToken = token
-    if (!requestToken || current.length === 0 || refreshBusyRef.current) return
+    // Read the live ref, not the render's `token`: a stale request's finally
+    // may retry this function after the account has changed.
+    const requestToken = tokenRef.current
+    if (!mountedRef.current || !requestToken || current.length === 0 || refreshBusyRef.current) return
+    pendingStatusRefreshRef.current = false
     refreshBusyRef.current = true
     if (!silent) setRefreshing(true)
     try {
@@ -664,6 +671,12 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     } finally {
       refreshBusyRef.current = false
       if (!silent) setRefreshing(false)
+      // A token change while this request was in flight made the new token's
+      // effect skip on the busy gate. Run that pass now that the gate is free.
+      if (pendingStatusRefreshRef.current && mountedRef.current && tokenRef.current) {
+        pendingStatusRefreshRef.current = false
+        void refreshStatusesRef.current(true)
+      }
     }
   }
 
@@ -702,6 +715,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   useEffect(() => {
     if (!token) return
+    if (refreshBusyRef.current) {
+      pendingStatusRefreshRef.current = true
+      return
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshStatuses()
     void refreshQuota(token)
@@ -724,6 +741,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       if (!token) setCreateError('Connect to the secrets relay first.')
       return
     }
+    const requestToken = token
     creatingRef.current = true
     setCreating(true)
     setCreateError(null)
@@ -761,7 +779,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       const payload: SecretPayload = { text, images }
 
       const created = await createSecret({
-        token,
+        token: requestToken,
         payload,
         password: password || undefined,
         expiresAt: Date.now() + expiry,
@@ -785,6 +803,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         messageId: shareContext.messageId || undefined,
         threadName: contextName || undefined,
       }
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       commitRecords(upsertSecretRecord(record))
       setCreatedUrl(created.url)
       setText('')
@@ -793,8 +812,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setPassword('')
       setShowPassword(false)
       setExpiry(DEFAULT_EXPIRY_MS)
-      await refreshQuota(token)
+      await refreshQuota(requestToken)
     } catch (err) {
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) {
         expireSession()
         return
@@ -808,13 +828,19 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function copyLink(record: SecretRecord) {
     const url = buildSecretUrl(window.location.origin, record.id, record.urlKey, record.passwordRequired)
-    if (!(await copyText(url))) {
+    const copied = await copyText(url)
+    if (!mountedRef.current) return
+    if (!copied) {
       notifyDesk('Could not copy the link. Clipboard access is blocked in this browser.', true)
       return
     }
     setDeskNotice(null)
     setCopiedId(record.id)
-    window.setTimeout(() => setCopiedId(null), 1600)
+    if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null
+      if (mountedRef.current) setCopiedId(null)
+    }, 1600)
   }
 
   function openPasswordEditor(record: SecretRecord) {
@@ -831,18 +857,20 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       ? records.find(record => record.id === passwordEdit.id && record.status === 'active') ?? null
       : null
     if (!edit || passwordSavingRef.current) return
+    const requestToken = token
     passwordSavingRef.current = true
     setPasswordSaving(true)
     setPasswordError(null)
     try {
       const version = await changeSecretPassword({
-        token,
+        token: requestToken,
         id: edit.id,
         urlKey: edit.urlKey,
         fileKey: fileKeyFromBase64Url(edit.fileKey),
         password: newPassword || undefined,
         version: edit.version,
       })
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       const updated: SecretRecord = {
         ...edit,
         version,
@@ -863,6 +891,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setPasswordEdit(null)
       setNewPassword('')
     } catch (err) {
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) {
         expireSession()
         return
@@ -876,6 +905,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       if (err instanceof SecretsError && err.status === 409) {
         setPasswordError('This secret changed on another device. Refreshing the list.')
         await refreshStatuses()
+        if (!mountedRef.current || requestToken !== tokenRef.current) return
         const fresh = loadSecretRegistry().find(record => record.id === edit.id)
         if (fresh) setPasswordEdit(fresh)
       } else {
@@ -889,16 +919,19 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function handleRevoke(record: SecretRecord) {
     if (!window.confirm('Revoke this secret? The payload is deleted and the link stops working.')) return
+    const requestToken = token
     setDeskNotice(null)
     setPasswordEdit(null)
     try {
-      await revokeSecret(token, record.id)
+      await revokeSecret(requestToken, record.id)
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       commitRecords(
         upsertSecretRecord({ ...record, status: 'revoked', version: record.version + 1, updatedAt: Date.now() }),
       )
       if (createdUrl?.includes(record.id)) setCreatedUrl(null)
-      await refreshQuota(token)
+      await refreshQuota(requestToken)
     } catch (err) {
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) {
         expireSession()
         return
@@ -909,14 +942,17 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function handleDelete(record: SecretRecord) {
     if (!window.confirm('Delete this secret and its record? This cannot be undone.')) return
+    const requestToken = token
     setDeskNotice(null)
     setPasswordEdit(null)
     try {
-      await deleteSecretRecord(token, record.id)
+      await deleteSecretRecord(requestToken, record.id)
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       commitRecords(removeSecretRecord(record.id))
       if (createdUrl?.includes(record.id)) setCreatedUrl(null)
-      await refreshQuota(token)
+      await refreshQuota(requestToken)
     } catch (err) {
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) {
         expireSession()
         return
@@ -929,13 +965,16 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     const code = proCode.trim()
     if (!code) return
     if (token) {
+      const requestToken = token
       try {
-        const upgraded = await upgradeEntitlement(token, code)
+        const upgraded = await upgradeEntitlement(requestToken, code)
+        if (!mountedRef.current || requestToken !== tokenRef.current) return
         setTier(upgraded.tier)
         setLimits(upgraded.limits)
         setConnectError(null)
-        await refreshQuota(token)
+        await refreshQuota(requestToken)
       } catch (err) {
+        if (!mountedRef.current || requestToken !== tokenRef.current) return
         if (err instanceof SecretsError && err.status === 401) {
           expireSession()
           return
