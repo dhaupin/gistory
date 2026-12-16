@@ -574,6 +574,12 @@ with `scrollX === 0` after close. When a drawer "leaves a gap", measure
 
 The `/secrets` alias is deliberately different: it is a path-routed app entry (rewritten to the shell), not a public SEO page, and it carries `noindex`/`no-store` headers.
 
+### 15. Async secrets work belongs to the token that started it
+
+`SecretsPage` can change accounts while a status or quota request is in flight. The status response used to be applied after the await with no identity check, so a late 401 from the old token could call `expireSession()` and sign the new account out, and its rows could relabel the new desk. `tokenRef` is updated synchronously by `commitToken()` (never only in render), every status/quota response checks `requestToken !== tokenRef.current`, and a `mountedRef` stops writes after unmount. The same check covers the quota catch path, not just the success path.
+
+The registry sync has a matching lifecycle trap: its first `pullRegistry()` is awaited before the interval is installed. If the desk unmounts during that pull, cleanup has already run and the new interval would never be cleared. The initial path checks `stopped` again before `setInterval`. `tests/secrets-smoke.ts` pins all four guards textually; the real behavior is exercised by `tests/ui/secrets-refresh.mjs`.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:

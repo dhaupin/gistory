@@ -2990,6 +2990,12 @@ check(
   'a queued push cannot outlive its agent',
   /const pushSnapshot = useCallback[\s\S]{0,400}syncAgentRef\.current !== agent/.test(appSource),
 )
+check(
+  'a stale push failure cannot surface on the next chain',
+  /const pushSnapshotQuiet = useCallback[\s\S]{0,500}catch \(err\)[\s\S]{0,160}syncAgentRef\.current !== agent/.test(
+    appSource,
+  ),
+)
 
 // Saved {{variables}} ride the sync payload, so they must be in the
 // debounced-push scheduler's dependency list. A version that omitted them

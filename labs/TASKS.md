@@ -15,6 +15,12 @@ Conventions
 
 ## Now
 
+**Stale secrets responses and stopped registry timers (2026-12-14, pass 3)**: focused on async lifecycle after the trailing-slash pass. No feature cuts.
+[x] **Status/quota responses are token-scoped.** `SecretsPage` captures the request token, drops the response if the account changed or the desk unmounted, and applies the same guard to the quota catch path so an old 401 cannot expire a newer session. `commitToken()` updates `tokenRef` before state.
+[x] **A stopped registry sync cannot install a timer.** The first pull is awaited; the initial path re-checks `stopped` before `setInterval`, so an unmount during that pull leaves no live interval.
+[x] **A stale push settle cannot reach the next chain.** `pushSnapshotQuiet` ignores success/failure from an agent that is no longer current, so a disable/re-enable cannot surface the old chain's error or clear the new chain's backoff.
+Proof: `sync:smoke` 551/551, `secrets:smoke` 173/173, `npm test` 82/82, `test:ui` 463/463 / 18 suites, `ui:audit` 144 states / 0 findings, `build` 6/6 pages / 0 findings, `probe:dist` PASS, `typecheck`, `lint` 0 errors.
+
 **Trailing-slash SEO, live-app wakes, and sync teardown (2026-12-14, pass 2)**: promoted `staging` to `main`, then a second audit pass. No feature cuts.
 [x] **Public routes have one canonical URL shape.** `ssr.config.js` emits directory routes, so canonical/sitemap/`llms.txt`/internal links now agree on `/why/`, `/what/`, `/about/`, `/terms/`, `/privacy/`. New `test/seo-trailing-slash.test.cjs`; `mobile-nav` asserts the drawer lands on `/terms/`.
 [x] **A wake cannot race the `/secrets` desk.** `isAppClientUrl` treats both `#/` and the path-routed `/secrets` entry as live app pages; notification clicks focus that client. A share page and the lander remain non-writers.

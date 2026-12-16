@@ -78,7 +78,10 @@ described below. Opening the link does not burn it: the payload is burned only
 when the recipient proves they hold the key or password, and the claim is
 retryable for a short lease so a dropped connection does not lose the secret.
 The relay records the claim time, IP, country, and user agent so the creator
-gets a receipt. See [One-time secrets](/gistory/one-time-secrets) for the
+gets a receipt. On the desk, status and quota responses are scoped to the token
+that asked for them, so a late 401 from an old account cannot expire a newer
+session, and a registry sync that stops during its first pull cannot install a
+timer after cleanup. See [One-time secrets](/gistory/one-time-secrets) for the
 container format, caps, and CLI.
 
 ## Self-hosting

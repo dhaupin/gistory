@@ -374,10 +374,14 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     async (agent: SyncAgent) => {
       try {
         await pushSnapshot(agent)
+        // A stale run must not clear the new chain's backoff or surface its
+        // error on the chain this device is on now.
+        if (syncAgentRef.current !== agent) return
         // The push succeeded, so the server is reachable again: drop any
         // backoff we accumulated from earlier failures.
         qosRef.current?.reset()
       } catch (err) {
+        if (syncAgentRef.current !== agent) return
         // Hand the server's `Retry-After` to the scheduler so its next retry
         // waits exactly as long as the server asked, instead of guessing.
         if (err instanceof SyncError) qosRef.current?.setRetryAfter(err.retryAfterMs)

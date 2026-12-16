@@ -369,6 +369,8 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const refreshBusyRef = useRef(false)
   const refreshStatusesRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
   const recordsRef = useRef(records)
+  const tokenRef = useRef(token)
+  const mountedRef = useRef(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   function notifyDesk(text: string | null, bad = false) {
@@ -384,6 +386,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setRecords(next)
   }
 
+  function commitToken(next: string) {
+    tokenRef.current = next
+    setToken(next)
+  }
+
   async function connect(code = '', turnstile = turnstileToken, linkCode = linkCodeInput) {
     if (connectingRef.current) return
     connectingRef.current = true
@@ -391,14 +398,16 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setConnectError(null)
     try {
       await ensureStorageReady()
+      if (!mountedRef.current) return
       const chainId = stGetString('gistory_chain_id')
       const writeSecret = stGetString('gistory_write_secret')
       const issued =
         chainId && writeSecret
           ? await sessionChain({ chainId, writeSecret, proCode: code || undefined })
           : await enrollWithPasskey(turnstile, code, linkCode.trim())
+      if (!mountedRef.current) return
       persistToken(issued.token)
-      setToken(issued.token)
+      commitToken(issued.token)
       setSubject(issued.subject)
       setTier(issued.tier)
       setLimits(issued.limits)
@@ -415,6 +424,13 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setConnecting(false)
     }
   }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => setNoIndexPage('One-time secrets · Gistory'), [])
 
@@ -477,7 +493,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   function expireSession() {
     persistToken(null)
-    setToken('')
+    commitToken('')
     setSubject('')
     setIssuedLinkCode(null)
     setLinkCodeInput('')
@@ -492,11 +508,15 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   async function refreshQuota(current: string) {
     try {
       const quota = await fetchQuota(current)
+      // A connect can change the account while this request is in flight.
+      // Applying the old account's quota would relabel the new session.
+      if (!mountedRef.current || current !== tokenRef.current) return
       setSubject(quota.subject)
       setTier(quota.tier)
       setLimits(quota.limits)
       setUsage(quota.usage)
     } catch (err) {
+      if (!mountedRef.current || current !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) expireSession()
       /* otherwise quota is informational; the next refresh catches up */
     }
@@ -546,7 +566,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       const issued = await enrollWithPasskey(turnstileToken, proCode, linkCodeInput.trim())
       const linked = await linkLegacySecrets(issued.token, token)
       persistToken(issued.token)
-      setToken(issued.token)
+      commitToken(issued.token)
       setSubject(linked.subject)
       setTier(issued.tier)
       setLimits(issued.limits)
@@ -568,14 +588,18 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   async function refreshStatuses(silent = false) {
     const current = recordsRef.current
-    if (!token || current.length === 0 || refreshBusyRef.current) return
+    const requestToken = token
+    if (!requestToken || current.length === 0 || refreshBusyRef.current) return
     refreshBusyRef.current = true
     if (!silent) setRefreshing(true)
     try {
       const remote = await fetchSecretStatus(
-        token,
+        requestToken,
         current.map(record => record.id),
       )
+      // A 401 from the account this request started with must not expire a
+      // newer session, and its rows must not overwrite the new account's desk.
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       const byId = new Map(remote.map(row => [String(row.id), row]))
       let changed = false
       const transitions: string[] = []
@@ -632,8 +656,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       }
       setStatusCheckedAt(Date.now())
       setStatusError(null)
-      await refreshQuota(token)
+      await refreshQuota(requestToken)
     } catch (err) {
+      if (!mountedRef.current || requestToken !== tokenRef.current) return
       if (err instanceof SecretsError && err.status === 401) expireSession()
       else setStatusError('Could not check secret status. Showing the last known state.')
     } finally {

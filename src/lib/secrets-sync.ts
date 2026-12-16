@@ -204,6 +204,10 @@ export function startSecretsRegistrySync(
       return
     }
     await pullRegistry()
+    // The desk can unmount while that first pull is in flight. Without this
+    // check the interval is installed after cleanup already ran, so nothing
+    // ever clears it.
+    if (stopped) return
     pullTimer = window.setInterval(() => void pullRegistry(), PULL_INTERVAL_MS)
   })().catch(() => status('error'))
 

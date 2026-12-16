@@ -477,7 +477,7 @@ For sync users, the creator registry is part of `SyncData` (shipped 2026-12-14):
 
 - the registry entry carries `id`, `U`, `K_file`, label, thread/message context, expiry, password state, revoke token, and cached status;
 - the entry is encrypted under the chain key like every other synced field;
-- entries merge by id with LWW on `updatedAt`; status is server-authoritative and cached locally, never merged as content;
+- entries merge by id with LWW on `updatedAt`; status is server-authoritative and cached locally, never merged as content. Each status/quota response is scoped to the token that requested it, so a late 401 from a replaced session cannot expire the newer account, and a stopped standalone registry sync cannot install its pull timer after cleanup;
 - any device in the chain can revoke, change the password, or copy the link;
 - a password change uses the server `version` so concurrent changes resolve with one winner and a `409` on the loser;
 - the server never sees `U`, `K_file`, the label, or the thread/message context.

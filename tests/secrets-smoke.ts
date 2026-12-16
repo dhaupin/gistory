@@ -846,6 +846,12 @@ const secretRecord = (
     /startSecretsRegistrySync/.test(pageSource) && /mergeSecretRegistrySnapshot/.test(syncSource),
   )
   check(
+    'a stopped registry sync cannot install its pull timer',
+    /await pullRegistry\(\)[\s\S]{0,260}if \(stopped\) return[\s\S]{0,120}pullTimer = window\.setInterval/.test(
+      syncSource,
+    ),
+  )
+  check(
     'the created panel offers a QR code for the link',
     /QRCodeSVG/.test(pageSource) && /value=\{createdUrl\}/.test(pageSource),
   )
@@ -879,6 +885,26 @@ section('Client wiring')
   check(
     'creator status refresh chunks ids below the D1 parameter cap',
     client.includes('offset += 99') && client.includes('ids.slice(offset, offset + 99)'),
+  )
+  check(
+    'a late status response cannot outlive the token that asked for it',
+    /const requestToken = token[\s\S]{0,500}requestToken !== tokenRef\.current/.test(page),
+  )
+  check(
+    'a late quota response is scoped to the account that asked for it',
+    /const quota = await fetchQuota\(current\)[\s\S]{0,220}current !== tokenRef\.current/.test(page),
+  )
+  check(
+    'a stale quota 401 cannot expire the newer session',
+    /async function refreshQuota[\s\S]{0,800}catch \(err\)[\s\S]{0,160}current !== tokenRef\.current[\s\S]{0,160}expireSession/.test(page),
+  )
+  check(
+    'the desk stops async writes after unmount',
+    /mountedRef\.current = false/.test(page),
+  )
+  check(
+    'token changes update the ref before the next async read',
+    /function commitToken[\s\S]{0,120}tokenRef\.current = next[\s\S]{0,80}setToken\(next\)/.test(page),
   )
   check(
     'the desk wires passkey account linking',

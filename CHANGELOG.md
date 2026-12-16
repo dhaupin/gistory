@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): stale secrets responses and stopped registry timers
+
+- **A late status response cannot sign out a newer account.** `SecretsPage` now tags every status request with the token that started it and drops the response when the token changed or the desk unmounted. Before this, an old account's 401 could call `expireSession()` after the user connected a different account, and old rows could relabel the new desk. The same guard covers the quota success and failure paths.
+- **Token changes update the guard immediately.** `commitToken()` writes `tokenRef` before `setToken`, so a quota refresh started right after linking a legacy account is not mistaken for a stale request.
+- **A stopped registry sync cannot leave an interval behind.** The desk's first pull is awaited before its 60s interval is installed. If the desk unmounted during that pull, cleanup had already run and nothing could clear the new interval; the initial path now re-checks `stopped`.
+- **A stale push failure cannot surface on the next chain.** `pushSnapshotQuiet` now ignores a settle from an agent that is no longer current, so disabling and re-enabling sync cannot show the old chain's error or clear the new chain's backoff.
+- No feature was removed. Gates: `typecheck`, `lint` 0 errors, `sync:smoke` 551/551, `secrets:smoke` 173/173, `npm test` 82/82, `test:ui` 463/463 across 18 suites, `ui:audit` 144 states / 0 findings, `build` 6/6 pages / 0 findings, and `probe:dist` PASS.
+
 ### Fixed (2026-12-14): trailing-slash SEO, live-app wakes, and sync teardown
 
 - **Public pages now have one URL shape.** `ssr.config.js` emits `dist/<route>/index.html`, so the canonical tags, sitemap `<loc>` entries, `llms.txt`, and internal links all use the trailing-slash form (`/why/`, `/what/`, `/about/`, `/terms/`, `/privacy/`). A new `test/seo-trailing-slash.test.cjs` pins the config paths, and `tests/ui/mobile-nav.mjs` now asserts the drawer lands on `/terms/`. Slashless URLs still resolve to the same document.
