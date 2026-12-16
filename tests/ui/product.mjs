@@ -218,6 +218,10 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await clickSelector(page, '.message-card .message-actions button[aria-label="Copy message"]')
     await settle(page, 300)
     eq('a template message opens the fill dialog instead of copying', (await page.$$('.modal')).length, 1)
+    check(
+      'the fill dialog focuses the first placeholder',
+      (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Value for topic',
+    )
     eq(
       'every unique placeholder gets an input',
       await page.$$eval('.template-vars input', (els) => els.map((e) => e.getAttribute('aria-label'))),
@@ -276,6 +280,19 @@ export default async function run({ check, eq, baseUrl, browser }) {
     )
     await clickByText(page, 'button', 'Sync')
     await settle(page, 500)
+    await page.focus('#settings-tab-sync')
+    await page.keyboard.press('ArrowRight')
+    await settle(page, 200)
+    check(
+      'settings tabs move with ArrowRight and select the panel',
+      await page.evaluate(() => document.activeElement?.id === 'settings-tab-devices' && Boolean(document.getElementById('settings-panel-devices'))),
+    )
+    await page.keyboard.press('ArrowLeft')
+    await settle(page, 200)
+    check(
+      'settings tabs move back with ArrowLeft',
+      await page.evaluate(() => document.activeElement?.id === 'settings-tab-sync' && Boolean(document.getElementById('settings-panel-sync'))),
+    )
     const row = await page.evaluate(() => {
       const buttons = [...document.querySelectorAll('.sync-actions button')]
       return {

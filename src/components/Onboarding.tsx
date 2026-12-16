@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import { MessageSquarePlus, Cloud, Smartphone, ChevronRight, ChevronLeft } from 'lucide-react'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 interface OnboardingProps {
   hasThreads: boolean
@@ -22,6 +23,7 @@ const STEPS = ['Welcome', 'First prompt', 'Sync & pair']
 export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, onClose }: OnboardingProps) {
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, { focusKey: step })
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -36,6 +38,7 @@ export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal onboarding"
         onClick={e => e.stopPropagation()}
         role="dialog"

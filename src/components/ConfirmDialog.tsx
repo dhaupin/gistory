@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useInChain } from '../ui/chain-context'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -35,6 +36,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const inChain = useInChain()
   const showChainNote = destructive && (chainWide ?? inChain)
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel()
@@ -50,17 +52,19 @@ export default function ConfirmDialog({
   return (
     <div className="modal-overlay" onClick={onCancel}>
       <div
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
+        aria-describedby="confirm-dialog-message"
         onClick={e => e.stopPropagation()}
       >
         <div className="modal-icon">
           <AlertTriangle size={24} />
         </div>
         <h3 className="modal-title" id="confirm-dialog-title">{title}</h3>
-        <p className="modal-message">{message}</p>
+        <p className="modal-message" id="confirm-dialog-message">{message}</p>
         {showChainNote && (
           <p className="modal-chain-note">
             <AlertTriangle size={13} /> This applies to all devices in your sync chain.

@@ -68,6 +68,20 @@ export default async function run({ check, baseUrl, browser }) {
   check('burger reports aria-expanded=true',
     (await page.$eval('.nav-burger', (el) => el.getAttribute('aria-expanded'))) === 'true')
 
+  // Focus stays inside the drawer while it is open.
+  await page.evaluate(() => {
+    const links = [...document.querySelectorAll('.nav-sidebar a')]
+    links[links.length - 1].focus()
+  })
+  await page.keyboard.press('Tab')
+  check('Tab wraps from the last drawer link to the first',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Home')
+  await page.keyboard.down('Shift')
+  await page.keyboard.press('Tab')
+  await page.keyboard.up('Shift')
+  check('Shift+Tab wraps back to the last drawer link',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Open the app')
+
   // --- 4. The drawer carries every destination ------------------------------
   const drawerText = await page.$eval('.nav-sidebar', (el) => el.textContent)
   for (const label of ['Home', 'Why', 'What it is', 'Secrets', 'About', 'Terms', 'Privacy', 'Open the app']) {

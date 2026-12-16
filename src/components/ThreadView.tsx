@@ -13,6 +13,7 @@ import { sortMessages, sortStateFromValue, MESSAGE_SORT_OPTIONS, type SortState 
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
 import { useViewState } from '../ui/view-state'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
+import { useDialogFocus } from '../ui/dialog-focus'
 import ActionMenu, { ActionItem } from './ActionMenu'
 import ConfirmDialog from './ConfirmDialog'
 
@@ -224,6 +225,8 @@ export default function ThreadView({
   // Template fill-in: which placeholders to collect, and what to replace them with.
   const [fillVars, setFillVars] = useState<{ names: string[]; content: string } | null>(null)
   const [fillValues, setFillValues] = useState<Record<string, string>>({})
+  const fillFirstInputRef = useRef<HTMLInputElement>(null)
+  const fillDialogRef = useDialogFocus<HTMLDivElement>(Boolean(fillVars), { initialFocusRef: fillFirstInputRef })
   // Multi-select (bulk delete / pin). Selected ids only matter while the mode
   // is on; leaving the mode clears them.
   const [selectMode, setSelectMode] = useState(false)
@@ -404,9 +407,9 @@ export default function ThreadView({
   }
 
   const handleSaveThread = () => {
-    if (threadName.trim() && threadName !== thread.name) {
-      onRenameThread?.(thread.id, threadName.trim())
-    }
+    const name = threadName.trim()
+    if (!name) return
+    if (name !== thread.name) onRenameThread?.(thread.id, name)
     setEditingThread(false)
   }
 
@@ -568,7 +571,7 @@ export default function ThreadView({
                 </select>
               )}
               {(onRenameThread || onDeleteThread || onTogglePin) && (
-                <ActionMenu items={buildMenuItems()} />
+                <ActionMenu items={buildMenuItems()} label="Thread actions" />
               )}
             </div>
           </>
@@ -972,6 +975,7 @@ export default function ThreadView({
           onKeyDown={e => { if (e.key === 'Escape') setFillVars(null) }}
         >
           <div
+            ref={fillDialogRef}
             className="modal"
             onClick={e => e.stopPropagation()}
             role="dialog"
@@ -995,6 +999,7 @@ export default function ThreadView({
                       setFillValues(prev => ({ ...prev, [name.toLowerCase()]: e.target.value }))
                     }
                     aria-label={`Value for ${name}`}
+                    ref={i === 0 ? fillFirstInputRef : undefined}
                     autoFocus={i === 0}
                   />
                 </label>

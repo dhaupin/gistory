@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): sidebar containment and accessibility pass
+
+- **A long project name can no longer push the phone sidebar off-screen.** A project name with no break opportunities (a URL, a code identifier) was a flex child with the default `min-width: auto`; it widened the home board to 757px inside a 390px viewport (project detail reached 1441px and the thread view 1042px). On a phone the fixed right-hand drawer then sat at the layout viewport's right edge, outside the visual viewport. `.project-name`, the project-detail title, and `.thread-title` now shrink and break inside themselves, board project links/card headers carry `min-width: 0`, and both drawers clip horizontal overflow. `edge-flows` seeds a 96-character unbroken name and checks the board, projects grid, project detail, thread view, drawer, and project label at 390px, 320px, and 1280px.
+- **The 320px header wraps instead of clipping the burger.** The logo plus Projects, Search, theme, and burger were 19px wider than the content box at 320px. At 360px and below the header wraps the action row onto its own line; the regression check above covers the narrow phone too.
+- **Nested dialogs keep their own focus.** The shared focus trap now yields Tab while focus is inside a nested dialog, so an outer sidebar or variables modal cannot pull focus out of its confirmation. The in-app sidebar uses the same trap with `role="dialog"`, `aria-modal="true"`, initial focus on Close, and focus restoration to the burger.
+- **The public drawer traps Tab as well as Escape.** Focus cycles through the drawer links while it is open and returns to the burger on close, matching the in-app sidebar.
+- **Action menus are named for their target.** Each thread/project menu trigger now says "Actions for <name>" instead of nine identical "Actions" buttons. Tab closes the menu and restores the trigger, and Home/End reach the first/last item.
+- **Settings tabs are a real tablist.** Arrow keys, Home, and End move and select tabs, the active tab owns `aria-controls` (no dangling reference while another panel is unmounted), sync errors are `role="alert"`, and Enter submits the pairing-code field.
+- **Sync actions cannot double-fire.** Enable/join, Pair Device, and Sync Now each guard with an in-flight ref, so a keyboard repeat or fast double-click cannot start two handshakes or two refreshes.
+- **Blank renames stay in the field.** Sidebar thread/project, project-detail, thread, and device-name editors now keep the editor open on an empty value instead of silently discarding the edit or closing the form.
+- **Smaller a11y fixes.** `ConfirmDialog` gets `aria-describedby`; the secrets password editor uses the shared focus trap after its record resolves; the command palette focuses its first option synchronously and exposes `aria-autocomplete="list"`; the pairing QR has a title; the project board counts active threads only; project detail has an empty state; and new-thread/project fields have explicit labels.
+- No feature was removed. Gates: `typecheck`, `lint` (0 errors; 4 intentional react-refresh warnings), `build` + prerender audit (6/6 pages, 0 findings), `npm test` 80/80, `test:ui` 461/461 across 18 suites, `ui:audit` 144 states / 0 findings.
+
 ### Fixed (2026-12-14): audit pass - phone sync header, drawers, and form labels
 
 - **A sync-enabled header fits a phone.** The full `Sync issue` chip plus Projects, Search, theme, and burger overflowed a 390px viewport to 452px. At 640px and below the chip keeps its status icon and moves its label into the existing `aria-label`, the action gap tightens, and the search field trims to 88px. `product` now seeds an active sync chain and checks the header does not overflow, the chip text is hidden, and the chip still has an accessible name.

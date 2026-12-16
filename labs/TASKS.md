@@ -15,6 +15,16 @@ Conventions
 
 ## Now
 
+**Sidebar containment + accessibility pass (2026-12-14)**: a live report that the phone sidebar was off the right edge led to the real cause and a second a11y sweep. No feature cuts.
+[x] **Long unbroken project names no longer widen the page.** A 96-character token made the home board 757px wide inside a 390px viewport (project detail 1441px, thread view 1042px); on a phone the fixed drawer then sat at the layout viewport edge. `.project-name`, the project-detail title, and `.thread-title` shrink and wrap, board project links and the card header carry `min-width: 0`, and both drawers clip horizontal overflow. `edge-flows` J pins the board, projects grid, project detail, thread view, and drawer at 390px, 320px, and 1280px.
+[x] **320px header wraps.** Logo plus four actions overflowed by 19px; at <=360px the action row takes its own line. `edge-flows` J covers the narrow phone.
+[x] **Nested dialogs own Tab.** `useDialogFocus` yields while focus is in a nested dialog; the in-app sidebar now uses it (`role=dialog`, `aria-modal`, initial Close, restore to burger). The public drawer cycles Tab and restores the burger too.
+[x] **Action menus are contextual and keyboard complete.** Triggers read "Actions for <thread/project>"; Tab closes and restores; Home/End jump.
+[x] **Settings tabs and sync controls.** Tablist arrow/Home/End, conditional `aria-controls`, sync errors as alerts, Enter on the pairing code, in-flight refs for enable/join/pair/sync-now.
+[x] **Blank renames keep editing.** Sidebar thread/project, project detail, thread, and device name editors reject an empty value without closing.
+[x] **Smaller a11y fixes.** ConfirmDialog `aria-describedby`, secrets password focus trap after the record resolves, palette synchronous focus + `aria-autocomplete`, QR title, active-only project counts, project empty state, labelled new-thread/project inputs.
+Tests: `test:ui` 461/461 / 18 suites, `ui:audit` 144 states / 0 findings, `npm test` 80/80, typecheck, lint (0 errors), build + prerender audit (6/6, 0 findings). Live check: local and deployed markup measured at 390/360/320/1280; the deployed 390px sidebar was already inside the viewport until a long unbroken project name was seeded, which reproduced the overflow.
+
 **UI audit + mobile hardening (2026-12-14)**: a live pass over the phone header, drawers, and the forms the static audit cannot reach. No feature cuts.
 [x] **Sync-enabled header fits 390px.** The full chip plus four actions was 452px wide. At <=640px the chip is icon-only (label stays in `aria-label`), gaps tighten, and the search is 88px. `product` seeds an active chain and pins no document overflow, the hidden chip text, and the chip's accessible name.
 [x] **Active sync settings fit a phone.** The three sync actions are one 33px row with `nowrap`; background help is full-width below the text/toggle pair; the toggle is beside the text. `product` pins all three.

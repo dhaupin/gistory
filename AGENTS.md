@@ -523,6 +523,31 @@ A join with the wrong passphrase is not harmless. The device still holds the cha
 
 `isOutOfKeyPull` in `src/sync/errors.ts` is true when a pull has decrypt failures and no peer blob decrypted. `App` records that in `outOfKeyRef`; `pushSnapshot` refuses to write and shows the turn-sync-off-and-rejoin error until a later pull reads at least one peer. The service worker has the same protection in its push condition (`failures === 0`). Keep both guards. A pull that decrypted at least one peer is left writable: this device's key is demonstrably right and the failing peer is the odd one out. `sync:smoke` pins the helper, the App wiring, and the pairing-modal dialog labels.
 
+### 10. A flex child with user text needs min-width: 0
+
+Project names are user text and can be one unbroken token (a URL, a code
+identifier). As a flex child, `.project-name` kept its default `min-width:
+auto`, so the token widened the home board to 757px inside a 390px viewport
+(project detail 1441px, thread view 1042px). A fixed drawer with `right: 0`
+then sits at the layout viewport's right edge, which on a phone can be outside
+the visual viewport. `.project-name`, the project-detail title, and
+`.thread-title` shrink and break inside themselves, the board project
+link/card header carry `min-width: 0`, and both drawers clip horizontal
+overflow. `edge-flows` J seeds a 96-character unbroken name and checks the
+board, projects grid, project detail, thread view, drawer, and label at 390px,
+320px, and 1280px. At 360px and below the app header also wraps its
+action row instead of clipping the burger.
+
+### 11. Nested dialogs own Tab
+
+`useDialogFocus` (src/ui/dialog-focus.ts) skips its Tab trap while focus is
+inside a nested `[role="dialog"]`. Without that, an outer sidebar or variables
+modal would pull focus back to its own first/last element out of a confirmation
+that opened on top. Each dialog keeps its own trap; the outer one resumes when
+the inner unmounts. The in-app sidebar uses the same hook, so it traps Tab,
+starts on Close, and restores the burger on close; the public drawer has its
+own link cycle for the same reason.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:

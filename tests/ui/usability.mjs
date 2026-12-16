@@ -47,8 +47,29 @@ export default async function run({ check, baseUrl, browser }) {
   const menuText = await page.$eval('.action-menu-dropdown', (el) => el.textContent)
   check('board thread menu offers Rename', menuText.includes('Rename'), menuText)
   check('board thread menu offers Delete', menuText.includes('Delete'), menuText)
+  await settle(page, 80)
+  const menuItemText = await page.$$eval('.action-menu-dropdown [role="menuitem"]', (els) => els.map((el) => el.textContent.trim()))
+  check(
+    'opening the menu moves focus to its first item',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === menuItemText[0],
+    menuItemText.join('|'),
+  )
+  await page.keyboard.press('ArrowDown')
+  check(
+    'ArrowDown moves to the next menu item',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === menuItemText[1],
+    menuItemText.join('|'),
+  )
+  await page.keyboard.press('Escape')
+  await settle(page, 200)
+  check('Escape closes the menu', (await page.$('.action-menu-dropdown')) === null)
+  check(
+    'Escape returns focus to the menu trigger',
+    await page.evaluate(() => document.activeElement?.classList.contains('action-menu-trigger')),
+  )
 
   // --- 2. Rename a thread from the board -----------------------------------
+  await clickSelector(page, '.thread-item .action-menu-trigger')
   await clickButtonByText(page, 'Rename')
   await settle(page, 200)
   await fill(page, '.thread-item .input-name', 'Renamed on the board')
@@ -57,6 +78,17 @@ export default async function run({ check, baseUrl, browser }) {
   check('renamed thread shows on the board', (await page.evaluate(() => document.body.innerText)).includes('Renamed on the board'))
   let s = await store(page)
   check('board rename persisted', s.threads.some((t) => t.name === 'Renamed on the board'), JSON.stringify(s.threads.map((t) => t.name)))
+
+  // A blank save keeps the field open instead of silently closing it.
+  await clickSelector(page, '.thread-item .action-menu-trigger')
+  await clickButtonByText(page, 'Rename')
+  await settle(page, 200)
+  await fill(page, '.thread-item .input-name', '')
+  await clickButtonByText(page, 'Save')
+  await settle(page, 200)
+  check('a blank rename keeps the editor open', (await page.$('.thread-item .input-name')) !== null)
+  await page.keyboard.press('Escape')
+  await settle(page, 200)
 
   // Escape cancels a rename without writing the abandoned text.
   await clickSelector(page, '.thread-item .action-menu-trigger')
@@ -75,6 +107,30 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(page, 250)
   const title = await page.$eval('#confirm-dialog-title', (el) => el.textContent.trim())
   check('board delete opens the shared confirm dialog', title === 'Delete thread?', title)
+  check(
+    'the confirm dialog focuses Cancel first',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel',
+  )
+  await page.keyboard.press('Tab')
+  check(
+    'Tab moves to the destructive action',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Delete',
+  )
+  await page.keyboard.press('Tab')
+  check(
+    'Tab wraps back to Cancel',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel',
+  )
+  await page.keyboard.press('Escape')
+  await settle(page, 250)
+  check('Escape closes the confirm dialog', (await page.$('#confirm-dialog-title')) === null)
+  check(
+    'Escape returns focus to the menu trigger',
+    await page.evaluate(() => document.activeElement?.classList.contains('action-menu-trigger')),
+  )
+  await clickSelector(page, '.thread-item .action-menu-trigger')
+  await clickButtonByText(page, 'Delete')
+  await settle(page, 250)
   await clickButtonByText(page, 'Delete')
   await settle(page, 400)
   s = await store(page)
@@ -184,8 +240,13 @@ export default async function run({ check, baseUrl, browser }) {
   check('expand restores the project cards', (await page.$('.projects-section .projects-grid')) !== null)
 
   // --- 12. Collapse a project group in the sidebar -------------------------
+  await page.focus('.btn-burger')
   await clickSelector(page, '.btn-burger')
   await settle(page, 350)
+  check(
+    'opening the in-app sidebar focuses its close button',
+    (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Close menu',
+  )
   const sidebarSort = await page.$$eval('.sidebar .sort-select option', (opts) => opts.map((o) => o.textContent))
   check('sidebar exposes the shared thread sort options', sidebarSort.includes('Name A-Z'), sidebarSort.join(','))
   const rowsBefore = await page.$$eval('.sidebar .project-group .thread-link-row', (els) => els.length)
@@ -196,6 +257,10 @@ export default async function run({ check, baseUrl, browser }) {
   await page.keyboard.press('Escape')
   await settle(page, 200)
   check('Escape closes the in-app sidebar', (await page.$('.sidebar')) === null)
+  check(
+    'Escape returns focus to the burger',
+    await page.evaluate(() => document.activeElement?.classList.contains('btn-burger')),
+  )
   await clickSelector(page, '.btn-burger')
   await settle(page, 350)
   await clickSelector(page, '.sidebar-overlay')

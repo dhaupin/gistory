@@ -29,8 +29,10 @@ export default function ProjectsBoard({
   const { view, reorder } = useViewState()
   const sorted = sortProjects(projects, p => view[p.id]?.rank)
 
+  // Archived threads keep their project membership but leave the working
+  // boards; counting them here would disagree with project detail.
   const getThreadCount = (pid: string) => 
-    threads.filter(t => t.projectIds.includes(pid)).length
+    threads.filter(t => t.projectIds.includes(pid) && t.metadata?.status !== 'archived').length
 
   const tryCreate = useSubmitLock(showForm)
   const handleCreate = () => {
@@ -55,6 +57,7 @@ export default function ProjectsBoard({
           <input
             className="input-name"
             placeholder="Project name..."
+            aria-label="New project name"
             value={newName}
             onChange={e => setNewName(e.target.value)}
             onKeyDown={e => {
@@ -103,6 +106,7 @@ export default function ProjectsBoard({
               </div>
               {onTogglePin && (
                 <ActionMenu
+                  label={`Actions for ${project.name}`}
                   items={[{
                     label: project.pinned ? 'Unpin' : 'Pin to top',
                     icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />,

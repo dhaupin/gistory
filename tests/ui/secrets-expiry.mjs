@@ -210,6 +210,10 @@ export default async function run({ check, baseUrl, browser }) {
     })
     await page.waitForSelector('.secrets-modal', { timeout: 5000 })
     check('the password modal opens for an active secret', true)
+    check(
+      'the password modal focuses the password field',
+      (await page.evaluate(() => document.activeElement?.getAttribute('placeholder'))) === 'Blank removes the password',
+    )
 
     desk.setStatusMode('claimed')
     await tick(page)

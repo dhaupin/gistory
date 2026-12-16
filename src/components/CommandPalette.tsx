@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Folder, MessageSquarePlus, FolderPlus, Settings, Trash2, CornerDownLeft, Share2 } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 interface PaletteProps {
   open: boolean
@@ -37,12 +38,7 @@ export default function CommandPalette(props: PaletteProps) {
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-
-  // App mounts this component per open, so initial state is already fresh;
-  // only the focus needs a commit hook. Focus after mount, not during render.
-  useEffect(() => {
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }, [])
+  const dialogRef = useDialogFocus<HTMLDivElement>(props.open, { initialFocusRef: inputRef })
 
   const items = useMemo<Item[]>(() => {
     const q = query.trim().toLowerCase()
@@ -116,15 +112,24 @@ export default function CommandPalette(props: PaletteProps) {
     item.run()
   }
 
+  const moveActive = (next: number) => {
+    setActive(next)
+    // The input keeps focus and reports the row through aria-activedescendant;
+    // once Tab has moved focus to a row, move the real focus with the arrow.
+    if (document.activeElement !== inputRef.current) {
+      document.getElementById(`palette-option-${next}`)?.focus()
+    }
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       props.onClose()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActive(Math.min(activeIndex + 1, items.length - 1))
+      moveActive(Math.min(activeIndex + 1, items.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive(Math.max(activeIndex - 1, 0))
+      moveActive(Math.max(activeIndex - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       runItem(items[activeIndex])
@@ -134,8 +139,10 @@ export default function CommandPalette(props: PaletteProps) {
   return (
     <div className="modal-overlay palette-overlay" onClick={props.onClose}>
       <div
+        ref={dialogRef}
         className="modal palette"
         onClick={e => e.stopPropagation()}
+        onKeyDown={onKeyDown}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
@@ -147,12 +154,13 @@ export default function CommandPalette(props: PaletteProps) {
             className="palette-input"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            onKeyDown={onKeyDown}
             placeholder="Search prompts, projects, or run a command…"
             aria-label="Command palette search"
             role="combobox"
             aria-expanded="true"
+            aria-autocomplete="list"
             aria-controls="palette-list"
+            aria-activedescendant={items.length ? `palette-option-${activeIndex}` : undefined}
           />
         </div>
         <div className="palette-list" id="palette-list" role="listbox" ref={listRef}>
@@ -160,10 +168,12 @@ export default function CommandPalette(props: PaletteProps) {
           {items.map((item, i) => (
             <button
               key={item.key}
+              id={`palette-option-${i}`}
               role="option"
               aria-selected={i === activeIndex}
               className={`palette-item${i === activeIndex ? ' active' : ''}`}
               onClick={() => runItem(item)}
+              onFocus={() => setActive(i)}
               onMouseEnter={() => setActive(i)}
             >
               {item.key.startsWith('t:') && <MessageSquarePlus size={13} className="palette-item-icon" aria-hidden="true" />}

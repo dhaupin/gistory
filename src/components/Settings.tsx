@@ -1,6 +1,6 @@
 // Settings Page - user preferences, sync chains, devices
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Settings as SettingsIcon, Link, Smartphone, RefreshCw, Check, X, Copy, AlertTriangle, Loader2, Eye, EyeOff, Edit } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Badge, Button } from '../ui'
@@ -20,6 +20,7 @@ import { exportAll, exportThread, exportProject, getLastExport, setLastExport, t
 import { convertImport } from '../lib/import-adapters'
 import type { PromptMetadata } from '../lib/models'
 import { TIME_ZONES } from '../ui/relative-time'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 // Types
 interface SettingsProps {
@@ -60,55 +61,83 @@ interface DeviceInfo {
 }
 
 // Sections
+const SETTINGS_TABS = [
+  { key: 'general', label: 'General' },
+  { key: 'sync', label: 'Sync' },
+  { key: 'devices', label: 'Devices' },
+  { key: 'data', label: 'Snapshot' },
+] as const
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]['key']
+
 function SettingsPage(props: SettingsProps) {
-  const [activeTab, setActiveTab] = useState<'general' | 'sync' | 'devices' | 'data'>('sync')
-  
+  const [activeTab, setActiveTab] = useState<SettingsTab>('sync')
+
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = SETTINGS_TABS.findIndex((tab) => tab.key === activeTab)
+    let next: number
+    if (event.key === 'ArrowRight') next = (index + 1) % SETTINGS_TABS.length
+    else if (event.key === 'ArrowLeft') next = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = SETTINGS_TABS.length - 1
+    else return
+    event.preventDefault()
+    const key = SETTINGS_TABS[next].key
+    setActiveTab(key)
+    document.getElementById(`settings-tab-${key}`)?.focus()
+  }
+
   return (
     <div className="settings-page">
       <div className="settings-header">
         <SettingsIcon size={24} />
         <h2>Settings</h2>
       </div>
-      
-      <div className="settings-tabs">
-        <button 
-          className={`tab ${activeTab === 'general' ? 'active' : ''}`}
-          onClick={() => setActiveTab('general')}
-        >
-          General
-        </button>
-        <button 
-          className={`tab ${activeTab === 'sync' ? 'active' : ''}`}
-          onClick={() => setActiveTab('sync')}
-        >
-          Sync
-        </button>
-        <button 
-          className={`tab ${activeTab === 'devices' ? 'active' : ''}`}
-          onClick={() => setActiveTab('devices')}
-        >
-          Devices
-        </button>
-        <button 
-          className={`tab ${activeTab === 'data' ? 'active' : ''}`}
-          onClick={() => setActiveTab('data')}
-        >
-          Snapshot
-        </button>
+
+      <div className="settings-tabs" role="tablist" aria-label="Settings sections" onKeyDown={onTabKeyDown}>
+        {SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            id={`settings-tab-${tab.key}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
+            aria-controls={activeTab === tab.key ? `settings-panel-${tab.key}` : undefined}
+            tabIndex={activeTab === tab.key ? 0 : -1}
+            className={`tab ${activeTab === tab.key ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
-      
+
       <div className="settings-content">
         {activeTab === 'general' && (
-          <GeneralSettings
-            darkMode={props.darkMode}
-            onToggleDark={props.onToggleDark}
-            timeZone={props.timeZone}
-            onSetTimeZone={props.onSetTimeZone}
-          />
+          <div role="tabpanel" id="settings-panel-general" aria-labelledby="settings-tab-general" tabIndex={0}>
+            <GeneralSettings
+              darkMode={props.darkMode}
+              onToggleDark={props.onToggleDark}
+              timeZone={props.timeZone}
+              onSetTimeZone={props.onSetTimeZone}
+            />
+          </div>
         )}
-        {activeTab === 'sync' && <SyncSettings {...props} />}
-        {activeTab === 'devices' && <DevicesSettings {...props} />}
-        {activeTab === 'data' && <DataSettings onImport={props.onImportData} />}
+        {activeTab === 'sync' && (
+          <div role="tabpanel" id="settings-panel-sync" aria-labelledby="settings-tab-sync" tabIndex={0}>
+            <SyncSettings {...props} />
+          </div>
+        )}
+        {activeTab === 'devices' && (
+          <div role="tabpanel" id="settings-panel-devices" aria-labelledby="settings-tab-devices" tabIndex={0}>
+            <DevicesSettings {...props} />
+          </div>
+        )}
+        {activeTab === 'data' && (
+          <div role="tabpanel" id="settings-panel-data" aria-labelledby="settings-tab-data" tabIndex={0}>
+            <DataSettings onImport={props.onImportData} />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -177,11 +206,17 @@ function SyncSettings(props: SettingsProps) {
   const [showToken, setShowToken] = useState(false)
   const [pairingToken, setPairingToken] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [pairingBusy, setPairingBusy] = useState(false)
   const [copiedChain, setCopiedChain] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [confirmDisable, setConfirmDisable] = useState(false)
+  const busyRef = useRef(false)
+  const pairingBusyRef = useRef(false)
+  const syncingRef = useRef(false)
 
   const run = async (fn: () => Promise<void>) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setActionError(null)
     try {
@@ -191,6 +226,7 @@ function SyncSettings(props: SettingsProps) {
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -209,20 +245,30 @@ function SyncSettings(props: SettingsProps) {
   }
 
   const handleGenerateToken = async () => {
+    if (pairingBusyRef.current) return
+    pairingBusyRef.current = true
+    setPairingBusy(true)
+    setActionError(null)
     try {
       const token = await props.onGenerateToken()
       setPairingToken(token)
       setShowToken(true)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      pairingBusyRef.current = false
+      setPairingBusy(false)
     }
   }
 
   const handleSyncNow = async () => {
+    if (syncingRef.current) return
+    syncingRef.current = true
     setSyncing(true)
     try {
       await props.onRefresh()
     } finally {
+      syncingRef.current = false
       setSyncing(false)
     }
   }
@@ -241,7 +287,7 @@ function SyncSettings(props: SettingsProps) {
       <h3>Sync Chain</h3>
 
       {actionError && (
-        <p className="sync-error"><AlertTriangle size={14} /> {actionError}</p>
+        <p className="sync-error" role="alert"><AlertTriangle size={14} /> {actionError}</p>
       )}
       
       {!props.syncEnabled ? (
@@ -251,14 +297,31 @@ function SyncSettings(props: SettingsProps) {
             your devices. The server only stores encrypted data.
           </p>
 
-          <div className="sync-mode-tabs">
+          <div
+            className="sync-mode-tabs"
+            role="group"
+            aria-label="Sync setup mode"
+            onKeyDown={(event) => {
+              const next = event.key === 'ArrowRight' ? 'join' : event.key === 'ArrowLeft' ? 'create' : null
+              if (!next) return
+              event.preventDefault()
+              setMode(next)
+              document.getElementById(`sync-mode-${next}`)?.focus()
+            }}
+          >
             <button
+              id="sync-mode-create"
+              type="button"
+              aria-pressed={mode === 'create'}
               className={`sync-mode ${mode === 'create' ? 'active' : ''}`}
               onClick={() => setMode('create')}
             >
               Create a chain
             </button>
             <button
+              id="sync-mode-join"
+              type="button"
+              aria-pressed={mode === 'join'}
               className={`sync-mode ${mode === 'join' ? 'active' : ''}`}
               onClick={() => setMode('join')}
             >
@@ -275,6 +338,7 @@ function SyncSettings(props: SettingsProps) {
                 aria-label="Pairing code"
                 value={tokenInput}
                 onChange={e => setTokenInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleJoin() }}
               />
             </div>
           )}
@@ -345,14 +409,14 @@ function SyncSettings(props: SettingsProps) {
           </div>
 
           {props.syncError && (
-            <p className="sync-error"><AlertTriangle size={14} /> {props.syncError}</p>
+            <p className="sync-error" role="alert"><AlertTriangle size={14} /> {props.syncError}</p>
           )}
 
           {props.chainId && (
             <div className="chain-row">
               <span className="chain-label">Chain</span>
               <code className="chain-id">{props.chainId}</code>
-              <button className="btn-icon" onClick={copyChainId} title="Copy chain ID">
+              <button className="btn-icon" onClick={copyChainId} title="Copy chain ID" aria-label="Copy chain ID">
                 {copiedChain ? <Check size={14} /> : <Copy size={14} />}
               </button>
             </div>
@@ -364,7 +428,7 @@ function SyncSettings(props: SettingsProps) {
               Sync Now
             </Button>
             
-            <Button onClick={handleGenerateToken} variant="secondary">
+            <Button onClick={handleGenerateToken} variant="secondary" disabled={pairingBusy}>
               <Smartphone size={14} />
               Pair Device
             </Button>
@@ -494,7 +558,7 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
         </p>
       )}
       {error && (
-        <p className="sync-error"><AlertTriangle size={14} /> {error}</p>
+        <p className="sync-error" role="alert"><AlertTriangle size={14} /> {error}</p>
       )}
       {on && badgeAvailable && (
         <label className="bg-sync-badge">
@@ -513,19 +577,20 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
   )
 }
 
-function PairingModal(props: { token: string; onClose: () => void }) {
+function PairingModal({ token, onClose }: { token: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
+  const dialogRef = useDialogFocus<HTMLDivElement>(true)
 
   // The trigger that opened this dialog is still focused, so a keydown on the
   // overlay alone would miss Escape. Listen on the document while it is open.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [props.onClose])
+  }, [onClose])
 
   const handleCopy = () => {
-    void copyText(props.token).then(ok => {
+    void copyText(token).then(ok => {
       if (!ok) return
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
@@ -535,10 +600,11 @@ function PairingModal(props: { token: string; onClose: () => void }) {
   return (
     <div
       className="modal-overlay"
-      onClick={props.onClose}
-      onKeyDown={e => { if (e.key === 'Escape') props.onClose() }}
+      onClick={onClose}
+      onKeyDown={e => { if (e.key === 'Escape') onClose() }}
     >
       <div
+        ref={dialogRef}
         className="modal"
         onClick={e => e.stopPropagation()}
         role="dialog"
@@ -547,7 +613,7 @@ function PairingModal(props: { token: string; onClose: () => void }) {
       >
         <div className="modal-header">
           <h3 id="pair-new-device-title">Pair New Device</h3>
-          <button className="close-btn" onClick={props.onClose} aria-label="Close pairing dialog">
+          <button className="close-btn" onClick={onClose} aria-label="Close pairing dialog">
             <X size={18} />
           </button>
         </div>
@@ -560,16 +626,17 @@ function PairingModal(props: { token: string; onClose: () => void }) {
           
           {/* QR Code */}
           <div className="qr-display">
-            <QRCodeSVG 
-              value={props.token} 
+            <QRCodeSVG
+              value={token}
               size={180}
               level="M"
               includeMargin
+              title="QR code for the pairing code"
             />
           </div>
           
           <div className="token-display">
-            <code>{props.token}</code>
+            <code>{token}</code>
             <button onClick={handleCopy} title="Copy" aria-label="Copy pairing code">
               {copied ? <Check size={14} /> : <Copy size={14} />}
             </button>
@@ -577,7 +644,7 @@ function PairingModal(props: { token: string; onClose: () => void }) {
         </div>
         
         <div className="modal-footer">
-          <Button onClick={props.onClose}>Done</Button>
+          <Button onClick={onClose}>Done</Button>
         </div>
       </div>
     </div>
@@ -598,7 +665,8 @@ function DevicesSettings(props: SettingsProps) {
 
   const saveName = () => {
     const name = nameInput.trim()
-    if (name && name !== props.myDeviceName) props.onRenameDevice(name)
+    if (!name) return
+    if (name !== props.myDeviceName) props.onRenameDevice(name)
     setEditing(false)
   }
 
@@ -627,6 +695,7 @@ function DevicesSettings(props: SettingsProps) {
                 if (e.key === 'Enter') saveName()
                 if (e.key === 'Escape') { setEditing(false); setNameInput(props.myDeviceName) }
               }}
+              aria-label="This device's name"
               autoFocus
             />
             <button className="btn btn-primary btn-small" onClick={saveName}>Save</button>
@@ -864,7 +933,7 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
           />
           Choose JSON file
         </label>
-        {importStatus && <p className="import-status">{importStatus}</p>}
+        {importStatus && <p className="import-status" role="status">{importStatus}</p>}
       </div>
     </div>
   )
@@ -876,8 +945,12 @@ function downloadJson(data: ExportData, filename: string) {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
+  a.remove()
+  // Revoking synchronously can cancel the download in Firefox/Safari; the
+  // browser only needs the URL until it has claimed the blob.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export default SettingsPage

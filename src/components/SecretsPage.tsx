@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../lib/clipboard'
+import { useDialogFocus } from '../ui/dialog-focus'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   AlertTriangle,
@@ -355,6 +356,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
+  const passwordInputRef = useRef<HTMLInputElement>(null)
   const [deskNotice, setDeskNotice] = useState<string | null>(null)
   const [deskNoticeBad, setDeskNoticeBad] = useState(false)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
@@ -937,6 +939,9 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const passwordEditRecord = passwordEdit
     ? records.find(record => record.id === passwordEdit.id && record.status === 'active') ?? null
     : null
+  // Tie the trap to the modal that actually rendered, not to the request: an
+  // inactive record leaves passwordEdit set while showing no dialog.
+  const passwordDialogRef = useDialogFocus<HTMLDivElement>(Boolean(passwordEditRecord), { initialFocusRef: passwordInputRef })
   const statusTabs: { key: StatusFilter; label: string }[] = [
     { key: 'active', label: 'Active' },
     { key: 'claimed', label: 'Revealed' },
@@ -1486,6 +1491,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       {passwordEditRecord && (
         <div className="secrets-modal-overlay" role="presentation">
           <div
+            ref={passwordDialogRef}
             className="secrets-modal"
             role="dialog"
             aria-modal="true"
@@ -1500,6 +1506,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
               <span>New password</span>
               <div className="secrets-password-row">
                 <input
+                  ref={passwordInputRef}
                   type={showNewPassword ? 'text' : 'password'}
                   value={newPassword}
                   autoComplete="new-password"

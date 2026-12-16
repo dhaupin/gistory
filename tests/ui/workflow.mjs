@@ -52,6 +52,11 @@ export default async function run({ check, eq, baseUrl, browser }) {
   {
     const page = await openPage(browser, { url: baseUrl + '#/', seed: {} })
     eq('the tour opens on a first run', (await page.$$('.onboarding')).length, 1)
+    await settle(page, 100)
+    check(
+      'the tour focuses its first action',
+      (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Skip tour',
+    )
 
     await clickByText(page, '.onboarding-actions button', 'Skip tour')
     eq('skipping closes the tour', (await page.$$('.onboarding')).length, 0)
@@ -115,6 +120,21 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await settle(page, 200)
     eq('Escape closes the palette', (await page.$$('.palette')).length, 0)
 
+    // Tab enters the list; arrows then move real focus between rows.
+    await page.keyboard.down('Control')
+    await page.keyboard.press('k')
+    await page.keyboard.up('Control')
+    await settle(page, 200)
+    await page.keyboard.press('Tab')
+    const firstRow = await page.evaluate(() => document.activeElement?.id)
+    check('Tab moves into the palette list', firstRow === 'palette-option-0', firstRow)
+    await page.keyboard.press('ArrowDown')
+    const secondRow = await page.evaluate(() => document.activeElement?.id)
+    check('ArrowDown follows focus to the next palette row', secondRow === 'palette-option-1', secondRow)
+    await page.keyboard.press('Escape')
+    await settle(page, 200)
+    eq('Escape closes the palette from a row', (await page.$$('.palette')).length, 0)
+
     // Create-from-query action.
     await page.keyboard.down('Control')
     await page.keyboard.press('k')
@@ -148,6 +168,23 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await settle(page, 350)
     eq('the board no longer lists the archived thread in the main grid', (await page.$$('.thread-item:not(.archived)')).length, 4)
     eq('the Archived section holds it', (await page.$$('.thread-item.archived')).length, 1)
+
+    // The projects grid must count the same working threads as project detail.
+    await page.evaluate(() => { window.location.hash = '#/projects' })
+    await settle(page, 350)
+    const projectCount = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.project-card')].find((el) => el.textContent?.includes('Gistory'))
+      return card?.querySelector('.project-stats')?.textContent?.trim() || ''
+    })
+    check('project card count excludes archived threads', projectCount === '1 thread', projectCount)
+    await page.evaluate(() => { window.location.hash = '#/project/p3' })
+    await settle(page, 350)
+    check(
+      'an empty project explains its empty state',
+      (await page.$eval('.threads-list', (el) => el.textContent || '')).includes('No threads in this project yet.'),
+    )
+    await page.evaluate(() => { window.location.hash = '#/' })
+    await settle(page, 350)
 
     // Sidebar navigation hides archived threads too.
     await clickSelector(page, '.btn-burger')

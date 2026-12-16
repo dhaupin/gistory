@@ -1,5 +1,5 @@
 // BurgerMenu - sidebar with threads/projects
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2 } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
@@ -8,6 +8,7 @@ import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
 import { useSubmitLock } from '../ui/hooks'
 import ActionMenu, { ActionItem } from './ActionMenu'
 import ConfirmDialog from './ConfirmDialog'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 interface BurgerMenuProps {
   threads: Thread[]
@@ -71,6 +72,8 @@ export default function BurgerMenu({
   const [editingProject, setEditingProject] = useState<{id: string, name: string} | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const sidebarDialogRef = useDialogFocus<HTMLDivElement>(true, { initialFocusRef: closeButtonRef })
 
   // Escape closes the sidebar, but only after an open menu or dialog has had
   // its own chance to consume it. The inline create forms stop propagation.
@@ -124,9 +127,10 @@ export default function BurgerMenu({
   }
 
   const handleSaveRename = () => {
-    if (editingThread && editingThread.name.trim()) {
-      onRenameThread?.(editingThread.id, editingThread.name.trim())
-    }
+    if (!editingThread) return
+    const name = editingThread.name.trim()
+    if (!name) return
+    onRenameThread?.(editingThread.id, name)
     setEditingThread(null)
   }
 
@@ -192,9 +196,10 @@ export default function BurgerMenu({
   }
 
   const handleSaveProjectRename = () => {
-    if (editingProject && editingProject.name.trim()) {
-      onRenameProject?.(editingProject.id, editingProject.name.trim())
-    }
+    if (!editingProject) return
+    const name = editingProject.name.trim()
+    if (!name) return
+    onRenameProject?.(editingProject.id, name)
     setEditingProject(null)
   }
 
@@ -247,7 +252,7 @@ export default function BurgerMenu({
             {thread.name}
           </button>
           {(onRenameThread || onDeleteThread || onTogglePin) && (
-            <ActionMenu items={buildThreadMenuItems(thread)} />
+            <ActionMenu items={buildThreadMenuItems(thread)} label={`Actions for ${thread.name}`} />
           )}
         </>
       )}
@@ -256,7 +261,7 @@ export default function BurgerMenu({
 
   return (
     <div className="sidebar-overlay" onClick={onClose}>
-      <div className="sidebar" onClick={e => e.stopPropagation()}>
+      <div ref={sidebarDialogRef} className="sidebar" role="dialog" aria-modal="true" aria-label="Menu" onClick={e => e.stopPropagation()}>
         <div className="sidebar-header">
           <h3>Menu</h3>
           <div className="header-actions">
@@ -275,7 +280,7 @@ export default function BurgerMenu({
                 <Settings size={16} />
               </button>
             )}
-            <button className="btn-icon" onClick={onClose} aria-label="Close menu"><X size={16} /></button>
+            <button ref={closeButtonRef} className="btn-icon" onClick={onClose} aria-label="Close menu"><X size={16} /></button>
           </div>
         </div>
 
@@ -286,6 +291,7 @@ export default function BurgerMenu({
               <input
                 className="input-name"
                 placeholder="Thread name..."
+                aria-label="New thread name"
                 value={newThreadName}
                 onChange={e => setNewThreadName(e.target.value)}
                 onKeyDown={e => {
@@ -314,6 +320,7 @@ export default function BurgerMenu({
               <input
                 className="input-name"
                 placeholder="Project name..."
+                aria-label="New project name"
                 value={newProjectName}
                 onChange={e => setNewProjectName(e.target.value)}
                 onKeyDown={e => {
@@ -391,7 +398,7 @@ export default function BurgerMenu({
                     })()}
                   </button>
                   {(onRenameProject || onDeleteProject || onTogglePinProject) && (
-                    <ActionMenu items={buildProjectMenuItems(project)} />
+                    <ActionMenu items={buildProjectMenuItems(project)} label={`Actions for ${project.name}`} />
                   )}
                 </div>
               )}

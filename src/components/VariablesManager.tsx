@@ -15,6 +15,7 @@ import { Edit, Plus, Trash2, X, Check } from 'lucide-react'
 import ConfirmDialog from './ConfirmDialog'
 import { GLOBAL_SCOPE, groupVariables, liveVariables, type Variables } from '../lib/variables'
 import type { Thread } from '../lib/models'
+import { useDialogFocus } from '../ui/dialog-focus'
 
 interface VariablesManagerProps {
   open: boolean
@@ -42,6 +43,7 @@ export default function VariablesManager({
   const [editing, setEditing] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
 
   // The modal is conditionally mounted by App, so every open starts from these
   // initializers — including the pool retuned by defaultScope. No effect is
@@ -95,6 +97,7 @@ export default function VariablesManager({
       onKeyDown={e => { if (e.key === 'Escape') onClose() }}
     >
       <div
+        ref={dialogRef}
         className="modal variables-modal"
         role="dialog"
         aria-modal="true"

@@ -363,7 +363,7 @@ export default function HomeBoard({
                       </span>
                     )}
                     {(onRenameThread || onDeleteThread || onTogglePin) && (
-                      <ActionMenu items={threadMenuItems(thread)} />
+                      <ActionMenu items={threadMenuItems(thread)} label={`Actions for ${thread.name}`} />
                     )}
                   </>
                 )}
@@ -417,7 +417,7 @@ export default function HomeBoard({
                         </span>
                       </button>
                       {(onRenameProject || onDeleteProject || onTogglePinProject) && (
-                        <ActionMenu items={projectMenuItems(project)} />
+                        <ActionMenu items={projectMenuItems(project)} label={`Actions for ${project.name}`} />
                       )}
                     </>
                   )}
@@ -455,6 +455,7 @@ export default function HomeBoard({
                     </button>
                     {onSetStatus && (
                       <ActionMenu
+                        label={`Actions for ${thread.name}`}
                         items={[
                           { label: 'Restore', icon: <ArchiveRestore size={14} />, onClick: () => onSetStatus(thread.id, 'active') },
                           ...(onDeleteThread

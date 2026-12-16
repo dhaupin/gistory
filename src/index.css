@@ -201,6 +201,10 @@ body {
   background: var(--surface);
   border-left: 1px solid var(--border);
   overflow-y: auto;
+  /* A long unbroken project name must wrap inside the drawer, not widen the
+     document and let the drawer's content slide off the right edge. */
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
   z-index: 101;
 }
 
@@ -256,6 +260,7 @@ body {
   color: inherit;
   font-family: inherit;
   text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -521,6 +526,8 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
+  gap: 0.5rem;
   position: relative;
 }
 
@@ -531,11 +538,14 @@ textarea::placeholder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: 0.35rem;
 }
 
 .thread-title {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 1.125rem;
   font-weight: 600;
 }
@@ -799,13 +809,17 @@ textarea::placeholder {
   align-items: center;
   justify-content: space-between;
   flex: 1;
+  min-width: 0;
+  gap: 0.5rem;
 }
 
 .page-title-row h2 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .form-inline {
@@ -857,7 +871,17 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   margin-bottom: 0.5rem;
+}
+
+/* Project names are user text and can be a single long token (a URL, a code
+   identifier). As a flex child the default min-width:auto would widen the
+   card/drawer to the token's full length and push fixed drawers off a phone
+   viewport; let it shrink and break inside itself instead. */
+.project-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .threads-list h3 {
@@ -879,6 +903,8 @@ textarea::placeholder {
 }
 
 .thread-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
 
@@ -1245,6 +1271,7 @@ textarea::placeholder {
 .home-board .thread-link,
 .home-board .project-link {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1255,6 +1282,7 @@ textarea::placeholder {
   color: var(--text);
   cursor: pointer;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 .home-board .thread-link:hover,
 .home-board .project-link:hover {
@@ -2740,6 +2768,29 @@ textarea::placeholder {
   }
 }
 
+/* At 320px the logo and the header actions no longer share a line: wrapping
+   them keeps the last icon (the burger) inside the viewport. */
+@media (max-width: 360px) {
+  .header,
+  .home-board .home-header {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .header .header-actions,
+  .home-board .home-header .header-actions {
+    width: 100%;
+  }
+
+  .header .header-actions {
+    justify-content: flex-end;
+  }
+
+  .home-board .home-header .header-actions {
+    justify-content: flex-start;
+  }
+}
+
 /* Stacked inline form (the sidebar's second create form) — replaces the last
    inline style={} in the component tree. flex-basis 100% makes it wrap onto
    its own row of the .quick-create flex container, so it inherits the same
@@ -2861,6 +2912,8 @@ textarea::placeholder {
   background: var(--surface);
   border-left: 1px solid var(--border);
   overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
   z-index: 101;
   transform: translateX(100%);
   /* visibility (not just the off-screen transform) keeps the closed drawer's

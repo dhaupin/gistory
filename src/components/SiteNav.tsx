@@ -37,7 +37,30 @@ export default function SiteNav() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        return
+      }
+      if (e.key !== 'Tab') return
+      const sidebar = sidebarRef.current
+      if (!sidebar) return
+      const links = Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'))
+        .filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0)
+      if (!links.length) return
+      const first = links[0]
+      const last = links[links.length - 1]
+      const current = document.activeElement
+      if (e.shiftKey) {
+        if (current === first || !sidebar.contains(current)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else if (current === last || !sidebar.contains(current)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [open])
@@ -98,7 +121,7 @@ export default function SiteNav() {
       </header>
 
       <div className={'nav-overlay' + (open ? ' open' : '')} onClick={() => setOpen(false)} aria-hidden="true" />
-      <aside ref={sidebarRef} className={'nav-sidebar' + (open ? ' open' : '')} aria-hidden={!open}>
+      <aside ref={sidebarRef} className={'nav-sidebar' + (open ? ' open' : '')} aria-label="Site menu" aria-hidden={!open}>
         <div className="nav-sidebar-title">Menu</div>
         <ul className="nav-sidebar-nav">
           {NAV_ITEMS.map((item, index) => (

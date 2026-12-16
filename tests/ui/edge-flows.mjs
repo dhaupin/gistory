@@ -290,6 +290,68 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await threadPage.close()
   }
 
+  // --- J. Long unbroken names must not widen the page or push the sidebar ---
+  {
+    // A single long token (a URL, a code identifier) is the case that used to
+    // widen the document; on a phone the fixed sidebar then sat at the layout
+    // viewport's right edge, off the visual viewport.
+    const longName = 'Supercalifragilisticexpialidocious'.repeat(3)
+    const seed = {
+      gistory_sort: 'createdAt_desc',
+      gistory_projects: [{ id: 'p-long', name: longName, createdAt: 1700000000000 }],
+      gistory_threads: [{ id: 't-long', name: longName, projectIds: ['p-long'], createdAt: 1700000000000 }],
+      gistory_messages: { 't-long': [] },
+      gistory_deleted: { threads: {}, messages: {}, projects: {} },
+    }
+    for (const [width, height, label] of [[390, 844, 'phone'], [320, 568, 'narrow phone'], [1280, 900, 'desktop']]) {
+      const page = await openPage(browser, { url: baseUrl + '#/', seed, width, height })
+      await settle(page, 300)
+      const board = await page.evaluate(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+      }))
+      check(`J: ${label} long project name stays inside the viewport`, board.scrollW <= board.clientW + 1, JSON.stringify(board))
+
+      for (const [hash, surface] of [['#/projects', 'projects board'], ['#/project/p-long', 'project detail'], ['#/t-long', 'thread view']]) {
+        await page.evaluate((h) => { window.location.hash = h }, hash)
+        await settle(page, 300)
+        const view = await page.evaluate(() => ({
+          scrollW: document.documentElement.scrollWidth,
+          clientW: document.documentElement.clientWidth,
+        }))
+        check(`J: ${label} long project name stays inside the ${surface}`, view.scrollW <= view.clientW + 1, JSON.stringify(view))
+      }
+
+      await page.click('.btn-burger')
+      await settle(page, 300)
+      const drawer = await page.evaluate(() => {
+        const side = document.querySelector('.sidebar')
+        const label = side?.querySelector('.project-label')
+        const sr = side?.getBoundingClientRect()
+        const lr = label?.getBoundingClientRect()
+        return side && sr
+          ? {
+              vw: window.innerWidth,
+              right: sr.right,
+              width: sr.width,
+              scrollW: side.scrollWidth,
+              clientW: side.clientWidth,
+              labelRight: lr ? lr.right : null,
+              docW: document.documentElement.scrollWidth,
+            }
+          : null
+      })
+      check(`J: ${label} sidebar stays inside the viewport`, !!drawer && drawer.right <= drawer.vw + 1 && drawer.width <= drawer.vw + 1, JSON.stringify(drawer))
+      check(
+        `J: ${label} long labels wrap inside the sidebar`,
+        !!drawer && drawer.scrollW <= drawer.clientW + 1 && (drawer.labelRight === null || drawer.labelRight <= drawer.right + 1),
+        JSON.stringify(drawer),
+      )
+      check(`J: ${label} open sidebar does not widen the document`, !!drawer && drawer.docW <= drawer.vw + 1, JSON.stringify(drawer))
+      await page.close()
+    }
+  }
+
   // --- H. Header: icon-only Projects button + clickable logo -------------------
   {
     const page = await openPage(browser, { url: baseUrl + '#/t1', seed: SEED })

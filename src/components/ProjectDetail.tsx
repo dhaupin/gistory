@@ -52,9 +52,9 @@ export default function ProjectDetail({
   }
 
   const handleRename = () => {
-    if (newName.trim() && newName !== project.name) {
-      onRenameProject(project.id, newName.trim())
-    }
+    const name = newName.trim()
+    if (!name) return
+    if (name !== project.name) onRenameProject(project.id, name)
     setRenaming(false)
   }
 
@@ -93,14 +93,14 @@ export default function ProjectDetail({
             <button className="btn btn-primary btn-small" onClick={handleRename}>
               Save
             </button>
-            <button className="btn btn-secondary btn-small" onClick={() => setRenaming(false)}>
+            <button className="btn btn-secondary btn-small" onClick={() => { setRenaming(false); setNewName(project.name) }}>
               Cancel
             </button>
           </div>
         ) : (
           <div className="page-title-row">
             <h2><Folder size={20} /> {project.name}</h2>
-            <ActionMenu items={buildMenuItems()} />
+            <ActionMenu items={buildMenuItems()} label="Project actions" />
           </div>
         )}
       </div>
@@ -135,6 +135,7 @@ export default function ProjectDetail({
             </button>
             {onTogglePin && (
               <ActionMenu
+                label={`Actions for ${thread.name}`}
                 items={[{
                   label: thread.pinned ? 'Unpin' : 'Pin to top',
                   icon: thread.pinned ? <PinOff size={14} /> : <Pin size={14} />,
@@ -145,6 +146,7 @@ export default function ProjectDetail({
           </SortableRow>
         ))}
         </SortableProvider>
+        {sorted.length === 0 && <p className="empty-text">No threads in this project yet.</p>}
       </div>
 
       {deleteConfirm && (

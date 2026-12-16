@@ -13,11 +13,13 @@ export interface ActionItem {
 interface ActionMenuProps {
   items: ActionItem[]
   trigger?: React.ReactNode
+  label?: string
 }
 
-export default function ActionMenu({ items, trigger }: ActionMenuProps) {
+export default function ActionMenu({ items, trigger, label = 'Actions' }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -25,31 +27,63 @@ export default function ActionMenu({ items, trigger }: ActionMenuProps) {
         setOpen(false)
       }
     }
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+    if (!open) return
+    const menu = menuRef.current
+    const trigger = triggerRef.current
+    const menuItems = Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+    const focusItem = (index: number) => {
+      if (menuItems.length) menuItems[(index + menuItems.length) % menuItems.length].focus()
     }
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('keydown', handleEsc)
+    const focusFirst = window.setTimeout(() => focusItem(0), 0)
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus()
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        const current = menuItems.indexOf(document.activeElement as HTMLElement)
+        focusItem(current < 0 ? 0 : current + 1)
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        const current = menuItems.indexOf(document.activeElement as HTMLElement)
+        focusItem(current < 0 ? menuItems.length - 1 : current - 1)
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        focusItem(0)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        focusItem(menuItems.length - 1)
+      } else if (e.key === 'Tab') {
+        e.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKey)
     return () => {
+      window.clearTimeout(focusFirst)
       document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleEsc)
+      document.removeEventListener('keydown', handleKey)
+      if (menu?.contains(document.activeElement)) trigger?.focus()
     }
   }, [open])
 
   return (
     <div className="action-menu" ref={menuRef}>
-      <button 
-        className="action-menu-trigger" 
+      <button
+        ref={triggerRef}
+        className="action-menu-trigger"
         onClick={() => setOpen(!open)}
-        aria-label="Actions"
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
       >
         {trigger || <MoreHorizontal size={16} />}
       </button>
-      
+
       {open && (
         <div className="action-menu-dropdown" role="menu">
           {items.map((item, i) => (
@@ -63,8 +97,9 @@ export default function ActionMenu({ items, trigger }: ActionMenuProps) {
                 role="menuitem"
                 className={`action-menu-item ${item.variant || 'default'}`}
                 onClick={() => {
-                  item.onClick()
                   setOpen(false)
+                  triggerRef.current?.focus()
+                  item.onClick()
                 }}
               >
                 {item.checked !== undefined && (
