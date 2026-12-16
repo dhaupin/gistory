@@ -2971,7 +2971,24 @@ check(
 )
 check(
   'turning sync off removes this device\'s background wake target',
-  /handleDisableSync[\s\S]{0,700}unsubscribeBackground\(leavingChain, leavingDevice\)/.test(appSource),
+  /handleDisableSync[\s\S]{0,1200}unsubscribeBackground\(leavingChain, leavingDevice\)/.test(appSource),
+)
+
+// Turning sync off must also cancel work already in flight: an old pull that
+// lands after the keys are cleared must not merge, push, or surface an error
+// for the chain this device just left. The epoch is the cancellation seam; the
+// scheduler stop closes the debounced-push window immediately.
+check(
+  'turning sync off cancels in-flight sync work',
+  /handleDisableSync[\s\S]{0,400}syncEpochRef\.current \+= 1[\s\S]{0,300}qosRef\.current\?\.stop\(\)/.test(appSource),
+)
+check(
+  'a late pull cannot write the chain it left',
+  /const syncNow = useCallback[\s\S]{0,700}syncAgentRef\.current !== agent/.test(appSource),
+)
+check(
+  'a queued push cannot outlive its agent',
+  /const pushSnapshot = useCallback[\s\S]{0,400}syncAgentRef\.current !== agent/.test(appSource),
 )
 
 // Saved {{variables}} ride the sync payload, so they must be in the
@@ -3635,6 +3652,8 @@ check('a wake with an open app page is REDIRECTED to that page, not run in paral
   /hasLiveAppPage\(\)/.test(swSource) && /clients\.matchAll/.test(swSource))
 check('only an APP page carries the redirect (a lander client would drop the wake)',
   /\.hash\.startsWith\('#\/'\)/.test(swSource))
+check('the path-routed /secrets app page is a live app page too',
+  /isAppClientUrl/.test(swSource) && /secrets/.test(swSource))
 check('two pings cannot race two wake rounds (in-flight gate)',
   /if \(waking\) return/.test(swSource) && /waking = true/.test(swSource))
 // The badge (rollout step 6): its whole point is on a path no harness can

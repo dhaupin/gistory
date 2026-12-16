@@ -113,7 +113,7 @@ export default async function run({ check, baseUrl, browser }) {
       terms.click()
     }),
   ])
-  check('drawer link lands on /terms', page.url().endsWith('/terms'), page.url())
+  check('drawer link lands on /terms/', page.url().endsWith('/terms/'), page.url())
 
   // --- 8. A path page carries the same burger -------------------------------
   const why = await openPage(browser, { url: baseUrl + '/why', width: 390, height: 844 })

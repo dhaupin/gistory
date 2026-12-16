@@ -95,7 +95,7 @@ export default {
       },
     },
     {
-      path: '/why',
+      path: '/why/',
       priority: '0.5',
       changefreq: 'monthly',
       meta: {
@@ -105,7 +105,7 @@ export default {
       },
     },
     {
-      path: '/what',
+      path: '/what/',
       priority: '0.5',
       changefreq: 'monthly',
       meta: {
@@ -115,7 +115,7 @@ export default {
       },
     },
     {
-      path: '/about',
+      path: '/about/',
       priority: '0.3',
       changefreq: 'yearly',
       meta: {
@@ -125,7 +125,7 @@ export default {
       },
     },
     {
-      path: '/terms',
+      path: '/terms/',
       priority: '0.3',
       changefreq: 'yearly',
       meta: {
@@ -135,7 +135,7 @@ export default {
       },
     },
     {
-      path: '/privacy',
+      path: '/privacy/',
       priority: '0.3',
       changefreq: 'yearly',
       meta: {

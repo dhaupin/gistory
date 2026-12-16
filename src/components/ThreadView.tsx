@@ -92,6 +92,8 @@ function MessageImages({ attachments }: { attachments: MessageAttachment[] }) {
         } else {
           setMissing(prev => ({ ...prev, [att.id]: true }))
         }
+      }).catch(() => {
+        if (alive) setMissing(prev => ({ ...prev, [att.id]: true }))
       })
     }
     return () => {
@@ -236,9 +238,18 @@ export default function ThreadView({
   // The bytes are ALREADY device-local (buildAttachment stored them); the
   // metadata joins the message on Save, which is what rides the sync payload.
   const [pendingImgs, setPendingImgs] = useState<{ meta: MessageAttachment; url: string }[]>([])
+  const pendingImgsRef = useRef(pendingImgs)
   const [attachNote, setAttachNote] = useState<string | null>(null)
   const imgInputRef = useRef<HTMLInputElement>(null)
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
+  useEffect(() => { pendingImgsRef.current = pendingImgs }, [pendingImgs])
+  useEffect(() => {
+    return () => {
+      for (const p of pendingImgsRef.current) {
+        try { URL.revokeObjectURL(p.url) } catch { /* already gone */ }
+      }
+    }
+  }, [])
   const threadSecretCount = (secrets || []).filter(
     record => record.threadId === thread.id && record.status === 'active',
   ).length
@@ -673,7 +684,9 @@ export default function ThreadView({
           <div className="att-strip att-strip-composer">
             {pendingImgs.map(p => (
               <figure key={p.meta.id} className="att-thumb">
-                <img src={p.url} alt={p.meta.name} title={`${p.meta.name} (${Math.round(p.meta.bytes / 1024)} KB)`} />
+                {p.url
+                  ? <img src={p.url} alt={p.meta.name} title={`${p.meta.name} (${Math.round(p.meta.bytes / 1024)} KB)`} />
+                  : <span className="att-missing">preview unavailable</span>}
                 <button
                   className="att-remove"
                   onClick={() => removePendingImg(p.meta.id)}

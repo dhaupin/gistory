@@ -201,6 +201,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const deletedRef = React.useRef<DeletedRegistry>(deleted)
   const viewRef = React.useRef<ViewState>(view)
   const syncBusyRef = React.useRef(false)
+  // Bumped whenever the chain is enabled or disabled. An in-flight pull from
+  // the previous chain checks this before it merges or pushes, so disabling
+  // sync cannot be followed by a late write to the chain just left.
+  const syncEpochRef = React.useRef(0)
   // The push scheduler lives in a ref, not state: it owns a timer that must
   // survive re-renders, and a value in state would be rebuilt every render.
   const qosRef = React.useRef<SyncQos | null>(null)
@@ -334,6 +338,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
    */
   const pushSnapshot = useCallback(
     async (agent: SyncAgent) => {
+      // A queued push belongs to the agent that queued it. After disable (or a
+      // re-enable with a new agent) the old push must not append to the chain
+      // this device just left.
+      if (syncAgentRef.current !== agent) return
       if (outOfKeyRef.current) {
         const err = new Error(
           "This device cannot read the chain's changes. Sync is paused on this device so it cannot write a copy the other devices cannot decrypt. Fix the key mismatch above, or turn sync off here and re-join with the chain passphrase.",
@@ -414,11 +422,14 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const syncNow = useCallback(async (opts: { push?: boolean } = {}) => {
     const agent = syncAgentRef.current
     if (!agent || syncBusyRef.current) return
+    const epoch = syncEpochRef.current
+    const stale = () => epoch !== syncEpochRef.current || syncAgentRef.current !== agent
     syncBusyRef.current = true
     setSyncStatus('syncing')
     try {
       const myDeviceId = agent.getDeviceId()
       const { blobs, failures, decryptFailuresByDevice, decryptOkByDevice } = await agent.pull()
+      if (stale()) return
       outOfKeyRef.current = isOutOfKeyPull(failures, decryptOkByDevice, myDeviceId)
 
       if (blobs.length > 0) {
@@ -437,7 +448,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           .catch(err => console.warn('[attachments] replication pass failed:', err))
       }
 
-      if (opts.push !== false) {
+      if (opts.push !== false && !stale()) {
         // Route the push through the scheduler rather than calling the agent
         // directly: this path can fire while a debounced push is in flight
         // (the periodic refresh, or a manual sync right after an edit), and two
@@ -451,6 +462,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       }
 
       const status = await agent.status()
+      if (stale()) return
       // Prefer the list this very call returned; fall back to the last one we
       // saw (via a ref, so syncNow's identity and the polling interval that
       // depends on it stay stable). The name mapping is what turns a bare
@@ -487,12 +499,15 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         setSyncStatus('idle')
       }
     } catch (err) {
+      if (stale()) return
       const message = errorMessage(err)
       pullErrorRef.current = message
       setSyncError(message)
       setSyncStatus('error')
     } finally {
-      syncBusyRef.current = false
+      // Only the current epoch owns the busy flag: a stale run settling late
+      // must not clear the flag for the chain that replaced it.
+      if (epoch === syncEpochRef.current) syncBusyRef.current = false
     }
   }, [snapshot, applyMerged, ensureQos])
 
@@ -520,6 +535,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   )
 
   const handleEnableSync = async (passphrase: string) => {
+    syncEpochRef.current += 1
+    syncBusyRef.current = false
     outOfKeyRef.current = false
     const chain = newChainId()
     stSetString('gistory_sync_key', passphrase)
@@ -539,6 +556,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   }
 
   const handleJoinSync = async (passphrase: string, token: string) => {
+    syncEpochRef.current += 1
+    syncBusyRef.current = false
     outOfKeyRef.current = false
     const parsed = chainIdFromToken(token)
     if (!parsed) throw new Error('That pairing code is not valid')
@@ -558,6 +577,14 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   }
 
   const handleDisableSync = async () => {
+    // Cancel this chain's in-flight pull/push before the keys disappear. The
+    // epoch check stops a late pull from merging or writing; stopping the
+    // scheduler now (rather than waiting for the state effect) closes the
+    // window where a debounced push could still fire.
+    syncEpochRef.current += 1
+    syncBusyRef.current = false
+    qosRef.current?.stop()
+    qosRef.current = null
     // The wake target belongs to the chain this device is leaving. Remove it
     // before the keys are cleared: `unsubscribeBackground` reads the write
     // secret synchronously, and a leftover target would keep waking a device

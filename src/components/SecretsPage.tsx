@@ -1559,7 +1559,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
       {!embedded && (
         <footer className="share-footer">
-          <a href="/privacy">Privacy</a>
+          <a href="/privacy/">Privacy</a>
           <span aria-hidden="true">·</span>
           <a href="/">Gistory</a>
         </footer>

@@ -20,13 +20,13 @@ type NavItem = { label: string; href: string; external?: boolean }
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/' },
-  { label: 'Why', href: '/why' },
-  { label: 'What it is', href: '/what' },
+  { label: 'Why', href: '/why/' },
+  { label: 'What it is', href: '/what/' },
   { label: 'Secrets', href: '/secrets' },
   { label: 'Docs', href: 'https://docs.creadev.org/gistory', external: true },
-  { label: 'About', href: '/about' },
-  { label: 'Terms', href: '/terms' },
-  { label: 'Privacy', href: '/privacy' },
+  { label: 'About', href: '/about/' },
+  { label: 'Terms', href: '/terms/' },
+  { label: 'Privacy', href: '/privacy/' },
 ]
 
 export default function SiteNav() {

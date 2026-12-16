@@ -73,7 +73,7 @@ export default function WhatPage() {
         </p>
 
         <p>
-          <a href="/about" className="btn btn-secondary">About the project</a>
+          <a href="/about/" className="btn btn-secondary">About the project</a>
         </p>
       </article>
 

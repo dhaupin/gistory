@@ -7,9 +7,9 @@ export default function Footer() {
     <footer className="lander-footer">
       <span>© {new Date().getFullYear()} Gistory</span>
       <span className="lander-footer-divider">·</span>
-      <a href="/terms">Terms</a>
+      <a href="/terms/">Terms</a>
       <span className="lander-footer-divider">·</span>
-      <a href="/privacy">Privacy</a>
+      <a href="/privacy/">Privacy</a>
       <span className="lander-footer-divider">·</span>
       <a href="/secrets">One-time secrets</a>
       <span className="lander-footer-divider">·</span>

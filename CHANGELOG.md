@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): trailing-slash SEO, live-app wakes, and sync teardown
+
+- **Public pages now have one URL shape.** `ssr.config.js` emits `dist/<route>/index.html`, so the canonical tags, sitemap `<loc>` entries, `llms.txt`, and internal links all use the trailing-slash form (`/why/`, `/what/`, `/about/`, `/terms/`, `/privacy/`). A new `test/seo-trailing-slash.test.cjs` pins the config paths, and `tests/ui/mobile-nav.mjs` now asserts the drawer lands on `/terms/`. Slashless URLs still resolve to the same document.
+- **A wake cannot double-write the secrets desk.** The worker's live-app check treated only `#/` URLs as app pages, so a ping arriving while the path-routed `/secrets` desk was open could merge in parallel with the page. `isAppClientUrl` now recognizes `/secrets` as a live app page; a notification click focuses that client too. A share page and the lander are still non-writers.
+- **Turning sync off cancels work in flight.** `handleDisableSync` bumps the sync epoch and stops the QoS scheduler before clearing chain keys. An in-flight pull that lands after the switch no longer merges, pushes, or surfaces an error for the chain the device just left; `syncNow` checks the agent identity after the network round trip, and `pushSnapshot` refuses to send a snapshot built for a replaced agent.
+- **An async reveal cannot write after unmount.** `SharePage` now re-checks its mounted ref after the network awaits, so closing the page mid-reveal cannot create orphan object URLs or set state on a dead component.
+- **Composer previews are cleaned up.** `ThreadView` revokes pending image URLs on unmount, `MessageImages` turns a rejected IndexedDB read into the normal "stored on the device that added it" fallback instead of an unhandled rejection, and a missing preview URL renders a text fallback rather than an empty `<img src="">`.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` (0 errors; 4 intentional react-refresh warnings), `sync:smoke` 550/550, `secrets:smoke` 167/167, `npm test` 82/82, `test:ui` 463/463 across 18 suites, `ui:audit` 144 states / 0 findings, `build` + prerender 6/6 pages / 0 findings, and `probe:dist` PASS.
+
 ### Fixed (2026-12-14): wake deep links, object URLs, and docs assets
 
 - **A notification click opens the app root, not the worker.** The service worker still focuses an existing app client first, but its fallback is now the absolute `APP_URL` app root. `clients.openWindow` resolves a relative URL against the worker, so the old `#/` fallback opened `/sw.js#/`.

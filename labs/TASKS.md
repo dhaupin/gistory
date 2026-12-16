@@ -15,6 +15,14 @@ Conventions
 
 ## Now
 
+**Trailing-slash SEO, live-app wakes, and sync teardown (2026-12-14, pass 2)**: promoted `staging` to `main`, then a second audit pass. No feature cuts.
+[x] **Public routes have one canonical URL shape.** `ssr.config.js` emits directory routes, so canonical/sitemap/`llms.txt`/internal links now agree on `/why/`, `/what/`, `/about/`, `/terms/`, `/privacy/`. New `test/seo-trailing-slash.test.cjs`; `mobile-nav` asserts the drawer lands on `/terms/`.
+[x] **A wake cannot race the `/secrets` desk.** `isAppClientUrl` treats both `#/` and the path-routed `/secrets` entry as live app pages; notification clicks focus that client. A share page and the lander remain non-writers.
+[x] **Disabling sync cancels in-flight work.** `handleDisableSync` bumps the epoch and stops QoS before clearing keys; `syncNow` rejects a late pull from a replaced agent, and `pushSnapshot` refuses a snapshot built for one. `sync:smoke` pins all three textually.
+[x] **Async share reveal cannot write after unmount.** `SharePage` re-checks its mounted ref after each await, so a close mid-reveal creates no orphan object URLs and sets no state.
+[x] **Composer preview URLs are owned and cleaned.** `ThreadView` revokes pending previews on unmount; `MessageImages` falls back on a rejected IDB read; a missing preview renders text instead of `<img src="">`.
+Proof: `sync:smoke` 550/550, `secrets:smoke` 167/167, `npm test` 82/82, `test:ui` 463/463 / 18 suites, `ui:audit` 144 states / 0 findings, `build` 6/6 pages / 0 findings, `probe:dist` PASS, `typecheck`, `lint` 0 errors.
+
 **Sidebar containment + accessibility pass (2026-12-14)**: a live report that the phone sidebar was off the right edge led to the real cause and a second a11y sweep. No feature cuts.
 [x] **Long unbroken project names no longer widen the page.** A 96-character token made the home board 757px wide inside a 390px viewport (project detail 1441px, thread view 1042px); on a phone the fixed drawer then sat at the layout viewport edge. `.project-name`, the project-detail title, and `.thread-title` shrink and wrap, board project links and the card header carry `min-width: 0`, and both drawers clip horizontal overflow. `edge-flows` J pins the board, projects grid, project detail, thread view, and drawer at 390px, 320px, and 1280px.
 [x] **320px header wraps.** Logo plus four actions overflowed by 19px; at <=360px the action row takes its own line. `edge-flows` J covers the narrow phone.

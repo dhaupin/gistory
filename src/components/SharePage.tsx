@@ -92,6 +92,7 @@ export default function SharePage() {
   const [revealedAt, setRevealedAt] = useState<number | null>(null)
   const revealing = useRef(false)
   const revealedRef = useRef(false)
+  const mountedRef = useRef(true)
   const claimId = useRef(newClaimId())
 
   // Object URLs are built once, at reveal, and revoked on unmount. Creating
@@ -100,7 +101,9 @@ export default function SharePage() {
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const imageUrlsRef = useRef<string[]>([])
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       imageUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
     }
   }, [])
@@ -213,6 +216,7 @@ export default function SharePage() {
         password: password || undefined,
         claimId: claimId.current,
       })
+      if (!mountedRef.current) return
       const urls = imageObjectUrls(revealed.payload.images)
       imageUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
       imageUrlsRef.current = urls
@@ -231,6 +235,7 @@ export default function SharePage() {
         /* keep the fragment; the payload is already in memory */
       }
     } catch (err) {
+      if (!mountedRef.current) return
       const secretError = err instanceof SecretsError ? err : new SecretsError('unknown', String(err))
       if (secretError.code === 'password_required' || secretError.code === 'wrong_password') {
         setNeedsPassword(true)
@@ -459,7 +464,7 @@ export default function SharePage() {
       )}
 
       <footer className="share-footer">
-        <a href="/privacy">Privacy</a>
+        <a href="/privacy/">Privacy</a>
         <span aria-hidden="true">·</span>
         <a href="/">Gistory</a>
       </footer>

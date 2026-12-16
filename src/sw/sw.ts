@@ -221,16 +221,23 @@ async function showWakeNotice(count: number): Promise<void> {
   }
 }
 
+function isAppClientUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    // The app also has a path-routed entry (/secrets, rewritten to the shell)
+    // that carries no hash. Treat it as a live app page too: letting the SW
+    // merge while that page is open is the double-writer race the redirect
+    // exists to prevent.
+    return parsed.hash.startsWith('#/') || /^\/secrets\/?$/.test(parsed.pathname)
+  } catch {
+    return false
+  }
+}
+
 async function hasLiveAppPage(): Promise<boolean> {
   try {
     const clients = await swGlobal.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    return clients.some((c) => {
-      try {
-        return new URL(c.url).hash.startsWith('#/')
-      } catch {
-        return false
-      }
-    })
+    return clients.some((c) => isAppClientUrl(c.url))
   } catch {
     return false
   }
@@ -367,13 +374,7 @@ swClick.addEventListener('notificationclick', (event) => {
     (async () => {
       try {
         const clients = await swGlobal.clients.matchAll({ type: 'window', includeUncontrolled: true })
-        const app = clients.find((c) => {
-          try {
-            return new URL(c.url).hash.startsWith('#/')
-          } catch {
-            return false
-          }
-        })
+        const app = clients.find((c) => isAppClientUrl(c.url))
         if (app) {
           await (app as unknown as { focus?: () => Promise<unknown> }).focus?.()
           return

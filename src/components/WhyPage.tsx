@@ -51,7 +51,7 @@ export default function WhyPage() {
         </p>
 
         <p>
-          <a href="/what" className="btn btn-secondary">See what Gistory is</a>
+          <a href="/what/" className="btn btn-secondary">See what Gistory is</a>
         </p>
       </article>
 

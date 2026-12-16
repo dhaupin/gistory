@@ -43,7 +43,7 @@ export default function AboutPage() {
         <p>
           Gistory is open source under MIT. The code and the prompts it keeps are
           both yours, so the honest summary is: read the code. The{' '}
-          <a href="/terms">terms</a> and <a href="/privacy">privacy</a> pages carry
+          <a href="/terms/">terms</a> and <a href="/privacy/">privacy</a> pages carry
           the surface facts in plain language, and the source lives on{' '}
           <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">GitHub</a>.
         </p>
