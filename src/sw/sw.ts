@@ -233,17 +233,11 @@ async function hasLiveAppPage(): Promise<boolean> {
   }
 }
 
-/** Chrome's userVisibleOnly check counts a VISIBLE tab, not a hidden one. */
-async function hasVisibleAppPage(): Promise<boolean> {
+/** Chrome's userVisibleOnly check counts any VISIBLE tab for the origin. */
+async function hasVisibleClient(): Promise<boolean> {
   try {
     const clients = await swGlobal.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    return clients.some((c) => {
-      try {
-        return c.visibilityState === 'visible' && new URL(c.url).hash.startsWith('#/')
-      } catch {
-        return false
-      }
-    })
+    return clients.some((c) => c.visibilityState === 'visible')
   } catch {
     return false
   }
@@ -276,8 +270,8 @@ async function runWake(chainId: string): Promise<void> {
   if (await hasLiveAppPage()) {
     // A hidden app tab still owns the wake (it catches up on unfreeze), but it
     // does not satisfy Chrome's visible-tab exemption. Keep the quiet notice
-    // until a tab is actually visible.
-    if (!(await hasVisibleAppPage())) {
+    // until any tab for the origin is actually visible.
+    if (!(await hasVisibleClient())) {
       await ensureStorageReady()
       await showWakeNotice(0)
     }
@@ -295,10 +289,10 @@ async function runWake(chainId: string): Promise<void> {
   if (!passphrase || !storedChain) return
   if (chainId && chainId !== storedChain) return
 
-  // Keep one visible notice while no app tab is open. Chrome's
+  // Keep one visible notice while no tab for the origin is visible. Chrome's
   // userVisibleOnly enforcement would otherwise show its own generic
   // notification once the silent-push budget is spent.
-  await showWakeNotice(0)
+  if (!(await hasVisibleClient())) await showWakeNotice(0)
 
   const agent = new SyncAgent({
     // Same-origin: a service worker's fetches carry the origin automatically.

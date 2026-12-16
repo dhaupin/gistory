@@ -3633,7 +3633,7 @@ check('a closed-tab wake keeps one quiet notice for Chrome userVisibleOnly',
   /await showWakeNotice\(0\)/.test(swSource) &&
     wakeNoticeBody(0) === 'Gistory is syncing in the background')
 check('a hidden app tab still gets the notice (only a visible tab exempts it)',
-  /visibilityState === 'visible'/.test(swSource) && /hasVisibleAppPage/.test(swSource))
+  /visibilityState === 'visible'/.test(swSource) && /hasVisibleClient/.test(swSource))
 check('wake notices are coalesced: one visible, then a cooldown',
   /getNotifications/.test(swSource) && /WAKE_NOTICE_COOLDOWN_MS|shouldShowWakeNotice/.test(swSource))
 check('the wake notice is silent and does not re-alert',
