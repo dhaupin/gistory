@@ -49,7 +49,7 @@ The app is local-first: reads and writes happen on-device, and sync is best-effo
 
 ## Background sync (web push, optional per device)
 
-Where the browser supports it (Android Chrome/Brave; iOS needs an installed PWA, so it stays on catch-up), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on every push on the chain wakes all *other* subscribed devices - even with no tab open - with a **silent** ping. Background sync needs the chain write secret; a read-only legacy pairing token can still pull, but the toggle asks for a current code instead of registering a wake target.
+Where the browser supports it (Android Chrome/Brave; iOS needs an installed PWA, so it stays on catch-up), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on every push on the chain wakes all *other* subscribed devices - even with no tab open - with a **silent** ping. Background sync needs the chain write secret. Pairing tokens always carry one; a device restored without a secret is asked to pair again rather than registering a wake target it could never use.
 
 ```
 A pushes ──▶ relay stores blob ──▶ VAPID-signed aes128gcm wake (RFC 8291,

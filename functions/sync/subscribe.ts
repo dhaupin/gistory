@@ -15,8 +15,9 @@
 // durable capability on a public chain id: without the secret, anyone who
 // knows the id could register an allowed push-service endpoint, receive the
 // silent wake metadata, and fill the 100-target cap. The secret is the same
-// membership capability the handshake and push routes use; a read-only
-// legacy pairing token can still pull, but cannot enable background wake.
+// membership capability the handshake and push routes use. The app never
+// creates a secretless token, and a caller without one can read but cannot
+// enable background wake.
 //
 // What this route deliberately does NOT do:
 //   • interpret `endpoint` beyond shape. It is an opaque URL minted by the

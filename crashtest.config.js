@@ -46,6 +46,7 @@ import {
   secretStatusHandler,
   secretRevokeHandler,
   secretSweepHandler,
+  issueEntitlement,
   deriveKey,
   encryptPayload,
   newWriteSecret,
@@ -132,6 +133,36 @@ export default {
     secretStatus: (ctx) => secretStatusHandler(captureD1(ctx)),
     secretRevoke: (ctx) => secretRevokeHandler(captureD1(withSecretId(ctx))),
     secretSweep: (ctx) => secretSweepHandler(captureD1(ctx)),
+    // Fixture-only creator token for secrets-shapes. Passkey enrollment needs a
+    // real authenticator; tests/passkey-smoke.ts exercises that route and its
+    // session exchange end to end. The adversarial pack only needs a valid
+    // creator subject to attack reveal/claim/status/revoke.
+    secretFixtureEnroll: async (ctx) => {
+      const captured = captureD1(ctx)
+      const body = await ctx.request.json().catch(() => ({}))
+      const deviceId = typeof body?.deviceId === 'string' ? body.deviceId : ''
+      if (!deviceId) {
+        return new Response(JSON.stringify({ error: 'Invalid deviceId' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      const issued = await issueEntitlement(
+        captured.env.GISTRY_DB,
+        `device:${deviceId}`,
+        'free',
+      )
+      return new Response(
+        JSON.stringify({
+          token: issued.token,
+          subject: issued.entitlement.subject,
+          tier: issued.entitlement.tier,
+          expiresAt: issued.entitlement.expiresAt,
+          limits: issued.entitlement.limits,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    },
   },
 
   // Scenario-vocabulary coverage (2026-10-25, the honest-skips became real
@@ -257,7 +288,7 @@ export default {
     },
     'secrets-shapes': {
       routes: {
-        enroll: 'secretEnroll',
+        enroll: 'secretFixtureEnroll',
         create: 'secretCreate',
         key: 'secretKey',
         claim: 'secretClaim',

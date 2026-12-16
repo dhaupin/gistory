@@ -166,6 +166,9 @@ export const POLICIES = {
    */
   secretCreate: { limit: 30, windowMs: 60_000 },
   secretEnroll: { limit: 10, windowMs: 60_000 },
+  /** Passkey options/verify are unauthenticated until the assertion lands. */
+  passkeyOptions: { limit: 30, windowMs: 60_000 },
+  passkeyVerify: { limit: 30, windowMs: 60_000 },
   secretSession: { limit: 20, windowMs: 60_000 },
   secretKey: { limit: 120, windowMs: 60_000 },
   secretClaim: { limit: 30, windowMs: 60_000 },

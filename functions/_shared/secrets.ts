@@ -92,7 +92,9 @@ export function isValidClaimId(value: unknown): value is string {
 export function isValidSecretSubject(value: unknown): value is string {
   return (
     typeof value === 'string' &&
-    (/^chain:[A-Za-z0-9-]{8,64}$/.test(value) || /^device:[A-Za-z0-9_-]{4,128}$/.test(value))
+    (/^chain:[A-Za-z0-9-]{8,64}$/.test(value) ||
+      /^device:[A-Za-z0-9_-]{4,128}$/.test(value) ||
+      /^passkey:[A-Za-z0-9_-]{16,2048}$/.test(value))
   )
 }
 

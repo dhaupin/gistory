@@ -96,9 +96,23 @@ Pairing rides a single string - `GS1-<chainId>.<writeSecret>` - carried by the Q
 |--------|--------|
 | `newChainId()` | Fresh random chain id. |
 | `newWriteSecret()` | Fresh random 32-byte write secret in base64url. |
-| `pairingTokenFromChain(chainId, writeSecret?)` | Builds the pairing token. Omitting the secret produces a read-only legacy token. |
-| `chainIdFromToken(token)` | Parses a token; returns `null` on wrong shape. |
+| `pairingTokenFromChain(chainId, writeSecret)` | Builds the pairing token. The secret is required; there is no read-only token form. |
+| `chainIdFromToken(token)` | Parses `GS1-<chainId>.<writeSecret>`; returns `null` for any other shape, including the old secretless forms. |
 | `suggestDeviceName()` | A human-friendly default like “Anne's laptop”. |
+
+### Passkey secrets enrollment
+
+The relay's one-time-secrets creator is a WebAuthn passkey. These helpers speak the JSON shape the relay expects; the browser credential calls themselves live in the app, not the package.
+
+| Export | Purpose |
+|--------|---------|
+| `passkeyRegisterOptions()` | Start a registration challenge. |
+| `passkeyRegisterVerify({ challengeId, credential, turnstileToken? })` | Finish registration and receive a five-minute session token. |
+| `passkeyLoginOptions({ credentialId? })` | Start an assertion challenge, optionally narrowed to one credential. |
+| `passkeyLoginVerify({ challengeId, credential })` | Verify the assertion and receive a five-minute session token. |
+| `enrollPasskey({ passkeyToken, proCode? })` | Exchange a session token for an entitlement. |
+
+`enrollDevice` was removed with the device-id enrollment path. A passkey subject is `passkey:<credentialId>`; a new passkey starts a new free-tier quota.
 
 ### `SyncError`
 

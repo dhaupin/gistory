@@ -36,20 +36,32 @@ import {
   changeSecretPassword,
   createSecret,
   deleteSecretRecord,
-  enrollDevice,
+  enrollPasskey,
   fetchQuota,
   fetchSecretStatus,
   fileKeyFromBase64Url,
   fileKeyToBase64Url,
   parseSecretUrl,
+  passkeyLoginOptions,
+  passkeyLoginVerify,
+  passkeyRegisterOptions,
+  passkeyRegisterVerify,
   revokeSecret,
-  secretsDeviceId,
   sessionChain,
   upgradeEntitlement,
+  type EntitlementResponse,
   type SecretLimits,
   type SecretPayload,
   type SecretTier,
 } from '../lib/secrets'
+import {
+  clearStoredPasskeyCredentialId,
+  createPasskeyCredential,
+  getPasskeyAssertion,
+  passkeySupported,
+  storedPasskeyCredentialId,
+  storePasskeyCredentialId,
+} from '../lib/passkeys'
 import { normalizeSecretImage } from '../lib/image-normalize'
 import { setNoIndexPage } from '../lib/page-meta'
 import {
@@ -229,6 +241,69 @@ function TurnstileGate({ onToken }: { onToken: (token: string) => void }) {
   )
 }
 
+async function loginWithPasskey(
+  credentialId: string | undefined,
+  proCode: string,
+): Promise<EntitlementResponse> {
+  const options = await passkeyLoginOptions(credentialId ? { credentialId } : {})
+  const credential = await getPasskeyAssertion(options.options)
+  const session = await passkeyLoginVerify({
+    challengeId: options.challengeId,
+    credential,
+  })
+  storePasskeyCredentialId(session.credentialId)
+  return await enrollPasskey({
+    passkeyToken: session.sessionToken,
+    proCode: proCode || undefined,
+  })
+}
+
+async function enrollWithPasskey(
+  turnstileToken: string,
+  proCode: string,
+): Promise<EntitlementResponse> {
+  if (!passkeySupported()) {
+    throw new Error('This browser does not support passkeys. Use a current browser or sync with a chain.')
+  }
+
+  const stored = storedPasskeyCredentialId()
+  if (stored) {
+    try {
+      return await loginWithPasskey(stored, proCode)
+    } catch (err) {
+      // The server no longer knows this credential (reset DB, cleared row).
+      // Fall through to a fresh registration; a cancelled prompt does not.
+      if (!(err instanceof SecretsError) || (err.status !== 401 && err.status !== 404)) throw err
+      clearStoredPasskeyCredentialId()
+    }
+  }
+
+  try {
+    const options = await passkeyRegisterOptions()
+    const credential = await createPasskeyCredential(options.options)
+    const session = await passkeyRegisterVerify({
+      challengeId: options.challengeId,
+      credential,
+      turnstileToken: turnstileToken || undefined,
+    })
+    storePasskeyCredentialId(session.credentialId)
+    return await enrollPasskey({
+      passkeyToken: session.sessionToken,
+      proCode: proCode || undefined,
+    })
+  } catch (err) {
+    // The credential exists on the authenticator but this browser lost the
+    // stored id. A discoverable assertion can recover it without a device id.
+    if (
+      (err instanceof SecretsError && err.status === 409) ||
+      (err instanceof Error && err.name === 'InvalidStateError')
+    ) {
+      return await loginWithPasskey(undefined, proCode)
+    }
+    throw err
+  }
+}
+
 export default function SecretsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [token, setToken] = useState(storedToken)
   const [tier, setTier] = useState<SecretTier>('free')
@@ -293,11 +368,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       const issued =
         chainId && writeSecret
           ? await sessionChain({ chainId, writeSecret, proCode: code || undefined })
-          : await enrollDevice({
-              deviceId: secretsDeviceId(),
-              turnstileToken: turnstile || undefined,
-              proCode: code || undefined,
-            })
+          : await enrollWithPasskey(turnstile, code)
       persistToken(issued.token)
       setToken(issued.token)
       setTier(issued.tier)
@@ -357,14 +428,18 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
   useEffect(() => {
     if (autoConnected.current) return
-    if (TURNSTILE_SITE_KEY && !turnstileToken) return
+    // A chain session is a plain request and can start on mount. A passkey
+    // prompt needs the user's gesture, so the standalone desk waits for the
+    // Connect button instead of opening an authenticator prompt unprompted.
+    const chainReady = !!(stGetString('gistory_chain_id') && stGetString('gistory_write_secret'))
+    if (!chainReady) return
     autoConnected.current = true
     // The enrollment is an external request; its setState calls land after the
     // effect body has returned.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void connect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the mount-time enrollment must run once per Turnstile token
-  }, [turnstileToken])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-time chain enrollment only
+  }, [])
 
   function expireSession() {
     persistToken(null)
@@ -781,8 +856,8 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         <section className="secrets-card">
           <h2>Connect</h2>
           <p className="secrets-muted">
-            No account. A sync chain uses its write secret; a standalone device enrolls with a quick
-            check.
+            No account. A sync chain uses its write secret; a standalone browser connects with a
+            passkey, so the relay only ever sees a public key.
           </p>
           <TurnstileGate onToken={setTurnstileToken} />
           {connecting && (
@@ -799,7 +874,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
             type="button"
             className="btn btn-primary"
             onClick={() => void connect()}
-            disabled={connecting || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
+            disabled={
+              connecting ||
+              (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken && !storedPasskeyCredentialId())
+            }
           >
             Connect
           </button>
@@ -1012,9 +1090,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                 ? 'Creator registry is shared with your sync chain.'
                 : registrySync === 'syncing'
                   ? 'Syncing the creator registry…'
-                  : registrySync === 'read-only'
-                    ? 'This device can read the chain but cannot write; new shares stay local.'
-                    : registrySync === 'error'
+                  : registrySync === 'error'
                       ? 'Creator registry sync is unavailable; changes are saved on this device.'
                       : 'Local registry. Enable sync to manage the same secrets from every device.'}
             </p>

@@ -43,3 +43,10 @@ export { deriveKey, encryptPayload, newWriteSecret } from '../src/sync/agent'
 // header-hygiene attack drives the handshake throttle dry before reading the
 // shaped response) instead of guessing at a limit.
 export { POLICIES } from '../functions/_shared/guards'
+
+// Fixture-only entitlement mint for packs/public/secrets-shapes. WebAuthn
+// enrollment needs a real authenticator; the passkey smoke test exercises that
+// route end to end, while the adversarial secrets pack only needs a creator
+// token to attack the share lifecycle. The route is named `secretFixtureEnroll`
+// in the run root, never in production.
+export { issueEntitlement } from '../functions/_shared/secrets'

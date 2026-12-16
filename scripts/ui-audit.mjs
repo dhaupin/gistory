@@ -241,8 +241,8 @@ for (const theme of THEMES) {
       const errs = []
       page.on('console', (m) => {
         if (m.type() !== 'error') return
-        // The static preview has no secrets relay; the desk's auto-enroll
-        // therefore 404s before the page can show its offline state.
+        // The static preview has no secrets relay; a configured chain's
+        // session request therefore 404s before the page can show its offline state.
         if (route.name === 'secrets' && /Failed to load resource/.test(m.text())) return
         errs.push(m.text())
       })

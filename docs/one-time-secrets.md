@@ -13,6 +13,24 @@ send the link. The recipient opens it, the payload decrypts in their browser,
 and the relay burns the stored bytes. A second open gets a plain “already
 revealed” page.
 
+## No account, no password to the relay
+
+The creator desk identifies with a passkey, or with your sync chain's write
+secret when sync is enabled. Registering a passkey asks your browser or platform
+authenticator for a user gesture and user verification (biometric or device
+PIN); the relay stores only the credential's public key. Later visits sign a
+fresh one-time challenge, so a leaked session token cannot be replayed and a
+known device id cannot enroll as you. A browser without passkey support can
+still use one-time secrets through a sync chain, whose write secret already
+proves membership.
+
+The passkey is an identity for the relay, not an encryption key for your
+secrets. The payload keys still exist only in the link fragment and your
+password. Passkeys require HTTPS (or localhost during development). Losing a
+passkey means the relay cannot recognize that credential again; a new passkey
+starts a new free-tier quota. A sync chain is the continuity path when you need
+the same desk on several devices.
+
 The URL key never reaches the server. The link looks like this:
 
 ```

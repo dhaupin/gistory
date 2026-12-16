@@ -117,6 +117,12 @@ jobs:
       - name: Secrets smoke test
         run: bun run secrets:smoke
 
+      # Passkey registration/assertion against real routes and SQLite. The
+      # synthetic authenticator builds the same CBOR/authData/signature shapes
+      # a browser returns, so the WebCrypto verification path is exercised.
+      - name: Passkey smoke test
+        run: bun run passkey:smoke
+
       # The terminal handoff path: the real `gistory-sync secrets open` binary
       # against a local relay, including the exit-code contract (0 ok, 2 after
       # reveal, 3 wrong password, 4 unreachable).

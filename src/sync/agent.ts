@@ -249,40 +249,27 @@ export function newChainId(): string {
  * the server never sees it. Written as `GS1-<chainId>.<writeSecret>`; the dot
  * separates the two unambiguously because a base64url secret never contains one.
  */
-export function pairingTokenFromChain(chainId: string, writeSecret?: string): string {
-  return writeSecret ? `GS1-${chainId}.${writeSecret}` : `GS1-${chainId}`
+export function pairingTokenFromChain(chainId: string, writeSecret: string): string {
+  return `GS1-${chainId}.${writeSecret}`
 }
 
 export interface PairingToken {
   chainId: string
-  /** Absent for legacy tokens, which only carried a chain id. */
-  writeSecret?: string
+  writeSecret: string
 }
 
 /**
- * Accepts `GS1-<chainId>.<writeSecret>`, the older `GS1-<chainId>`, a legacy
- * `#join:<chainId>` link, or a bare chain id.
+ * The only accepted pairing token is `GS1-<chainId>.<writeSecret>`.
  *
- * A legacy token yields no write secret, which leaves that device able to read
- * but not write — the UI says so rather than failing at the first push.
+ * Older forms (`GS1-<chainId>`, `#join:<chainId>`, or a bare chain id) carried
+ * no write secret. They are refused rather than silently producing a read-only
+ * device: a chain is writable only by a device that can prove possession of
+ * its secret, and there is no claim path to upgrade a token later.
  */
 export function chainIdFromToken(token: string): PairingToken | null {
   const raw = (token || '').trim()
-  const bare = raw.replace(/^GS1-/i, '').replace(/^#join:/i, '')
-
-  const dot = bare.indexOf('.')
-  if (dot > 0) {
-    const chain = bare.slice(0, dot)
-    const secret = bare.slice(dot + 1)
-    if (/^[A-Za-z0-9-]{8,64}$/.test(chain) && /^[A-Za-z0-9_-]{43,128}$/.test(secret)) {
-      return { chainId: chain, writeSecret: secret }
-    }
-    return null
-  }
-
-  if (/^[A-Za-z0-9-]{8,64}$/.test(bare)) return { chainId: bare }
-  if (/^[A-Za-z0-9-]{8,64}$/.test(raw)) return { chainId: raw }
-  return null
+  const match = /^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$/i.exec(raw)
+  return match ? { chainId: match[1], writeSecret: match[2] } : null
 }
 
 /** A human-friendly default device name, e.g. "Chrome · macOS". */

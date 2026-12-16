@@ -119,7 +119,8 @@
     "lint:prestruct-pins": "node scripts/check-prestruct-pins.cjs",
     "audit:html": "poststruct audit dist",
     "lint:docs:frontmatter": "poststruct audit --module frontmatter",
-    "secrets:smoke": "bun tests/secrets-smoke.ts"
+    "secrets:smoke": "bun tests/secrets-smoke.ts",
+    "passkey:smoke": "bun tests/passkey-smoke.ts"
   },
   "overrides": {
     "prestruct": {

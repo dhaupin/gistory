@@ -25,6 +25,14 @@ compatibility_date = "2025-06-02"
 
 # pages_build_output_dir = "dist"   # uncomment ONLY for file-as-source-of-truth
 
+# Passkeys bind to an RP id and an exact page origin. Local dev usually serves
+# the page from Vite (5173) and the Functions from wrangler (8788), so set the
+# page origin explicitly if you want to exercise the passkey flow locally:
+#
+# [vars]
+# GISTRY_WEBAUTHN_ORIGIN = "http://localhost:5173"
+# GISTRY_WEBAUTHN_RP_ID = "localhost"
+
 [[d1_databases]]
 binding = "GISTRY_DB"
 database_name = "gistory"

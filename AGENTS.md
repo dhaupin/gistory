@@ -153,7 +153,7 @@ The client never assigns `seq`. It inserts with `INSERT ... SELECT MAX(seq)+1 ..
 
 `/sync/status` is throttled on the `pull` budget and requires a valid `deviceId`, because it returns the chain's **device list** — ids and names. Left open it was an enumeration surface: walk chain ids, harvest who is in each chain. The agent therefore sends its own `deviceId` with every status call. The roster is shown **only to a caller presenting the chain's write secret** in `X-Gistry-Write-Secret` (see §4). A registered device id is NOT proof: the id rides every pull row, and pulling needs only the public chain id, so the old row-existence check let an outsider read a member id from a pull and harvest the roster. A caller without the secret still gets the head and version, but its `devices` array is empty. Pinned by the smoke test's known-member-id-without-secret case and by the `status-nonmember-read` crashtest.
 
-**Device membership is the write secret.** The chain id is public by design (it is the PBKDF2 salt and rides the pairing token), so `handshake` registers a device row — and returns the roster — only when the request presents the chain's correct write secret; a secretless (or wrong-secret) handshake still answers `200` with head/version/writeAuth so a read-only device keeps reading, but it neither joins the roster nor sees it. This closes the crashtest `phantom-device-rows`, `member-rename-nuisance`, and `status-nonmember-read` accepted risks (all three now read REFUSED; pinned both ways in `tests/sync-smoke.ts` §16).
+**Device membership is the write secret.** The chain id is public by design (it is the PBKDF2 salt and rides the pairing token), so `handshake` registers a device row — and returns the roster — only when the request presents the chain's correct write secret; a secretless (or wrong-secret) handshake still answers `200` with head/version/writeAuth so a direct API caller keeps reading, but it neither joins the roster nor sees it. This closes the crashtest `phantom-device-rows`, `member-rename-nuisance`, and `status-nonmember-read` accepted risks (all three now read REFUSED; pinned both ways in `tests/sync-smoke.ts` §16).
 
 ## Interesting Patterns
 
@@ -206,7 +206,7 @@ Pairing tokens are now `GS1-<chainId>.<writeSecret>`. The dot is unambiguous bec
 
 **Pre-write-auth chains are gone entirely.** For about two hours in production a chain could be created without a secret and claimed later via `POST /sync/claim` — first-come-wins, which was a real takeover window (a claim could never read anyone's data, only deny future writes). Claim is retired: `handshake` REQUIRES the secret when the call creates the chain, checked BEFORE the chain row exists, so a refused handshake leaves nothing behind and no chain can ever come into existence unsecured. Push refuses a chain whose stored hash is missing (500 — a storage-integrity violation, never a legacy state), and `/sync/claim` answers 404.
 
-**Membership rides the same secret.** The write secret gates not just writes but *membership*: `handshake` registers a device row and returns the roster only when the presented secret matches the chain's stored hash, and `/sync/status` shows the roster only to a caller presenting that secret in `X-Gistry-Write-Secret` — not merely a registered device id, which is public in every pull row. The chain id is public, so keying the device table on it alone let anyone who knew a chain id inject device rows, rename any device, and read the member list; those three crashtest bounds (`phantom-device-rows`, `member-rename-nuisance`, `status-nonmember-read`) are now refusals. A secretless handshake is still a valid read-only join (200, no row, no roster) so an older token keeps reading.
+**Membership rides the same secret.** The write secret gates not just writes but *membership*: `handshake` registers a device row and returns the roster only when the presented secret matches the chain's stored hash, and `/sync/status` shows the roster only to a caller presenting that secret in `X-Gistry-Write-Secret` — not merely a registered device id, which is public in every pull row. The chain id is public, so keying the device table on it alone let anyone who knew a chain id inject device rows, rename any device, and read the member list; those three crashtest bounds (`phantom-device-rows`, `member-rename-nuisance`, `status-nonmember-read`) are now refusals. A secretless handshake is still a valid read-only join at the API (200, no row, no roster). The app no longer creates one: pairing tokens always carry a secret, and a restored config without one is cleared so the device must pair again.
 
 ### 5. Guards: throttle, breaker, and WAF
 
@@ -303,7 +303,7 @@ The first slice is shipped; `labs/prd-secrets.md` is the product contract and `l
 
 **Daily usage ledger (`migrations/0007_secret_usage.sql`).** `secrets` answers "what is active now"; the ledger answers "what has this subject spent today". One append-only row per admitted create (`subject`, `bytes`, `created_at`). Revealing or deleting a secret frees the active slot but MUST NOT refund the day's create/byte budget, or a client could delete and recreate forever. `readUsage` reads active counts from `secrets` and daily counts from `secret_usage`; `recordSecretUsage` runs immediately after the metadata INSERT and the two are treated as one admission (a ledger failure deletes the metadata row and payload). The ledger is pruned after 90 days by both `sweep` and `db-maintain`.
 
-**Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a no-sync device enrolls with Turnstile when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
+**Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a standalone browser registers or asserts a passkey (`/api/passkey/register|login/...`) and exchanges the short-lived session at `/api/secrets/enroll`. The subject is `passkey:<credentialId>`, never a caller-chosen device id. Turnstile gates registration when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
 
 **Surfaces.** `/s/<id>#k=...` is the public reveal page (`src/components/SharePage.tsx`): reveal-not-visit, password, image save, best-effort blur/print curtain. The page probes `GET /key` before rendering the form, because the `p=1` fragment hint can outlive the secret: a claimed/expired/revoked 410 hides the password field and says the secret is gone, while the server metadata (not the hint) decides whether a password is needed. A 404 with no JSON body is treated as a backendless dev server, not as proof the secret is gone. The probe's `expiresAt` drives a timer: the form shows the expiry time and switches to the gone state when it passes, so a page left open does not keep offering Reveal. Revealed content also arms a 60s idle curtain (pointer/key/touch re-arm it), and a probe slower than 5s releases the form early; reveal re-checks the key, so the server still decides. `/secrets` is the standalone creator desk (`src/components/SecretsPage.tsx`): optional Turnstile, create, synced registry, copy/change password/revoke/delete, receipts. The desk refreshes creator status every 30s and on a visibility return, silently and with one in-flight request; it re-reads the registry after the await so a create/delete during the request is not overwritten. The created-link panel and password modal are derived from the current registry record: a claim, expiry, or sync tombstone hides the panel and closes the modal, with a `role="alert"` notice, instead of leaving a dead link or a Save that can only 410. Status transitions are announced through a polite `role="status"` notice, and a failed status tick shows the last successful check so a stale `active` row cannot look fresh; an `online` event triggers another pass. `public/_redirects` scoped rewrites serve both paths; the app burger, the sidebar footer, and the command palette link to the desk. Thread headers and individual messages carry share actions that open `/secrets?thread=<id>&message=<id>`; the desk prefills the message text and any images already stored on this device (`getAttachmentBytes`), and the created record carries `threadId`, `messageId`, `threadName`, and `size` so the list can filter by thread and show a receipt. `SecretRecord.size` is optional so records written before this field still merge. Client fetches time out after 60s (120s for payload transfers), so a stuck request cannot wedge the desk's in-flight status gate; the server accepts up to 16KB of GSEC/AES envelope over a plan's plaintext `totalBytes` so a max-size secret is not accepted by the client and then refused by the relay.
 
@@ -347,9 +347,9 @@ runs its own registry-only agent when a chain is configured. A partial payload
 `{ secrets, secretDeletes }` is safe: `mergePayload` retains local threads when
 the remote payload omits them. It pulls/merges, pushes only when the canonical
 registry fingerprint differs, and de-duplicates before each request so a
-no-change pull cannot start an echo loop. Read-only devices (no write secret)
-can merge remote records but never push. The desk shows local / syncing /
-shared / read-only / unavailable state.
+no-change pull cannot start an echo loop. The app clears a restored config that lacks a write secret, and the standalone
+desk's registry sync now does the same: no secret means the desk stays local
+rather than entering a half-working read-only mode.
 
 ## Gotchas
 
@@ -444,6 +444,46 @@ Two traps the maintenance script's self-check caught before they reached prod:
 - **Entitlement tokens are bounded.** `issueEntitlement` prunes expired rows for the subject and keeps at most `MAX_ACTIVE_ENTITLEMENTS` (20) newest active tokens. This is a storage bound; an old device token beyond the cap is invalidated.
 - **Clipboard is not assumed.** `src/lib/clipboard.ts` tries `navigator.clipboard`, then a prompt. Settings, ThreadView, and Lander use it; a plain-HTTP or permission-denied context must not throw inside a click handler.
 
+### 9. Passkeys are identity, not encryption
+
+`/api/secrets/enroll` used to trust a caller-chosen device id: Turnstile proved a
+human, not possession of the device, so a known no-sync id could be enrolled by
+someone else. Passkeys replace that trust-on-first-use with a public-key proof.
+
+- **The relay stores public keys only.** `functions/_shared/passkeys.ts` parses
+  the CBOR attestation object, authenticator data, and COSE key, and stores a
+  JWK. Registration does not trust an attestation statement; the credential
+  must sign every later challenge, so the stored public key is the only thing
+  that can authenticate that subject.
+- **A challenge is one row, one use.** `passkey_challenges` binds kind
+  (`register`/`login`) and, for a known credential, the credential id. It
+  expires in five minutes and is consumed by a single `DELETE ... RETURNING`,
+  so a concurrent replay reads as expired even when the signature would
+  otherwise pass. The RP id and exact origin are checked at verify time against
+  the request, not stored in the challenge.
+- **User verification is required.** Both registration and assertion must carry
+  the UV flag (0x04); the options ask the browser for `userVerification:
+  'required'`. A security key that only reports presence is not enough for a
+  secrets identity.
+- **A session is single-use and short-lived.** `passkey_sessions` stores only
+  SHA-256 of a 32-byte bearer, expires in five minutes, and is consumed by a
+  single `DELETE ... RETURNING` in `/api/secrets/enroll`. The subject is
+  `passkey:<credentialId>`, so a device id cannot be claimed or shared.
+- **The unauthenticated passkey routes are throttled.** Options and verify draw
+  `passkeyOptions`/`passkeyVerify` (30/min per edge IP); enrollment draws
+  `secretEnroll` (10/min). Registration verify is the only one that also needs
+  Turnstile when configured.
+- **The generic routes are reusable.** Registration/login are under
+  `/api/passkey/*`, not `/api/secrets/*`; a future surface can add its own thin
+  exchange without another WebAuthn implementation.
+- **The crashtest secrets pack uses a fixture creator token.** A real
+  authenticator cannot run inside the adversarial harness, so
+  `secretFixtureEnroll` mints the entitlement directly; the passkey smoke test
+  is what exercises the production registration and session-exchange routes.
+- **Credentials are per passkey, not per person.** A new browser that registers
+  a new passkey gets a new subject and a new quota. Account linking across
+  credentials is a deliberate future feature, not a hidden device-id fallback.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:
@@ -513,6 +553,11 @@ Rules worth keeping:
 | `functions/sync/pull.ts` | Return filtered blobs ← D1 |
 | `functions/sync/status.ts` | Chain health checkpoint (throttled; roster shown to members only) |
 | `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by endpoint+deviceId; writes require the chain write secret |
+| `functions/_shared/passkeys.ts` | WebAuthn verification: CBOR/authData/COSE parsing, RP/origin binding, challenge + single-use session rows |
+| `functions/api/passkey/*` | Generic registration/login options + verify routes |
+| `src/lib/passkeys.ts` | Browser credential creation/assertion and credential-id storage |
+| `migrations/0008_passkeys.sql` | `passkeys`, `passkey_challenges`, `passkey_sessions` |
+| `tests/passkey-smoke.ts` | Synthetic WebAuthn registration/assertion against real routes + SQLite (ES256 + RS256, UV/origin/RP/challenge/session edges) |
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
@@ -558,7 +603,7 @@ Rules worth keeping:
 - **Charge write budgets after write auth.** `/sync/push` and `/sync/attach` used to consume the per-device and per-chain request buckets before checking the write secret, so a stranger could spend a victim's bucket with a public device id and random chain ids. Both now do chain lookup, write auth, then the request buckets, then the byte budget.
 - **D1 caps a statement at 100 bound parameters.** The status route binds the creator subject plus ids, so the id page is 99, and `fetchSecretStatus` chunks at 99. A 100-id page would have been a 500 on real D1 while passing in-memory SQLite.
 - **Opaque bodies stream.** `readBytes` reads a request body in chunks, cancels at the cap, and returns null; `readJson` decodes the bounded bytes. `withBreaker` still rejects a declared oversized `Content-Length` before the handler runs.
-- **Wake-target writes are write-auth'd.** `POST` and `DELETE /sync/subscribe` require the chain write secret, charged to the same per-chain `write-fail` budget as push/attach. A public chain id alone can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Read-only legacy pairing tokens can still pull but cannot enable background wake; `bg-sync.ts` refuses the toggle before asking for permission.
+- **Wake-target writes are write-auth'd.** `POST` and `DELETE /sync/subscribe` require the chain write secret, charged to the same per-chain `write-fail` budget as push/attach. A public chain id alone can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Pairing tokens always carry a write secret; a device restored without one is cleared and must pair again, so `bg-sync.ts` never reaches the permission prompt with a token that could only read.
 
 ## Testing Notes
 
@@ -566,9 +611,10 @@ Rules worth keeping:
 - **TypeScript 5.9's typed arrays.** `Uint8Array` is generic over its backing buffer, so a helper annotated `Uint8Array` widens to `Uint8Array<ArrayBufferLike>`; WebCrypto's `BufferSource` accepts only `ArrayBuffer`-backed views. Copy at the crypto boundary (`new Uint8Array(bytes)`) rather than casting, and keep the code compiling on both 5.6 and 5.9. TypeScript 7 is blocked until `typescript-eslint` peers on it (Dependabot ignores the major).
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
 - **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
 - Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
+- Passkey smoke test: `bun run passkey:smoke` (synthetic P-256 credentials, CBOR attestation, DER signatures, and the real passkey/enroll routes on SQLite).
 - Secrets smoke test: `bun run secrets:smoke` (real GSEC1 crypto + real Pages Functions on in-memory SQLite). It covers create/reveal, image privacy wiring (canvas EXIF/GPS strip), standalone IndexedDB hydration, wrong-key no-burn, password change/version conflict, claim race, revoke/delete, expiry, the token-guarded sweep over D1 and R2 (including orphan objects and the 60s grace window), the append-only daily ledger (a delete does not refund), quota enforcement, free/pro limits, thread/message attachment wiring, and chain session auth.
 - Secrets CLI test: `node --test test/secrets-cli.test.cjs` runs the real `bin/gistory-sync.mjs` against a local `node:http` relay. The server is in the test process, so the test must use async `spawn`; `spawnSync` blocks the event loop and the child never reaches the relay (the original 30s-timeout bug).
 - Full stack locally: `bun run db:migrate:local` then `npx wrangler pages dev dist`

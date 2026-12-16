@@ -86,7 +86,7 @@ raises those to 500, 500, and 20 MiB. Caps are enforced by the relay, and the
 
 ## Security in one breath
 
-`passphrase + chainId → PBKDF2 → AES-GCM key`, derived on your device and never shipped. Writing to a chain additionally needs a write secret the server only ever sees as a SHA-256 hash. Deletes ride as tombstones that merge by timestamp. The [docs](https://docs.creadev.org/gistory/sync-and-security) cover the model, the merge rules, and every trade-off the relay accepts.
+`passphrase + chainId → PBKDF2 → AES-GCM key`, derived on your device and never shipped. Writing to a chain additionally needs a write secret the server only ever sees as a SHA-256 hash. One-time-secret creators identify with a passkey or a sync chain's write secret; a passkey is stored as a public key only. Deletes ride as tombstones that merge by timestamp. The [docs](https://docs.creadev.org/gistory/sync-and-security) cover the model, the merge rules, and every trade-off the relay accepts.
 
 ## Docs
 

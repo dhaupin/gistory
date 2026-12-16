@@ -518,14 +518,14 @@ function timedFailure(err: unknown): never {
   throw err
 }
 
-async function apiJson<T>(
-  path: string,
+async function apiJsonAt<T>(
+  url: string,
   init: RequestInit,
   timeoutMs = API_TIMEOUT_MS,
 ): Promise<T> {
   const timed = timedRequest(init, timeoutMs)
   try {
-    const response = await fetch(`${apiBase()}${path}`, { ...init, signal: timed.signal })
+    const response = await fetch(url, { ...init, signal: timed.signal })
     if (!response.ok) throw await readError(response)
     return (await response.json()) as T
   } catch (err) {
@@ -533,6 +533,15 @@ async function apiJson<T>(
   } finally {
     timed.clear()
   }
+}
+
+function apiJson<T>(path: string, init: RequestInit, timeoutMs = API_TIMEOUT_MS): Promise<T> {
+  return apiJsonAt(`${apiBase()}${path}`, init, timeoutMs)
+}
+
+function passkeyApi<T>(path: string, init: RequestInit): Promise<T> {
+  const origin = (apiBaseOverride || SYNC_BASE).replace(/\/+$/, '')
+  return apiJsonAt(`${origin}/api/passkey${path}`, init)
 }
 
 export interface EntitlementResponse {
@@ -543,9 +552,60 @@ export interface EntitlementResponse {
   limits: SecretLimits
 }
 
-export async function enrollDevice(input: {
-  deviceId: string
+export interface PasskeyOptionsResponse {
+  challengeId: string
+  options: Record<string, unknown>
+}
+
+export interface PasskeySessionResponse {
+  credentialId: string
+  subject: string
+  sessionToken: string
+  expiresAt: number
+}
+
+export async function passkeyRegisterOptions(): Promise<PasskeyOptionsResponse> {
+  return passkeyApi('/register/options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+}
+
+export async function passkeyRegisterVerify(input: {
+  challengeId: string
+  credential: unknown
   turnstileToken?: string
+  label?: string
+}): Promise<PasskeySessionResponse> {
+  return passkeyApi('/register/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function passkeyLoginOptions(input: { credentialId?: string } = {}): Promise<PasskeyOptionsResponse> {
+  return passkeyApi('/login/options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function passkeyLoginVerify(input: {
+  challengeId: string
+  credential: unknown
+}): Promise<PasskeySessionResponse> {
+  return passkeyApi('/login/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function enrollPasskey(input: {
+  passkeyToken: string
   proCode?: string
 }): Promise<EntitlementResponse> {
   return apiJson('/enroll', {
@@ -808,18 +868,3 @@ export async function deleteSecretRecord(token: string, id: string): Promise<voi
   }
 }
 
-export function secretsDeviceId(): string {
-  const key = 'gistory_secrets_device_id'
-  try {
-    const existing = localStorage.getItem(key)
-    if (existing && /^[A-Za-z0-9_-]{4,128}$/.test(existing)) return existing
-    const id =
-      typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : bytesToBase64Url(randomBytes(16))
-    localStorage.setItem(key, id)
-    return id
-  } catch {
-    return bytesToBase64Url(randomBytes(16))
-  }
-}

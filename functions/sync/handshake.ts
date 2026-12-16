@@ -100,8 +100,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
   // nuisance` / `status-nonmember-read` bounds. A handshake that presents the
   // chain's correct secret registers (or refreshes) this device and is a
   // member; one that does not still answers 200 with head/version/writeAuth
-  // so a read-only legacy device keeps reading, but it neither joins the
-  // roster nor sees it.
+  // so a direct API caller without a secret keeps reading, but it neither joins
+  // the roster nor sees it. The app never creates such a device.
   const isMember =
     secured &&
     isValidWriteSecret(secret) &&

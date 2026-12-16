@@ -1817,13 +1817,10 @@ check('a push to a chain row with no push_hash is refused', unsecuredPush.status
 section('6c. Pairing token carries the write secret')
 
 const parsedNew = chainIdFromToken(pairingTokenFromChain(CHAIN_S, secretS))
-check('a new token round-trips both parts', parsedNew?.chainId === CHAIN_S && parsedNew?.writeSecret === secretS)
-check(
-  'a legacy token still parses, with no secret',
-  chainIdFromToken(`GS1-${CHAIN_S}`)?.chainId === CHAIN_S &&
-    chainIdFromToken(`GS1-${CHAIN_S}`)?.writeSecret === undefined,
-)
-check('a bare chain id still parses', chainIdFromToken(CHAIN_S)?.chainId === CHAIN_S)
+check('a token round-trips both parts', parsedNew?.chainId === CHAIN_S && parsedNew?.writeSecret === secretS)
+check('a token without a write secret is rejected', chainIdFromToken(`GS1-${CHAIN_S}`) === null)
+check('a legacy #join link is rejected', chainIdFromToken(`#join:${CHAIN_S}`) === null)
+check('a bare chain id is rejected', chainIdFromToken(CHAIN_S) === null)
 check('garbage is still rejected', chainIdFromToken('not a token!') === null)
 
 // --- 6d. Write-auth errors are actionable -----------------------------------
@@ -2880,8 +2877,12 @@ check(
   pushAlreadySent({ chainId: 'chain-a', fingerprint: 'same' }, 'chain-a', 'same'),
 )
 check(
-  'joining a legacy token clears any stale write secret',
-  /stSetString\('gistory_write_secret', parsed\.writeSecret \?\? null\)/.test(appSource),
+  'joining stores the parsed write secret',
+  /stSetString\('gistory_write_secret', parsed\.writeSecret\)/.test(appSource),
+)
+check(
+  'a restored config without a write secret is cleared',
+  /if \(!writeSecret\) \{[\s\S]{0,240}stSetString\('gistory_chain_id', null\)/.test(appSource),
 )
 check(
   'no optional chain can skip a push',
@@ -3503,8 +3504,8 @@ check(
     (bgSyncSource.match(/\bwriteSecret,/g) || []).length >= 2,
 )
 check(
-  'background sync refuses to enable on a read-only token',
-  /cannot write to it/.test(bgSyncSource),
+  'background sync refuses to enable without a write secret',
+  /missing its chain write secret/.test(bgSyncSource),
 )
 
 // The step-3 invariant that matters most: with no subscription stored, a push
@@ -4144,7 +4145,7 @@ const createMBody: any = await createM.json()
 check('the creating handshake registers the device and sees the roster', createMBody.devices?.length === 1, JSON.stringify(createMBody.devices))
 
 // A secretless handshake on an existing chain still answers 200 (so a
-// read-only legacy device keeps reading) but must NOT join the roster.
+// secretless API caller keeps reading) but must NOT join the roster.
 const joinNoSecret = await handshakePost({
   request: new Request('https://local.test/sync/handshake', {
     method: 'POST',

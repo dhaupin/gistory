@@ -155,7 +155,7 @@ function execSql(target, statements, { file = false } = {}) {
 // rather than DELETE against a guess.
 function assertRelaySchema(tables) {
   const names = tables.map((t) => t.name || t.tablename || Object.values(t)[0]).sort()
-  const required = ['_migrations', 'blobs', 'chains', 'devices', 'push_subscriptions', 'rate_limits', 'secrets', 'secret_entitlements', 'secret_usage']
+  const required = ['_migrations', 'blobs', 'chains', 'devices', 'passkey_challenges', 'passkey_sessions', 'passkeys', 'push_subscriptions', 'rate_limits', 'secrets', 'secret_entitlements', 'secret_usage']
   for (const table of required) {
     if (!names.includes(table)) {
       throw new Error(`Table "${table}" is missing — not a Gistory relay database (found: ${names.join(', ')})`)
@@ -269,6 +269,22 @@ async function runCheck() {
   insertLimit.run('attach-chain-bytes:recent', now - 60 * 60_000)
   insertLimit.run('attach-chain-bytes:ancient', now - 49 * 60 * 60_000)
 
+  // Passkey challenges and sessions are short-lived bearer rows. One of each
+  // on either side of the expiry horizon proves rule 9 without touching the
+  // passkey identity itself.
+  db.prepare(
+    `INSERT INTO passkey_challenges (id, challenge, kind, created_at, expires_at) VALUES ('old-challenge', 'c', 'login', ?, ?)`,
+  ).run(now - 10 * 60_000, now - 5 * 60_000)
+  db.prepare(
+    `INSERT INTO passkey_challenges (id, challenge, kind, created_at, expires_at) VALUES ('fresh-challenge', 'c', 'login', ?, ?)`,
+  ).run(now, now + 5 * 60_000)
+  db.prepare(
+    `INSERT INTO passkey_sessions (token_hash, credential_id, created_at, expires_at) VALUES ('old-session', 'credential', ?, ?)`,
+  ).run(now - 10 * 60_000, now - 5 * 60_000)
+  db.prepare(
+    `INSERT INTO passkey_sessions (token_hash, credential_id, created_at, expires_at) VALUES ('fresh-session', 'credential', ?, ?)`,
+  ).run(now, now + 5 * 60_000)
+
   const counts = () => {
     const q = (sql) => db.prepare(sql).get().n
     return {
@@ -277,6 +293,8 @@ async function runCheck() {
       devices: q('SELECT COUNT(*) AS n FROM devices'),
       rate_limits: q('SELECT COUNT(*) AS n FROM rate_limits'),
       push_subscriptions: q('SELECT COUNT(*) AS n FROM push_subscriptions'),
+      passkey_challenges: q('SELECT COUNT(*) AS n FROM passkey_challenges'),
+      passkey_sessions: q('SELECT COUNT(*) AS n FROM passkey_sessions'),
     }
   }
   const before = counts()
@@ -349,6 +367,12 @@ async function runCheck() {
     db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at < ?`).get(now - 90 * DAY_MS).n === 0)
   expect('current usage ledger rows survive',
     db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at >= ?`).get(now - DAY_MS).n === 1)
+  expect('expired passkey challenges and sessions are swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM passkey_challenges WHERE id = 'old-challenge'`).get().n === 0 &&
+      db.prepare(`SELECT COUNT(*) AS n FROM passkey_sessions WHERE token_hash = 'old-session'`).get().n === 0)
+  expect('fresh passkey challenges and sessions survive',
+    db.prepare(`SELECT COUNT(*) AS n FROM passkey_challenges WHERE id = 'fresh-challenge'`).get().n === 1 &&
+      db.prepare(`SELECT COUNT(*) AS n FROM passkey_sessions WHERE token_hash = 'fresh-session'`).get().n === 1)
 
   // --- Hostile knob values (the workflow_dispatch edge) ---------------------
   // --keep/--days come from CLI flags and a manual dispatch input. They are
@@ -516,6 +540,12 @@ export function maintenanceSql({ now, keepBlobs, staleDeviceDays, staleWakeDays 
   // 7. Expired bearer tokens. An entitlement is reissued by one enroll/session
   //    call, so an expired row has no value.
   pushRule('secret_entitlements', `expires_at < ${now}`, 'expired secret entitlements')
+
+  // 9. Passkey challenges and sessions are bearer rows with a five-minute
+  //    life. Every options/issue call also prunes expired rows, so this is the
+  //    no-traffic backstop rather than the primary cleanup.
+  pushRule('passkey_challenges', `expires_at < ${now}`, 'expired passkey challenges')
+  pushRule('passkey_sessions', `expires_at < ${now}`, 'expired passkey sessions')
 
   // 8. The usage ledger only needs the current day for quota. Ninety days keeps
   //    a bounded audit trail without growing forever.

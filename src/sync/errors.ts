@@ -2,8 +2,8 @@
 //
 // The Pages Functions return accurate strings, but they are written for a log.
 // This maps the ones a user can actually act on — above all the write-auth
-// failures, which are a normal consequence of pairing with an older code
-// rather than something being broken.
+// failures, which usually mean the stored secret is missing or stale rather
+// than something being broken.
 //
 // Kept pure and dependency-free so `sync:smoke` can cover it without pulling
 // in the React tree that `App.tsx` sits on.
@@ -24,10 +24,10 @@ export function errorMessage(err: unknown): string {
       : 'Sync is busy right now. Changes are saved locally and will upload shortly.'
   }
 
-  // A device paired with a pre-write-auth code: it can pull, but every push is
+  // A device with no usable secret: it can pull at the API, but every push is
   // refused. Re-pairing with a current code is the fix.
   if (/missing or malformed write secret/i.test(message)) {
-    return 'This device can read the chain but cannot write to it. Pair it again with a current pairing code to sync changes back.'
+    return 'This device is missing its chain write secret. Pair it again with a current pairing code to sync changes back.'
   }
   if (/wrong write secret/i.test(message)) {
     return 'This device is not allowed to write to the chain. Re-pair it with a current pairing code.'

@@ -76,15 +76,15 @@ export async function fetchSyncConfig(): Promise<{ enabled: boolean; publicKey: 
 
 /**
  * Subscribe this device: user prompt -> PushSubscription -> store on relay.
- * The relay requires the chain write secret for wake targets, so a read-only
- * legacy token is refused before the permission prompt. Throws Error with a SHORT user-facing message;
+ * The relay requires the chain write secret for wake targets, so a device
+ * missing its secret is refused before the permission prompt. Throws Error with a SHORT user-facing message;
  * the Settings row displays everything it says.
  */
 export async function enableAndSubscribe(chainId: string, deviceId: string): Promise<void> {
   if (!backgroundSyncSupported()) throw new Error('Background sync unsupported on this device')
   const writeSecret = getStoredWriteSecret()
   if (!writeSecret) {
-    throw new Error('This device can read this chain but cannot write to it. Pair it again with a current code to enable background sync.')
+    throw new Error('This device is missing its chain write secret. Pair it again with a current code to enable background sync.')
   }
 
   const config = await fetchSyncConfig()

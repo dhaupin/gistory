@@ -16,7 +16,7 @@
       }
     },
     "routes": [
-      "secretEnroll",
+      "secretFixtureEnroll",
       "secretCreate",
       "secretKey",
       "secretClaim",

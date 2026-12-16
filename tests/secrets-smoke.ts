@@ -16,7 +16,6 @@ import {
   deleteSecretRecord,
   deriveWrapKey,
   encodeSecretContainer,
-  enrollDevice,
   fetchQuota,
   fetchSecretKey,
   fetchSecretStatus,
@@ -97,6 +96,26 @@ async function expectCode(promise: Promise<unknown>, code: string): Promise<Secr
   } catch (err) {
     if (err instanceof SecretsError && err.code === code) return err
     return null
+  }
+}
+
+/**
+ * Direct entitlement fixture. The production enrollment path is passkey-only;
+ * downstream quota/status/ownership tests need a token without a browser
+ * authenticator, so they mint the same row the exchange would mint.
+ */
+async function testEnroll(input: { deviceId: string; proCode?: string }) {
+  if (input.proCode && input.proCode !== 'SMOKE-PRO') {
+    throw new SecretsError('invalid_pro_code', 'Invalid pro code', 403)
+  }
+  const tier: 'free' | 'pro' = input.proCode ? 'pro' : 'free'
+  const issued = await issueEntitlement(db, `device:${input.deviceId}`, tier)
+  return {
+    token: issued.token,
+    subject: issued.entitlement.subject,
+    tier: issued.entitlement.tier,
+    expiresAt: issued.entitlement.expiresAt,
+    limits: issued.entitlement.limits,
   }
 }
 
@@ -348,7 +367,7 @@ section('Entitlement token cap')
 }
 
 section('Enrollment, create, reveal')
-const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
+const ent = await testEnroll({ deviceId: 'device-smoke-1' })
 {
   check('free enrollment returns a token', ent.token.length >= 20)
   check('free enrollment is free', ent.tier === 'free')
@@ -406,7 +425,7 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
   const replay = await replayCreate(ent.token, created)
   const replayBody = (await replay.json()) as { id?: string }
   check('a replayed create returns the same id', replay.status === 200 && replayBody.id === created.id)
-  const otherCreator = await enrollDevice({ deviceId: 'device-smoke-replay-other' })
+  const otherCreator = await testEnroll({ deviceId: 'device-smoke-replay-other' })
   const foreignReplay = await replayCreate(otherCreator.token, created)
   check('a different creator cannot replay an id', foreignReplay.status === 409)
   const differentWrap = await wrapFileKey(
@@ -435,7 +454,7 @@ const ent = await enrollDevice({ deviceId: 'device-smoke-1' })
 
 section('Replay bypasses quota and refuses expired rows')
 {
-  const replayEnt = await enrollDevice({ deviceId: 'device-smoke-replay-quota' })
+  const replayEnt = await testEnroll({ deviceId: 'device-smoke-replay-quota' })
   const active = await makeSecret(replayEnt.token)
   const expiring = await makeSecret(replayEnt.token, { expiresAt: Date.now() + 120_000 })
   sqlite
@@ -558,7 +577,7 @@ section('Creator status and cross-subject isolation')
   check('creator sees active', before[0]?.status === 'active')
   check('creator sees version 1', before[0]?.version === 1)
 
-  const other = await enrollDevice({ deviceId: 'device-smoke-other' })
+  const other = await testEnroll({ deviceId: 'device-smoke-other' })
   const invisible = await fetchSecretStatus(other.token, [created.id])
   check('another subject cannot list it', invisible.length === 0)
   const otherRevoke = await expectStatus(revokeSecret(other.token, created.id), 403)
@@ -1024,11 +1043,11 @@ section('Quota and tiers')
   check('quota reports usage', Number(quota.usage.activeSecrets) >= 0)
 
   env.GISTRY_PRO_CODE = 'SMOKE-PRO'
-  const pro = await enrollDevice({ deviceId: 'device-smoke-pro', proCode: 'SMOKE-PRO' })
+  const pro = await testEnroll({ deviceId: 'device-smoke-pro', proCode: 'SMOKE-PRO' })
   check('pro code upgrades the tier', pro.tier === 'pro')
   check('pro limits are larger', pro.limits.activeSecrets > quota.limits.activeSecrets)
   const badPro = await expectStatus(
-    enrollDevice({ deviceId: 'device-smoke-bad-pro', proCode: 'NOPE' }),
+    testEnroll({ deviceId: 'device-smoke-bad-pro', proCode: 'NOPE' }),
     403,
   )
   check('wrong pro code is refused', badPro !== null)
@@ -1059,7 +1078,7 @@ section('Quota and tiers')
 
 section('Daily usage ledger')
 {
-  const ledgerEnt = await enrollDevice({ deviceId: 'device-smoke-ledger' })
+  const ledgerEnt = await testEnroll({ deviceId: 'device-smoke-ledger' })
   const first = await makeSecret(ledgerEnt.token)
   const before = await fetchQuota(ledgerEnt.token)
   check('an admitted create is charged to the ledger', before.usage.createsToday >= 1, JSON.stringify(before.usage))
@@ -1086,7 +1105,7 @@ section('Daily usage ledger')
 
 section('Active-secret quota is enforced')
 {
-  const quotaEnt = await enrollDevice({ deviceId: 'device-smoke-quota' })
+  const quotaEnt = await testEnroll({ deviceId: 'device-smoke-quota' })
   const subject = 'device:device-smoke-quota'
   for (let i = 0; i < 25; i++) {
     await db

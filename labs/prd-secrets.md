@@ -336,7 +336,11 @@ All routes live under `/api/secrets` so `/s` is purely the public page.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/secrets/enroll` | No-sync device entitlement; Turnstile (self-host PoW fallback) |
+| POST | `/api/secrets/enroll` | Exchange a passkey session for a no-sync entitlement |
+| POST | `/api/passkey/register/options` | WebAuthn registration challenge |
+| POST | `/api/passkey/register/verify` | Verify registration, mint a five-minute session |
+| POST | `/api/passkey/login/options` | WebAuthn assertion challenge |
+| POST | `/api/passkey/login/verify` | Verify assertion, mint a five-minute session |
 | POST | `/api/secrets/session` | Sync-chain entitlement from `chainId` + write secret |
 | POST | `/api/secrets` | Create; binary ciphertext body |
 | GET | `/api/secrets/:id/key` | Wrapped key metadata; no payload, no burn |
@@ -403,7 +407,7 @@ CREATE INDEX IF NOT EXISTS idx_secrets_claimed
   ON secrets (claimed_at);
 ```
 
-`expires_at NULL` means unlimited. `creator_subject` is `chain:<id>` or `device:<id>`; thread ids, message ids, and labels never reach the server.
+`expires_at NULL` means unlimited. `creator_subject` is `chain:<id>` or `passkey:<credentialId>` (older `device:<id>` rows remain until expiry); thread ids, message ids, and labels never reach the server.
 
 ### 9.4 R2 payloads
 
@@ -480,12 +484,13 @@ This is the cross-device answer: user A and user B on the same chain both see th
 
 ### 10.2 No-sync users
 
-A single-device user must be able to share without enabling sync. The client creates a random device id, calls `/api/secrets/enroll` with a Turnstile token, and stores the returned entitlement token in localStorage. The subject is `device:<id>`. Turnstile is the chosen gate; a proof-of-work fallback exists only for self-host deployments without Turnstile.
+A single-device user must be able to share without enabling sync. The client registers a passkey (`/api/passkey/register/options` then `/register/verify`), receives a five-minute single-use session, and exchanges it at `/api/secrets/enroll`. The entitlement token is stored in localStorage. The subject is `passkey:<credentialId>`, so a caller-chosen device id cannot enroll as someone else. Registration is gated by Turnstile when configured, and both registration and assertion require user verification.
 
 Consequences:
 
 - the token is a bearer credential; clearing site data loses management access (the links still work until claimed or expired);
-- enrollment is rate-limited per IP and gated by Turnstile so an attacker cannot mint unlimited quota identities;
+- a new browser or a lost passkey starts a new subject and a new free-tier quota; there is no cross-credential account linking yet;
+- passkey options, verify, and enrollment are rate-limited per IP; registration is gated by Turnstile so an attacker cannot mint unlimited quota identities;
 - per-IP flood limits still apply to every create and claim.
 
 ### 10.3 Entitlement interface
@@ -493,7 +498,7 @@ Consequences:
 ```ts
 interface Entitlement {
   v: 1
-  sub: string                 // chain:<id> | device:<id>
+  sub: string                 // chain:<id> | passkey:<credentialId>
   tier: 'free' | 'pro'
   limits: QuotaLimits
   exp: number
@@ -530,7 +535,7 @@ Daily create/byte usage is charged to the append-only `secret_usage` ledger (`mi
 Server:
 
 - `flood` bucket by IP, checked first;
-- enroll rate limit and Turnstile/PoW;
+- passkey options/verify/enroll rate limits; Turnstile gates registration;
 - create count and byte budgets per subject and per IP;
 - active count and active bytes computed from D1 (`SUM(size)`, `COUNT(*)`);
 - per-request body cap before buffering;
@@ -693,7 +698,7 @@ The list is the creator's audit surface. It is not a public directory.
 - finite expiry in the hosted UI, with the API's unlimited path retained for self-hosted/CLI;
 - revoke;
 - status metadata after claim;
-- no-sync enroll and quota;
+- passkey enrollment and quota;
 - multi-image and text+image secrets;
 - sync registry across two chain devices: both see, change password, revoke;
 - R2 delete and orphan sweep;
@@ -744,7 +749,7 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 **Phase 0 - foundation** (shipped)
 - R2 binding and D1 migration.
 - `/s/*` shell and headers.
-- entitlement/enroll and quota endpoints.
+- entitlement, passkey enrollment, and quota endpoints.
 - `src/lib/secrets.ts` crypto/container.
 - CLI skeleton.
 
@@ -753,7 +758,7 @@ Add a `secrets-shapes` pack (or extend the relay pack):
 - reveal page;
 - claim lease;
 - local registry and list;
-- no-sync enrollment;
+- passkey enrollment;
 - basic tests.
 
 **Phase 2 - images, password, threads** (shipped)
@@ -780,7 +785,7 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 2. A second claim gets `410`; a retry with the same `claimId` inside the lease succeeds.
 3. A wrong password fails the local unwrap, sends no claim, and does not consume the secret.
 4. A text secret and a text+multiple-images secret both reveal correctly.
-5. A user with no sync chain can enroll and create a secret.
+5. A user with no sync chain can register a passkey, enroll, and create a secret.
 6. A secret created from a message appears in the thread and in the Secrets list, and both link to each other.
 7. The list shows active, revealed, expired, and revoked states, with reveal time, IP, user agent, and country when available.
 8. Hosted expiry options include 15m, 1h, 6h, 24h, 3d, and 7d; the API still accepts null for self-hosted/CLI.
@@ -816,7 +821,7 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 - **Key check**: `SHA-256(K_file)`, a verifier that proves possession without revealing the key.
 - **Version**: the server's optimistic-concurrency counter for password changes.
 - **Entitlement**: a signed token carrying subject, tier, limits, and expiry.
-- **Subject**: `chain:<id>` or `device:<id>`, the quota owner.
+- **Subject**: `chain:<id>` or `passkey:<credentialId>`, the quota owner.
 - **Registry**: the creator-side list of secrets, context, keys, and cached status; synced across a chain.
 - **GSEC1**: the binary plaintext container that is encrypted before upload.
 

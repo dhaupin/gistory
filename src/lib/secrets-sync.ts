@@ -21,7 +21,7 @@ import {
   type SecretRegistrySnapshot,
 } from './secrets-registry'
 
-export type SecretsRegistrySyncStatus = 'off' | 'read-only' | 'syncing' | 'synced' | 'error'
+export type SecretsRegistrySyncStatus = 'off' | 'syncing' | 'synced' | 'error'
 
 const PULL_INTERVAL_MS = 60_000
 const PUSH_DEBOUNCE_MS = 1_500
@@ -40,7 +40,6 @@ export function startSecretsRegistrySync(
   let busy = false
   let pushing = false
   let pendingPush = false
-  let readOnly = false
   let pushTimer: number | null = null
   let pullTimer: number | null = null
   let lastPushed = ''
@@ -57,11 +56,11 @@ export function startSecretsRegistrySync(
       if (stopped) return null
       const passphrase = stGetString('gistory_sync_key')
       const chainId = stGetString('gistory_chain_id')
-      if (!passphrase || !chainId) {
+      const writeSecret = stGetString('gistory_write_secret')
+      if (!passphrase || !chainId || !writeSecret) {
         status('off')
         return null
       }
-      const writeSecret = stGetString('gistory_write_secret') || undefined
       const next = new SyncAgent({
         baseUrl: SYNC_BASE,
         passphrase,
@@ -80,8 +79,6 @@ export function startSecretsRegistrySync(
         await next.handshake()
         if (stopped) return null
         agent = next
-        readOnly = !writeSecret
-        if (readOnly) status('read-only')
         return next
       } catch {
         status('error')
@@ -104,10 +101,6 @@ export function startSecretsRegistrySync(
       if (fingerprint === lastPushed) return
       const current = await ensureAgent()
       if (!current) return
-      if (!stGetString('gistory_write_secret')) {
-        status('read-only')
-        return
-      }
       // Claim the fingerprint before the request so a local-change event that
       // lands during the push does not send the same snapshot twice. A failed
       // push clears it, and the next pull/event retries.
@@ -117,7 +110,7 @@ export function startSecretsRegistrySync(
           secrets: snapshot.records,
           secretDeletes: snapshot.deleted,
         })
-        status(readOnly ? 'read-only' : 'synced')
+        status('synced')
       } catch {
         lastPushed = ''
         status('error')
@@ -158,7 +151,7 @@ export function startSecretsRegistrySync(
           await pushRegistry(local)
         } else {
           lastPushed = secretRegistryFingerprint(local)
-          status(readOnly ? 'read-only' : 'synced')
+          status('synced')
         }
         return
       }
@@ -175,7 +168,7 @@ export function startSecretsRegistrySync(
         await pushRegistry(merged)
       } else {
         lastPushed = secretRegistryFingerprint(merged)
-        status(readOnly ? 'read-only' : 'synced')
+        status('synced')
       }
     } catch {
       status('error')
@@ -224,9 +217,13 @@ export function startSecretsRegistrySync(
   }
 }
 
-/** A read-only probe used by tests and the desk's status copy. */
+/** A configured probe used by tests and the desk's status copy. */
 export function secretsSyncConfigured(): boolean {
-  return Boolean(stGetString('gistory_sync_key') && stGetString('gistory_chain_id'))
+  return Boolean(
+    stGetString('gistory_sync_key') &&
+      stGetString('gistory_chain_id') &&
+      stGetString('gistory_write_secret'),
+  )
 }
 
 export type { SecretRegistrySnapshot }

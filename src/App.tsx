@@ -71,10 +71,9 @@ const DELETED_KEY = 'gistory_deleted'
 /**
  * Turn a sync failure into something the user can act on.
  *
- * The server's own strings are accurate but written for a log. The two that
- * matter most are the write-auth failures, which a user can genuinely fix: a
- * device paired with an older code (no write secret) can read the chain but not
- * write to it, and re-pairing with a current code is the remedy.
+ * The server's own strings are accurate but written for a log. The write-auth
+ * failures are the ones a user can genuinely fix: a device whose stored secret
+ * no longer matches the chain must pair again with a current code.
  */
 
 function initialRoute() {
@@ -148,9 +147,19 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // key below is one a future service worker must be able to read on its own.
   // In test/prerender environments the layer falls back to localStorage, so
   // these reads behave exactly as before the swap.
-  const [syncEnabled, setSyncEnabled] = useState(() => stGetString('gistory_sync_key') != null)
-  const [syncKey, setSyncKey] = useState<string | null>(() => stGetString('gistory_sync_key'))
-  const [chainId, setChainId] = useState<string | null>(() => stGetString('gistory_chain_id'))
+  // A sync config without a write secret is not a usable device anymore.
+  // Treat it as absent at read time so the first render is already clean and
+  // the restore effect never has to synchronously reset state.
+  const hasStoredSecret = () => stGetString('gistory_write_secret') != null
+  const [syncEnabled, setSyncEnabled] = useState(
+    () => stGetString('gistory_sync_key') != null && hasStoredSecret(),
+  )
+  const [syncKey, setSyncKey] = useState<string | null>(() =>
+    hasStoredSecret() ? stGetString('gistory_sync_key') : null,
+  )
+  const [chainId, setChainId] = useState<string | null>(() =>
+    hasStoredSecret() ? stGetString('gistory_chain_id') : null,
+  )
   const [devices, setDevices] = useState<RemoteDevice[]>([])
   const [lastSync, setLastSync] = useState<number | null>(null)
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'error'>('idle')
@@ -478,7 +487,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     async (
       passphrase: string,
       chain: string,
-      writeSecret?: string,
+      writeSecret: string,
     ): Promise<SyncAgent> => {
       const agent = new SyncAgent({
         baseUrl: SYNC_BASE,
@@ -522,15 +531,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
 
     stSetString('gistory_sync_key', passphrase)
     stSetString('gistory_chain_id', chain)
-    // A legacy token carries no write secret. Clear any secret left from a
-    // previous chain instead of letting a stale value mint an invalid pairing
-    // code or be handed to the restored agent.
-    stSetString('gistory_write_secret', parsed.writeSecret ?? null)
+    stSetString('gistory_write_secret', parsed.writeSecret)
     setSyncKey(passphrase)
     setChainId(chain)
 
-    // A token with no write secret is an older pairing code: that device can
-    // read the chain but cannot write to it, and the sync panel will say so.
     await ensureAgent(passphrase, chain, parsed.writeSecret)
     setSyncEnabled(true)
     setSyncReady(true)
@@ -576,13 +580,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const handleGenerateToken = async (): Promise<string> => {
     const chain = chainId || stGetString('gistory_chain_id')
     if (!chain) throw new Error('Enable sync first to pair a device')
-    // The token carries the write secret so the new device can write, not just
-    // read. Without it the paired device could only ever pull.
     const secret = stGetString('gistory_write_secret')
     if (!secret) {
-      // A device paired before write auth holds no secret: a token minted here
-      // could only ever read, and the claim path that used to upgrade such a
-      // device is gone. Re-enabling sync creates a fresh, secured chain.
       throw new Error('This device cannot mint a pairing code. Turn sync off and on again to create a fresh chain.')
     }
     return pairingTokenFromChain(chain, secret)
@@ -611,14 +610,15 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   useEffect(() => {
     const key = stGetString('gistory_sync_key')
     const chain = stGetString('gistory_chain_id')
+    const writeSecret = stGetString('gistory_write_secret')
     if (!key || !chain) return
-    // A device paired with a pre-write-auth code has no secret stored: it can
-    // still pull, and every push is refused until it pairs again with a
-    // current code. The secret MUST be handed to the agent here: it lives only
-    // in config, the agent never reads storage itself, and a restore that
-    // drops it would pass handshake but get 401 on every push (reads work,
-    // writes falsely demand re-pairing).
-    const writeSecret = stGetString('gistory_write_secret') ?? undefined
+    if (!writeSecret) {
+      // A pre-write-auth pairing left no secret. Tokens no longer carry a
+      // read-only form, so the only safe restore is to require a re-pair.
+      stSetString('gistory_sync_key', null)
+      stSetString('gistory_chain_id', null)
+      return
+    }
 
     let cancelled = false
     ;(async () => {

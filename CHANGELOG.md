@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed (2026-12-14): passkeys and one pairing-token shape
+
+- **Pairing tokens now have exactly one accepted shape.** `chainIdFromToken` accepts only `GS1-<chainId>.<writeSecret>`. The old `GS1-<chainId>`, `#join:<chainId>`, and bare-chain forms are refused, and `pairingTokenFromChain` no longer has an optional-secret overload. A restored sync config without a write secret is cleared and must pair again. This is a deliberate compatibility break: the client no longer creates read-only devices from a token, so a token cannot silently produce a device that reads but fails every write. The server API still answers a secretless handshake as a read-only join for direct callers, but the app never sends one.
+- **Secrets enrollment is now a passkey, not a caller-chosen device id.** `POST /api/secrets/enroll` exchanges a five-minute, single-use passkey session for an entitlement whose subject is `passkey:<credentialId>`. The old device-id body is refused. New generic routes `/api/passkey/register/options`, `/register/verify`, `/login/options`, and `/login/verify` implement WebAuthn with RP-id and exact-origin binding, required user verification, one-use challenges, ES256/RS256 signature checks, and no attestation trust. Turnstile gates registration when configured. Migration `0008_passkeys.sql` adds `passkeys`, `passkey_challenges`, and `passkey_sessions`; the daily maintenance sweep removes expired challenges and sessions.
+- **Removed the `enrollDevice` client helper** from the exported `src/lib/secrets.ts` surface. `passkeyRegisterOptions`, `passkeyRegisterVerify`, `passkeyLoginOptions`, `passkeyLoginVerify`, and `enrollPasskey` replace it. This is a breaking exported-API change; the next npm cut should be a major version. Old `device:` entitlement rows remain readable until their own expiry; there is no subject migration, and a new passkey starts a new quota.
+- **Passkeys are per credential, not per person.** A second browser registers a second passkey and therefore a second subject. Cross-credential account linking is a future feature, not a device-id fallback.
+
 ### Fixed (2026-12-14): secrets and share hardening pass
 
 - **Lost create responses are now truly idempotent.** The client retries once with the same client id, and the relay replays metadata only for an exact match: same creator, key check, wrapped key, password flag, size, expiry, and an active unexpired row. The replay runs before the quota check, so a spent daily budget cannot turn a successful create into a false failure.
@@ -17,11 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Raw and JSON bodies are streamed to the cap.** `readBytes` cancels a chunked body as soon as it crosses the limit; the secrets create route uses it, and `readJson` no longer buffers an oversized body before checking.
 - **Status queries stay under D1's 100-parameter cap.** The creator subject plus 99 ids is the maximum; the client chunks at 99 so a 100-id page cannot become a 500.
 - **Public ids cannot spend a victim's budget.** Push and attachment request buckets are charged only after write auth, and read, handshake, secret-key, claim, enrollment, and chain-session buckets are scoped by the edge IP.
-- **Wake targets require the chain write secret.** `POST` and `DELETE /sync/subscribe` now authenticate with the same secret as push and attach, and a missing or wrong secret is charged to the write-fail budget. A public chain id can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Read-only legacy pairing tokens still pull, but they cannot enable background wake; the Settings toggle says to re-pair with a current code. An older client that omits the secret gets 401 and keeps pulling on open; only wake registration is refused.
+- **Wake targets require the chain write secret.** `POST` and `DELETE /sync/subscribe` now authenticate with the same secret as push and attach, and a missing or wrong secret is charged to the write-fail budget. A public chain id can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Pairing tokens always carry a write secret now; a device restored without one is cleared and must pair again, so the Settings toggle never asks for a wake target a read-only device could not use. An older client that omits the secret gets 401 and keeps pulling on open; only wake registration is refused.
 - **The secrets registry coalesces overlapping pushes.** A change that lands while a push is in flight schedules one follow-up instead of starting a second concurrent push.
 - **A canceled clipboard prompt reports false.** The fallback no longer claims a copy the user declined.
 
-The npm bundle exports `src/lib/secrets.ts`, so this is a patch-cut candidate (`1.1.2`) after the hardening wave settles. No exported API shape changed.
+The npm bundle exports `src/lib/secrets.ts`, and this wave removes `enrollDevice` from that surface. The next cut should be a major version; the passkey helpers are additive within it.
 
 ### Changed (2026-12-14): poststruct now guards dashes, docs source, and prose packs
 
