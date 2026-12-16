@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): wake deep links, object URLs, and docs assets
+
+- **A notification click opens the app root, not the worker.** The service worker still focuses an existing app client first, but its fallback is now the absolute `APP_URL` app root. `clients.openWindow` resolves a relative URL against the worker, so the old `#/` fallback opened `/sw.js#/`.
+- **A key-order change no longer looks like a content change.** `syncFingerprint` now canonicalizes before hashing, so two payloads with the same data in a different object-key insertion order produce the same fingerprint and the debounced push skips the duplicate. `sync:smoke` adds the key-order case.
+- **A revealed secret's images survive React StrictMode.** `SharePage` built blob URLs during render and revoked them in an effect keyed on the URL array; StrictMode's simulated cleanup revoked them once and the remounted tree rendered broken images. URLs are now built in the reveal handler, kept in a ref, and revoked on unmount.
+- **Turning sync off removes the background wake target.** `handleDisableSync` calls `unsubscribeBackground(chain, device)` before clearing the chain keys, so the relay row and browser subscription are removed instead of waking a device with no passphrase (which makes Chrome substitute its generic notice). The teardown is endpoint-scoped, so a quick disable/re-enable cannot unsubscribe or erase the new subscription.
+- **Docs 404s are fixed and checked.** The docs layout linked a stale `pagefind/pagefind.css` (the generated file has a different name), and `docs/apple-touch-icon.png` was missing even though the layout linked it. The stale link is gone, the icon is copied into `docs/`, and `scripts/check-docs.mjs` now fails when a committed `relative_url` layout asset is missing (pagefind's generated tree is skipped). The remaining `cdn-cgi/l/email-protection` 404 is Cloudflare's email-obfuscation artifact, not a repo reference.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` (0 errors; 4 intentional react-refresh warnings), `sync:smoke` 546/546, `npm test` 80/80, `build` + prerender 6/6 pages / 0 audit findings, `check-docs` 19 pages PASS, and a negative test proving the new asset check fails on a missing icon.
+
 ### Fixed (2026-12-14): sidebar gap root cause and wake-notice cadence
 
 - **A camera-roll filename can no longer widen the secrets desk.** The image picker lists selected names in `.secrets-muted`; six unbroken camera names made the document 559px wide inside a 390px viewport, so the fixed sidebar sat at the layout edge and looked like a permanent gap after it closed. `.secrets-muted` now wraps anywhere and the desk/card/list columns carry `min-width: 0`. `tests/ui/secrets-expiry.mjs` uploads six unbroken names at 390px, opens and closes the burger, and asserts the document stays at the viewport width with `scrollX === 0`.

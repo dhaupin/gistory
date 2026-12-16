@@ -130,7 +130,7 @@ Toggle ON flow:
 3. POST the subscription to the relay under this chain + deviceId.
 4. Store endpoint locally; mark the toggle on.
 
-OFF flow: unsubscribe from the relay, then locally. Degraded states (permission revoked from OS settings, SW updated away): the toggle re-checks `getSubscription()` on boot and repairs its on/off display; the server's 410-cleanup is the server-side mirror.
+OFF flow: unsubscribe from the relay, then locally. The teardown is endpoint-scoped: a quick disable/re-enable cannot unsubscribe or erase a subscription created while the DELETE was in flight. Degraded states (permission revoked from OS settings, SW updated away): the toggle re-checks `getSubscription()` on boot and repairs its on/off display; the server's 410-cleanup is the server-side mirror.
 
 Each phone needs this once. There is no fleet-wide admin surface — each device governs itself, same as sync enable today.
 

@@ -159,4 +159,7 @@ for (const [name, size] of Object.entries({ 'icon-512.png': 512, 'icon-192.png':
 }
 console.log('ink bbox:', inkBox)
 console.log('paths:', inkPaths.length, 'ink /', accentTracedList.length, 'accent | scale', SCALE.toFixed(5), 'origin', ox.toFixed(1), oy.toFixed(1))
+if (docsCopyArg) {
+  fs.copyFileSync(path.join(pubPath, 'apple-touch-icon.png'), path.join(path.dirname(docsCopyArg), 'apple-touch-icon.png'))
+}
 console.log('icon set written (svg + 4 png + brand-mark.json' + (docsCopyArg ? ' + docs copy' : '') + ')')

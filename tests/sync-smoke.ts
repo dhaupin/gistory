@@ -21,7 +21,7 @@ import {
   pairingTokenFromChain,
   decryptPayload,
 } from '../src/sync/agent'
-import { emptyDeleted, mergePayload, type SyncData, type SyncPayload } from '../src/sync/merge'
+import { emptyDeleted, mergePayload, syncFingerprint, type SyncData, type SyncPayload } from '../src/sync/merge'
 import {
   canonicalize,
   contentHash,
@@ -339,6 +339,21 @@ const base = (): SyncData => ({
   deleted: emptyDeleted(),
   view: emptyView(),
 })
+
+const fingerprintBase: SyncData = {
+  ...base(),
+  messages: { t1: [], t2: [] },
+  view: { a: { rank: 1 }, b: { rank: 2 } },
+}
+const fingerprintReordered: SyncData = {
+  ...fingerprintBase,
+  messages: { t2: [], t1: [] },
+  view: { b: { rank: 2 }, a: { rank: 1 } },
+}
+check(
+  'the sync fingerprint ignores object key insertion order',
+  syncFingerprint(fingerprintBase) === syncFingerprint(fingerprintReordered),
+)
 
 const newer = mergePayload(
   { ...base(), threads: [thread('t1', 100, 'old')] },
@@ -2954,6 +2969,10 @@ check(
   'no restore path can drop the write secret',
   !/ensureAgent\(key, chain\)/.test(appSource),
 )
+check(
+  'turning sync off removes this device\'s background wake target',
+  /handleDisableSync[\s\S]{0,700}unsubscribeBackground\(leavingChain, leavingDevice\)/.test(appSource),
+)
 
 // Saved {{variables}} ride the sync payload, so they must be in the
 // debounced-push scheduler's dependency list. A version that omitted them
@@ -3627,6 +3646,9 @@ check('the badge is strictly opt-in via the shared pref key',
   /KEY_NOTIFY === '1'/.test(swSource) || /KEY_NOTIFY\) === '1'/.test(swSource))
 check('the badge doubles as a deep link (notification click focuses/opens the app)',
   /notificationclick/.test(swSource))
+check('a notification click opens the app root, not sw.js#/',
+  /const APP_URL = new URL\('\/#\/', self\.location\.href\)\.href/.test(swSource) &&
+    /openWindow\(APP_URL\)/.test(swSource) && !/openWindow\('#\/'\)/.test(swSource))
 check('the opt-in count update never fires on the redirect path (it comes after the branch)',
   swSource.indexOf('notifyOpenPages(0)') < swSource.indexOf('showWakeNotice(newCount)'))
 check('a closed-tab wake keeps one quiet notice for Chrome userVisibleOnly',

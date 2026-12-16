@@ -673,3 +673,25 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 
 **Proof**
 - `sync:smoke` 543/543; `secrets-expiry` 13/13; full `test:ui` 463/463; `typecheck` all three configs; `lint` 0 errors (4 intentional react-refresh warnings); `ui:audit` 144 states / 0 findings; `build` + prerender 6/6 pages, 0 findings; `npm test` 80/80; `crashtest:run` 77 (0 exploited); `db:migrate:check` and `db:maintain:check` green.
+
+### 2026-12-14 (cont.) - wake deep links, object URLs, and docs asset audit
+
+**Findings**
+- A notification click fell back to `clients.openWindow('#/')`, which resolves against the worker script, so a closed-tab notice could open `/sw.js#/` instead of the app.
+- `syncFingerprint` serialized in object insertion order, so a semantically identical payload could look new and start an unnecessary push. The fingerprint now runs through `canonicalize` and a key-order test pins it.
+- `SharePage` built image blob URLs during render and revoked them in an effect keyed on the URL array. React StrictMode's simulated cleanup revokes those URLs once and remounts without recreating them, leaving a revealed image broken.
+- Turning sync off cleared the chain keys but left the relay wake row and browser push subscription in place, so a device with no passphrase could still be woken (and Chrome substitutes its generic notice).
+- The live docs site 404ed `apple-touch-icon.png` and `pagefind/pagefind.css`. The icon was generated into `public/` but not `docs/`; the stylesheet link was stale (the generated pagefind UI CSS has a different name). `check-docs.mjs` did not check layout assets at all, so both shipped.
+- `https://docs.creadev.org/cdn-cgi/l/email-protection` still 404s. It is Cloudflare's email-obfuscation artifact, not a repo reference; resolving it is an edge dashboard decision, not a docs edit.
+
+**Fixed**
+- `src/sw/sw.ts`: the notification-click fallback is the absolute `APP_URL` app root; an existing app client is still focused first.
+- `src/sync/merge.ts`: `syncFingerprint` canonicalizes before hashing; `tests/sync-smoke.ts` adds the key-order case and the wake/notification wiring checks.
+- `src/components/SharePage.tsx`: image object URLs are built in the reveal handler, held in a ref, and revoked on unmount; state only holds the strings the render reads.
+- `src/App.tsx` + `src/sync/bg-sync.ts`: `handleDisableSync` calls `unsubscribeBackground(chain, device)` before clearing the keys. The teardown only unsubscribes and clears the endpoint it started with, so a quick disable/re-enable cannot kill the new subscription.
+- Docs: removed the stale `pagefind/pagefind.css` link, copied `apple-touch-icon.png` into `docs/`, and taught `scripts/check-docs.mjs` to fail when a committed `relative_url` layout asset is missing (pagefind's generated tree is skipped). Negative-tested by removing the icon from a temp copy: the gate exits 1 with the exact file and line.
+- Docs kept in sync: `AGENTS.md` (wake teardown, object-URL gotcha, check-docs row), `docs/sync-and-security.md`, `labs/prd-sync.md`.
+
+**Proof**
+- `typecheck` (all three configs), `lint` (0 errors; 4 intentional react-refresh warnings), `sync:smoke` 546/546, `npm test` 80/80, `build` + prerender 6/6 pages / 0 audit findings, `check-docs` 19 pages PASS, and the asset-check negative test.
+- No feature was removed.

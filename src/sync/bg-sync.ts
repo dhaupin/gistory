@@ -107,7 +107,7 @@ export async function enableAndSubscribe(chainId: string, deviceId: string): Pro
   if (!registration) throw new Error('Service worker is not available yet')
 
   const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true, // Chrome hard-requires the flag; it is not a promise to show anything
+    userVisibleOnly: true, // Chrome hard-requires the flag; the worker keeps a quiet notice for it
     // Copy into an ArrayBuffer-backed view (TS 5.9's Uint8Array<ArrayBufferLike>
     // is not a BufferSource); the key is ~65 bytes.
     applicationServerKey: new Uint8Array(urlBase64ToUint8Array(config.publicKey)),
@@ -165,8 +165,10 @@ export async function clearWakeNotice(): Promise<void> {
 export async function unsubscribeBackground(chainId: string, deviceId: string): Promise<void> {
   const endpoint = getStoredEndpoint()
   const writeSecret = getStoredWriteSecret()
-  const registration = typeof navigator !== 'undefined'
-    ? await navigator.serviceWorker?.getRegistration()
+  // A teardown is best-effort end to end: a rejected registration lookup must
+  // not leave the caller with an unhandled rejection.
+  const registration = typeof navigator !== 'undefined' && navigator.serviceWorker
+    ? await navigator.serviceWorker.getRegistration().catch(() => null)
     : null
 
   if (endpoint && deviceId) {
@@ -183,11 +185,16 @@ export async function unsubscribeBackground(chainId: string, deviceId: string): 
 
   try {
     const sub = await registration?.pushManager.getSubscription()
-    await sub?.unsubscribe()
+    // Only the subscription this call is leaving; a re-subscribe that landed
+    // while the DELETE was in flight owns the new endpoint.
+    if (sub && endpoint && sub.endpoint === endpoint) await sub.unsubscribe()
   } catch {
     /* the row ages out via the relay's own failure pruning */
   }
-  setStoredEndpoint(null)
+  // Do not erase a subscription that was created while this teardown was in
+  // flight (disable then quickly re-enable). Only the endpoint we started with
+  // belongs to this call.
+  if (getStoredEndpoint() === endpoint) setStoredEndpoint(null)
   await clearWakeNotice()
 }
 

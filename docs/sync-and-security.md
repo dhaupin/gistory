@@ -59,7 +59,7 @@ sw: pull → decrypt → merge (shared IndexedDB)
     → BroadcastChannel-nudge any open tab → push merged state
 ```
 
-Rules that keep it safe and cheap: the wake never touches the push that spawned it (all failures swallowed), a per-chain fan budget skips rather than queues (the catch-up pull is what guarantees convergence), a 404/410 prunes the dead target on sight, and every successful wake stamps `last_seen` - the daily maintenance sweep drops targets nothing has confirmed alive in 30 days, while each app open re-posts the stored target so a well device self-heals from its own subscription.
+Rules that keep it safe and cheap: the wake never touches the push that spawned it (all failures swallowed), a per-chain fan budget skips rather than queues (the catch-up pull is what guarantees convergence), a 404/410 prunes the dead target on sight, and every successful wake stamps `last_seen` - the daily maintenance sweep drops targets nothing has confirmed alive in 30 days, while each app open re-posts the stored target so a well device self-heals from its own subscription. Turning sync off removes this device's wake target before its chain keys are cleared, so a device with no passphrase is not woken.
 
 Correctness never depends on the ping: it is pacing, not truth. Watermarks make sync converge regardless; devices that never subscribe (or anyone on iOS) keep the exact same behavior as before.
 

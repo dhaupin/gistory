@@ -45,6 +45,9 @@ const KEY_NOTIFY = 'gistory_notify_wake'
 const KEY_NOTIFY_LAST = 'gistory_notify_last'
 const KEY_NOTIFY_PENDING = 'gistory_notify_pending'
 const CHANNEL_NAME = 'gistory-sync'
+// `clients.openWindow()` resolves relative URLs against the worker script, so
+// a bare '#/' would open `/sw.js#/` instead of the app.
+const APP_URL = new URL('/#/', self.location.href).href
 
 /** The same snapshot read the page's App.snapshot() performs, from IDB. */
 function loadSnapshot(): SyncData {
@@ -375,7 +378,7 @@ swClick.addEventListener('notificationclick', (event) => {
           await (app as unknown as { focus?: () => Promise<unknown> }).focus?.()
           return
         }
-        await swGlobal.clients.openWindow('#/')
+        await swGlobal.clients.openWindow(APP_URL)
       } catch {
         /* nothing more to do */
       }

@@ -18,7 +18,7 @@
 
 import type { Message, MessagesByThread, Project, Thread } from '../lib/models'
 import { normalizeVariables, type Variables } from '../lib/variables'
-import { pickRecord } from './order'
+import { canonicalize, pickRecord } from './order'
 import { emptyView, mergeView, type ViewState } from './view-state'
 import {
   mergeSecretRegistrySnapshot,
@@ -357,7 +357,7 @@ export function mergePayload(
  * merge changed nothing" knowable without decrypting anyone else's payloads.
  */
 export function syncFingerprint(data: SyncData): string {
-  const canonical = JSON.stringify([
+  const canonical = canonicalize([
     data.threads ?? [],
     data.messages ?? {},
     data.projects ?? [],

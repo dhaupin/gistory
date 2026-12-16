@@ -43,6 +43,23 @@ function imageExtension(image: SecretImage): string {
   return 'png'
 }
 
+function imageObjectUrls(images: SecretImage[]): string[] {
+  if (typeof URL === 'undefined') return []
+  return images.map(image => {
+    try {
+      const part = image.bytes.buffer.slice(
+        image.bytes.byteOffset,
+        image.bytes.byteOffset + image.bytes.byteLength,
+      ) as ArrayBuffer
+      return URL.createObjectURL(new Blob([part], { type: image.mime }))
+    } catch {
+      // A refused object URL must not turn a successful reveal into an error:
+      // the secret is already claimed and gone from the relay.
+      return ''
+    }
+  })
+}
+
 export default function SharePage() {
   const parts = useMemo(() => {
     if (typeof window === 'undefined') return null
@@ -77,22 +94,16 @@ export default function SharePage() {
   const revealedRef = useRef(false)
   const claimId = useRef(newClaimId())
 
-  const imageUrls = useMemo(() => {
-    if (!payload || typeof URL === 'undefined') return []
-    return payload.images.map(image => {
-      const part = image.bytes.buffer.slice(
-        image.bytes.byteOffset,
-        image.bytes.byteOffset + image.bytes.byteLength,
-      ) as ArrayBuffer
-      return URL.createObjectURL(new Blob([part], { type: image.mime }))
-    })
-  }, [payload])
-
+  // Object URLs are built once, at reveal, and revoked on unmount. Creating
+  // them during render lets StrictMode's simulated cleanup revoke URLs that
+  // the remounted tree still renders.
+  const [imageUrls, setImageUrls] = useState<string[]>([])
+  const imageUrlsRef = useRef<string[]>([])
   useEffect(() => {
     return () => {
-      imageUrls.forEach(url => URL.revokeObjectURL(url))
+      imageUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
     }
-  }, [imageUrls])
+  }, [])
 
   useEffect(() => setNoIndexPage('One-time secret · Gistory'), [])
 
@@ -202,6 +213,10 @@ export default function SharePage() {
         password: password || undefined,
         claimId: claimId.current,
       })
+      const urls = imageObjectUrls(revealed.payload.images)
+      imageUrlsRef.current.forEach(url => URL.revokeObjectURL(url))
+      imageUrlsRef.current = urls
+      setImageUrls(urls)
       setPayload(revealed.payload)
       setRevealedAt(Date.now())
       revealedRef.current = true
@@ -408,7 +423,9 @@ export default function SharePage() {
               <div className="share-images">
                 {payload.images.map((image, index) => (
                   <figure key={`${image.name || 'image'}-${index}`} className="share-image">
-                    <img src={imageUrls[index]} alt={image.name || `Secret image ${index + 1}`} />
+                    {imageUrls[index]
+                      ? <img src={imageUrls[index]} alt={image.name || `Secret image ${index + 1}`} />
+                      : <span className="share-image-unavailable">This image could not be displayed here.</span>}
                     <figcaption>
                       <span>{image.name || `Image ${index + 1}`}</span>
                       <button

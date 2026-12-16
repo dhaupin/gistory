@@ -40,8 +40,10 @@ const NAV = `- title: Home
 function run(urlValue, { page = PAGE } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gistory-docs-'))
   fs.mkdirSync(path.join(dir, '_data'), { recursive: true })
+  fs.mkdirSync(path.join(dir, '_layouts'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'index.md'), page)
   fs.writeFileSync(path.join(dir, '_data', 'nav.yml'), NAV)
+  fs.writeFileSync(path.join(dir, '_layouts', 'default.html'), '<!doctype html><html><body>{{ content }}</body></html>')
   fs.writeFileSync(path.join(dir, 'freestruct.config.yml'), `site:\n  name: Gistory Docs\n  url: ${urlValue}\nbasePath: /gistory\noutputDir: _site\n`)
   const res = spawnSync(process.execPath, [gate, '--docs', dir], { encoding: 'utf8' })
   fs.rmSync(dir, { recursive: true, force: true })

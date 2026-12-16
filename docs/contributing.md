@@ -23,7 +23,7 @@ Gistory is developed in the open at [dhaupin/gistory](https://github.com/dhaupin
 | Database | `bun run db:migrate:check` / `bun run db:maintain:check` | Migrations and maintenance SQL self-verify on fixture databases. |
 | UI test rig | `bun run test:ui` / `bun run ui:audit` | Headless browser flows + per-route audits (contrast, targets, overflow). |
 | Crashtest | `bun run crashtest:run` | Red-team pack against the relay (committed ledger is the gate). |
-| Docs | `npm run lint:docs` | Every page's frontmatter + nav↔permalink + internal links. |
+| Docs | `npm run lint:docs` | Every page's frontmatter + nav↔permalink + internal links + one h1 + committed layout assets. |
 | Baked tree | `npm run audit:html` | Poststruct's audit of the prerendered pages and the docs source, after `npm run build`. |
 
 CI runs this set on every push: birth and transport checks, typecheck, the full lint chain, the ship-lane and pin batteries, sync and secrets smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The Node battery (`npm test`) and the browser suites are local gates; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine).

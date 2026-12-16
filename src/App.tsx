@@ -63,7 +63,7 @@ import { parseSort, toSortParam, type SortState } from './ui/sort'
 // Exported from src/sync/identity.ts since rollout step 3 — the background-sync
 // plumbing needs the same base, and duplicating the env read invites drift.
 import { SYNC_BASE } from './sync/identity'
-import { clearWakeNotice, revalidateWakeTarget } from './sync/bg-sync'
+import { clearWakeNotice, revalidateWakeTarget, unsubscribeBackground } from './sync/bg-sync'
 
 const DELETED_KEY = 'gistory_deleted'
 
@@ -558,6 +558,15 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   }
 
   const handleDisableSync = async () => {
+    // The wake target belongs to the chain this device is leaving. Remove it
+    // before the keys are cleared: `unsubscribeBackground` reads the write
+    // secret synchronously, and a leftover target would keep waking a device
+    // with no passphrase (Chrome then substitutes its generic notice).
+    const leavingChain = chainId || stGetString('gistory_chain_id')
+    const leavingDevice = myDeviceId || stGetString('gistory_device_id')
+    if (leavingChain && leavingDevice) {
+      void unsubscribeBackground(leavingChain, leavingDevice)
+    }
     syncAgentRef.current = null
     setMyDeviceId(null)
     stSetString('gistory_sync_key', null)
