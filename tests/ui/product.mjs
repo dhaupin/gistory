@@ -250,4 +250,45 @@ export default async function run({ check, eq, baseUrl, browser }) {
 
     await page.close()
   }
+
+  // --- 6. Active sync fits a phone header and settings row -----------------
+  {
+    const syncSeed = {
+      ...SEED,
+      gistory_sync_key: 'correct horse battery staple',
+      gistory_write_secret: 'abc123',
+      gistory_chain_id: 'chain-test-0123456789abcdef0123456789abcdef',
+      gistory_onboarded: '1',
+    }
+    const page = await openPage(browser, { url: baseUrl + '#/settings', seed: syncSeed, width: 390, height: 1000 })
+    await settle(page, 500)
+    const overflow = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }))
+    check('active sync: phone header does not overflow', overflow.scrollW <= overflow.clientW + 1, JSON.stringify(overflow))
+    check(
+      'active sync: the chip keeps its icon but drops its text on a phone',
+      await page.$eval('.sync-chip', (el) => ({
+        textHidden: getComputedStyle(el.querySelector('span')).display === 'none',
+        hasLabel: el.getAttribute('aria-label')?.includes('Sync status'),
+      })).then((v) => v.textHidden && v.hasLabel),
+    )
+    await clickByText(page, 'button', 'Sync')
+    await settle(page, 500)
+    const row = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('.sync-actions button')]
+      return {
+        heights: buttons.map((b) => Math.round(b.getBoundingClientRect().height)),
+        nowrap: buttons.every((b) => getComputedStyle(b).whiteSpace === 'nowrap'),
+        helpWidth: Math.round(document.querySelector('.bg-sync-row .help-text')?.getBoundingClientRect().width || 0),
+        toggleLabel: document.querySelector('.bg-sync-row .toggle')?.getAttribute('aria-label'),
+      }
+    })
+    check('active sync: the three actions stay one line high', row.heights.every((h) => h <= 36), JSON.stringify(row))
+    check('active sync: action labels do not wrap', row.nowrap, JSON.stringify(row))
+    check('active sync: background help uses the full row width', row.helpWidth > 200, JSON.stringify(row))
+    check('active sync: the background toggle has an accessible name', Boolean(row.toggleLabel), JSON.stringify(row))
+    await page.close()
+  }
 }

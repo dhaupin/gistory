@@ -1911,6 +1911,14 @@ check(
     settingsSource.includes('aria-label="Copy pairing code"'),
 )
 
+check(
+  'the sync fields are named and their placeholders fit a phone',
+  settingsSource.includes('aria-label="Pairing code"') &&
+    settingsSource.includes('aria-label="Sync passphrase"') &&
+    settingsSource.includes('placeholder="Sync passphrase"') &&
+    !settingsSource.includes('Choose a sync passphrase'),
+)
+
 const appPushSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
 check(
   'the App push path consults the out-of-key pause',

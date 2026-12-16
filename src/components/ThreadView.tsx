@@ -513,7 +513,11 @@ export default function ThreadView({
               className="input-name"
               value={threadName}
               onChange={e => setThreadName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleSaveThread()}
+              onKeyDown={e => {
+                if (e.key === 'Enter') handleSaveThread()
+                if (e.key === 'Escape') { setEditingThread(false); setThreadName(thread.name) }
+              }}
+              aria-label="Thread name"
               autoFocus
             />
             <button className="btn btn-primary btn-small" onClick={handleSaveThread}>Save</button>
@@ -660,6 +664,7 @@ export default function ThreadView({
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && e.ctrlKey && handleAdd()}
+          aria-label="New message"
         />
         {pendingImgs.length > 0 && (
           <div className="att-strip att-strip-composer">
@@ -803,6 +808,10 @@ export default function ThreadView({
                     value={editText}
                     onChange={e => setEditText(e.target.value)}
                     ref={editAreaRef}
+                    onKeyDown={e => {
+                      if (e.key === 'Escape') { e.stopPropagation(); setEditingMsg(null); setEditText('') }
+                    }}
+                    aria-label="Edit message"
                     autoFocus
                   />
                   <div className="message-actions">
@@ -849,6 +858,7 @@ export default function ThreadView({
                           type="button"
                           className="secret-badge"
                           onClick={() => onOpenSecrets(thread.id, msg.id)}
+                          aria-label={`${msgSecrets.length} secret${msgSecrets.length === 1 ? '' : 's'} from this message`}
                           title={`${msgSecrets.length} secret${msgSecrets.length === 1 ? '' : 's'} from this message`}
                         >
                           <Share2 size={12} aria-hidden="true" /> {msgSecrets.length}

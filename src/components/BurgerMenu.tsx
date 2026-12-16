@@ -1,5 +1,5 @@
 // BurgerMenu - sidebar with threads/projects
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2 } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
@@ -71,6 +71,18 @@ export default function BurgerMenu({
   const [editingProject, setEditingProject] = useState<{id: string, name: string} | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
+
+  // Escape closes the sidebar, but only after an open menu or dialog has had
+  // its own chance to consume it. The inline create forms stop propagation.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (document.querySelector('.action-menu-dropdown, .modal-overlay')) return
+      onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   // Sort threads globally (must declare before getThreadsInProject usage)
   const sortedThreads = sortThreads(
@@ -214,7 +226,11 @@ export default function BurgerMenu({
             className="input-name"
             value={editingThread.name}
             onChange={e => setEditingThread({ ...editingThread, name: e.target.value })}
-            onKeyDown={e => e.key === 'Enter' && handleSaveRename()}
+            onKeyDown={e => {
+              if (e.key === 'Enter') handleSaveRename()
+              if (e.key === 'Escape') { e.stopPropagation(); setEditingThread(null) }
+            }}
+            aria-label="Thread name"
             autoFocus
           />
           <button className="btn btn-primary btn-small" onClick={handleSaveRename}>Save</button>
@@ -276,7 +292,7 @@ export default function BurgerMenu({
                   if (e.key === 'Enter') handleCreateThread()
                   // This form has no Cancel button, so Escape is the only way
                   // out without creating anything.
-                  if (e.key === 'Escape') { setShowNewThread(false); setNewThreadName('') }
+                  if (e.key === 'Escape') { e.stopPropagation(); setShowNewThread(false); setNewThreadName('') }
                 }}
                 autoFocus
               />
@@ -302,7 +318,7 @@ export default function BurgerMenu({
                 onChange={e => setNewProjectName(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') handleCreateProject()
-                  if (e.key === 'Escape') { setShowNewProject(false); setNewProjectName('') }
+                  if (e.key === 'Escape') { e.stopPropagation(); setShowNewProject(false); setNewProjectName('') }
                 }}
                 autoFocus
               />
@@ -339,7 +355,11 @@ export default function BurgerMenu({
                     className="input-name"
                     value={editingProject.name}
                     onChange={e => setEditingProject({ ...editingProject, name: e.target.value })}
-                    onKeyDown={e => e.key === 'Enter' && handleSaveProjectRename()}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleSaveProjectRename()
+                      if (e.key === 'Escape') { e.stopPropagation(); setEditingProject(null) }
+                    }}
+                    aria-label="Project name"
                     autoFocus
                   />
                   <button className="btn btn-primary btn-small" onClick={handleSaveProjectRename}>Save</button>
@@ -355,9 +375,11 @@ export default function BurgerMenu({
                   >
                     {groupCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                   </button>
-                  <div
+                  <button
+                    type="button"
                     className="project-label"
-                    onClick={() => onSelect(projThreads[0]?.id || '')}
+                    onClick={() => onSelect(projThreads[0].id)}
+                    disabled={!projThreads.length}
                   >
                     {project.pinned && <Pin size={12} className="pin-indicator" aria-hidden="true" />}
                     {project.name} ({projThreads.length})
@@ -365,9 +387,9 @@ export default function BurgerMenu({
                         even when the group is sorted away from the top. */}
                     {(() => {
                       const n = projThreads.filter(t => t.pinned).length
-                      return n > 0 ? <span className="pin-badge">📌 {n}</span> : null
+                      return n > 0 ? <span className="pin-badge"><Pin size={10} aria-hidden="true" /> {n}</span> : null
                     })()}
-                  </div>
+                  </button>
                   {(onRenameProject || onDeleteProject || onTogglePinProject) && (
                     <ActionMenu items={buildProjectMenuItems(project)} />
                   )}
@@ -397,7 +419,7 @@ export default function BurgerMenu({
               <div className="project-label project-label-dim">Unassigned ({unassigned.length})
                 {(() => {
                   const n = unassigned.filter(t => t.pinned).length
-                  return n > 0 ? <span className="pin-badge">📌 {n}</span> : null
+                  return n > 0 ? <span className="pin-badge"><Pin size={10} aria-hidden="true" /> {n}</span> : null
                 })()}
               </div>
             </div>

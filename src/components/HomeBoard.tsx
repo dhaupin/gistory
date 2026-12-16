@@ -197,6 +197,7 @@ export default function HomeBoard({
           if (e.key === 'Enter') saveRename()
           if (e.key === 'Escape') setEditing(null)
         }}
+        aria-label={editing?.type === 'project' ? 'Project name' : 'Thread name'}
         autoFocus
       />
       <button className="btn btn-primary btn-small" onClick={saveRename}>Save</button>
@@ -261,6 +262,7 @@ export default function HomeBoard({
             className="input"
             autoFocus
             placeholder="Thread name..."
+            aria-label="New thread name"
             value={newThreadName}
             onChange={e => setNewThreadName(e.target.value)}
             onKeyDown={e => {
@@ -282,6 +284,7 @@ export default function HomeBoard({
             className="input"
             autoFocus
             placeholder="Project name..."
+            aria-label="New project name"
             value={newProjectName}
             onChange={e => setNewProjectName(e.target.value)}
             onKeyDown={e => {
@@ -380,7 +383,7 @@ export default function HomeBoard({
             >
               {projectsCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
             </button>
-            <h3>Projects{pinnedProjectCount > 0 && <span className="pin-badge">📌 {pinnedProjectCount}</span>}</h3>
+            <h3>Projects{pinnedProjectCount > 0 && <span className="pin-badge"><Pin size={10} aria-hidden="true" /> {pinnedProjectCount}</span>}</h3>
           </div>
         {!projectsCollapsed && (
           visibleProjects.length === 0 ? (

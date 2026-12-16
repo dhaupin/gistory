@@ -245,7 +245,22 @@ body {
 }
 
 .project-label-row .project-label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
+}
+
+.project-label-row .project-label:disabled {
+  cursor: default;
 }
 
 .project-label-row .project-label:hover {
@@ -507,6 +522,16 @@ textarea::placeholder {
   align-items: center;
   justify-content: space-between;
   position: relative;
+}
+
+/* Title, stamp, and thread controls share one wrapping line; the separate
+   metadata row (tags + rating) stays at the right on desktop and drops below
+   the controls on a phone. */
+.thread-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .thread-title {
@@ -1815,11 +1840,17 @@ textarea::placeholder {
   padding-top: 0.9rem;
   border-top: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   align-items: flex-start;
 }
+.bg-sync-row > .help-text,
+.bg-sync-row > .sync-error {
+  flex: 1 1 100%;
+}
 .bg-sync-text {
-  flex: 1 1 auto;
+  flex: 1 1 200px;
+  min-width: 0;
 }
 .bg-sync-text h3 {
   margin: 0 0 0.25rem 0;
@@ -2589,6 +2620,9 @@ textarea::placeholder {
   font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
 }
 
 .unpin-all {
@@ -2605,6 +2639,88 @@ textarea::placeholder {
 /* The full label does not fit the mobile header next to the sort select;
    icon + count carry the meaning, the aria-label carries the words. */
 @media (max-width: 640px) {
+  /* A thread row is name + timestamp/tags in one flex line on desktop. At
+     390px the meta cluster keeps its width and the name collapses to one
+     character per line, so give each half its own row. */
+  .home-board .thread-link {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 0.2rem;
+  }
+
+  .home-board .thread-name,
+  .home-board .thread-meta {
+    flex: 1 1 100%;
+  }
+
+  .home-board .thread-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  /* Five message actions cannot share a row with the stamp at phone width.
+     Without this the action group shrinks to one button wide and stacks
+     vertically, making every card several rows taller than its content. */
+  .message-head {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+
+  .message-head .message-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+  /* Three sync actions share one phone row; trim the padding and keep each
+     label on one line instead of wrapping into a tall button. */
+  .sync-actions {
+    gap: 0.375rem;
+  }
+
+  .sync-actions .btn {
+    flex: 1 1 0;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  /* With a sync chip in the header, the full action row is wider than a
+     phone. Keep the chip's status icon and move its label into the aria-label,
+     and trim the gaps/search a little so the row still fits 390px. */
+  .header-actions {
+    gap: 0.375rem;
+  }
+
+  .sync-chip {
+    padding: 0.25rem 0.4rem;
+  }
+
+  .sync-chip span {
+    display: none;
+  }
+
+  .search-input {
+    width: 88px;
+  }
+
+  /* On a phone the metadata column beside the title squeezes both. Let the
+     title row use the full width and put tags/rating underneath it. */
+  .thread-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .thread-header .thread-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
   .unpin-all-label {
     display: none;
   }
@@ -3481,6 +3597,20 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  /* The name + thread select pair cannot share a phone row: the select's
+     option text was clipped to "Thread: Refactor t...". Stack the pair and
+     leave the value + Add row inline. */
+  .variables-add .form-inline:first-child {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .variables-add .form-inline:first-child .sort-select {
+    width: 100%;
+  }
 }
 
 /* --- Message image attachments (2026-10-25) --------------------------------

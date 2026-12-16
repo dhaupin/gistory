@@ -64,6 +64,8 @@ export default async function run({ check, baseUrl, browser }) {
   )
   const status = await importer.$eval('.import-status', (el) => el.textContent.trim())
   check('import reports success', /^Imported /i.test(status), status)
+  const pickerValue = await importer.$eval('.file-input input[type=file]', (el) => el.value)
+  check('import clears the file picker so the same file can be chosen again', pickerValue === '', pickerValue)
   // The status line names the format and both counts — the counts guard the
   // merge-by-id behaviour, the label guards format sniffing.
   check(

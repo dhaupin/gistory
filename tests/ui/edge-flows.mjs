@@ -135,10 +135,35 @@ export default async function run({ check, eq, baseUrl, browser }) {
     // (t1 and t3 both live in project p1).
     await clickSelector(page, '.btn-burger')
     await settle(page, 300)
-    const labels = await page.$$eval('.project-label', els => els.map(el => el.textContent))
-    check('E: sidebar group badge counts pinned threads', (labels.find(l => l.startsWith('Gistory')) || '').includes('📌 2'), labels.join(' | '))
-    await clickSelector(page, '.sidebar .btn-icon[aria-label="Close menu"]')
-    await settle(page, 200)
+    const labels = await page.$$eval('.project-label', els => els.map(el => ({
+      text: el.textContent,
+      badge: el.querySelector('.pin-badge')?.textContent?.trim() || '',
+      icon: !!el.querySelector('.pin-badge svg'),
+    })))
+    const gistoryLabel = labels.find(label => label.text.startsWith('Gistory'))
+    check(
+      'E: sidebar group badge counts pinned threads with an icon',
+      !!gistoryLabel && gistoryLabel.badge === '2' && gistoryLabel.icon,
+      JSON.stringify(labels),
+    )
+    const emptyProjectDisabled = await page.$$eval('.project-label', els => {
+      const el = els.find(e => e.textContent.startsWith('Empty project'))
+      return el ? el.disabled === true : null
+    })
+    check('E: an empty project label is disabled, not a dead click', emptyProjectDisabled === true, String(emptyProjectDisabled))
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll('.project-label')].find(e => e.textContent.startsWith('Gistory'))
+      el?.focus()
+    })
+    await page.keyboard.press('Enter')
+    await settle(page, 350)
+    const keyboardHash = await page.evaluate(() => window.location.hash)
+    check('E: a sidebar project label opens its first thread from the keyboard', keyboardHash === '#/t1' || keyboardHash === '#/t3', keyboardHash)
+    await page.evaluate(() => {
+      document.querySelector('.sidebar .btn-icon[aria-label="Close menu"]')?.click()
+      window.location.hash = '#/'
+    })
+    await settle(page, 300)
 
     // Unpinning is bulk: every pin of the kind clears in one click.
     await page.click('.unpin-all')
@@ -213,6 +238,56 @@ export default async function run({ check, eq, baseUrl, browser }) {
       'created 2023-11-14 23:23',
     )
     await page.close()
+  }
+
+  // --- I. Phone layout: thread rows and message actions -----------------------
+  {
+    const page = await openPage(browser, { url: baseUrl + '#/', seed: SEED, width: 390, height: 844 })
+    await settle(page, 300)
+    const row = await page.evaluate(() => {
+      const item = [...document.querySelectorAll('.home-board .thread-item')].find(el =>
+        el.textContent.includes('A deliberately very long thread name'),
+      )
+      const name = item?.querySelector('.thread-name')
+      const meta = item?.querySelector('.thread-meta')
+      const nr = name?.getBoundingClientRect()
+      const mr = meta?.getBoundingClientRect()
+      return nr && mr
+        ? { nameWidth: nr.width, nameHeight: nr.height, nameBottom: nr.bottom, metaTop: mr.top }
+        : null
+    })
+    check(
+      'I: a long thread name gets the full row on a phone',
+      !!row && row.nameWidth > 150,
+      JSON.stringify(row),
+    )
+    check(
+      'I: the thread stamp moves below the name instead of squeezing it',
+      !!row && row.metaTop >= row.nameBottom - 1,
+      JSON.stringify(row),
+    )
+    await page.close()
+
+    const threadPage = await openPage(browser, { url: baseUrl + '#/t1', seed: SEED, width: 390, height: 844 })
+    await settle(threadPage, 300)
+    const actions = await threadPage.evaluate(() => {
+      const group = document.querySelector('.message-head .message-actions')
+      if (!group) return null
+      const buttons = [...group.querySelectorAll('button')]
+      const tops = buttons.map(button => Math.round(button.getBoundingClientRect().top))
+      return {
+        width: group.getBoundingClientRect().width,
+        height: group.getBoundingClientRect().height,
+        buttons: buttons.length,
+        rows: new Set(tops).size,
+      }
+    })
+    check(
+      'I: message actions stay on one row on a phone',
+      !!actions && actions.buttons >= 4 && actions.rows === 1 && actions.width > 150,
+      JSON.stringify(actions),
+    )
+    await threadPage.close()
   }
 
   // --- H. Header: icon-only Projects button + clickable logo -------------------

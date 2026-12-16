@@ -55,9 +55,15 @@ export default async function run({ check, baseUrl, browser }) {
 
   // --- 3. Drawer opens on the burger ----------------------------------------
   check('drawer starts closed', (await hasClass(page, '.nav-sidebar', 'open')) === false)
+  check('closed drawer is inert (its links cannot take focus)',
+    (await page.$eval('.nav-sidebar', (el) => el.inert)) === true)
   await clickSelector(page, '.nav-burger')
   await settle(page, 300)
   check('burger opens the drawer', (await hasClass(page, '.nav-sidebar', 'open')) === true)
+  check('open drawer is not inert',
+    (await page.$eval('.nav-sidebar', (el) => el.inert)) === false)
+  check('opening moves focus to the first drawer link',
+    (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Home')
   check('overlay opens with it', (await hasClass(page, '.nav-overlay', 'open')) === true)
   check('burger reports aria-expanded=true',
     (await page.$eval('.nav-burger', (el) => el.getAttribute('aria-expanded'))) === 'true')
@@ -72,6 +78,8 @@ export default async function run({ check, baseUrl, browser }) {
   await page.keyboard.press('Escape')
   await settle(page, 300)
   check('Escape closes the drawer', (await hasClass(page, '.nav-sidebar', 'open')) === false)
+  check('Escape returns focus to the burger',
+    (await page.evaluate(() => document.activeElement?.classList.contains('nav-burger'))) === true)
 
   // --- 6. The overlay dismisses it -----------------------------------------
   await clickSelector(page, '.nav-burger')

@@ -683,6 +683,13 @@ curl -s http://localhost:5173/src/components/BurgerMenu.tsx | grep -c aria-label
 
 If that disagrees with the file on disk, restart the managed preview; a plain `?t=<ts>` URL always re-transforms, so comparing the two isolates the cause.
 
+### UI conventions the gates pin
+
+- **The phone header is a budget.** At 640px and below the sync chip keeps its status icon and hides its text; the words stay in `aria-label`. The action gap tightens and the search is 88px. Adding another header control means re-running the active-sync case in `tests/ui/product.mjs`, not just the audit (the audit seeds no sync chain).
+- **An off-screen drawer must be inert.** A CSS-transformed drawer stays in the tab order. `SiteNav` sets `inert` while closed, focuses its first link after the slide, and returns focus to the burger; the in-app sidebar closes on Escape unless an action menu or dialog is open. Escape inside an inline create/rename form calls `stopPropagation` so it cancels the field, not the drawer.
+- **Every rename/edit control has a name and an Escape path.** `aria-label` is not optional because the form may be the only thing on screen; Escape restores the old value. The static audit never opens these forms, so the interaction suite owns them.
+- **A visible label is not always an accessible name.** The project label became a real `<button>`; its 32px minimum height is what keeps it a valid touch target. A chip that hides its text on mobile must keep that text in `aria-label`.
+
 ## Releasing gistory-sync
 
 The package version is the release: `package.json` version + a `CHANGELOG.md` section (Keep a Changelog) ride in the SAME commit, then `npm version patch|minor|major && git push --follow-tags` fires both tag workflows. Rules worth keeping:

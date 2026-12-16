@@ -10,7 +10,7 @@
 // Values are stored plain and ride the same encrypted sync as everything
 // else; the relay sees only ciphertext, as always.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Edit, Plus, Trash2, X, Check } from 'lucide-react'
 import ConfirmDialog from './ConfirmDialog'
 import { GLOBAL_SCOPE, groupVariables, liveVariables, type Variables } from '../lib/variables'
@@ -59,6 +59,15 @@ export default function VariablesManager({
     return list.sort((a, b) => (a.scope === GLOBAL_SCOPE ? -1 : b.scope === GLOBAL_SCOPE ? 1 : 0))
   }, [variables])
 
+  useEffect(() => {
+    if (!open || deleteConfirm) return
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handleEsc)
+    return () => document.removeEventListener('keydown', handleEsc)
+  }, [open, deleteConfirm, onClose])
+
   if (!open) return null
 
   // No submit lock here, unlike the transient create-forms in the menu: this
@@ -85,9 +94,15 @@ export default function VariablesManager({
       onClick={onClose}
       onKeyDown={e => { if (e.key === 'Escape') onClose() }}
     >
-      <div className="modal variables-modal" onClick={e => e.stopPropagation()}>
+      <div
+        className="modal variables-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="variables-title"
+        onClick={e => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3>Variables</h3>
+          <h3 id="variables-title">Variables</h3>
           <button className="close-btn" onClick={onClose} aria-label="Close variables">
             <X size={18} />
           </button>

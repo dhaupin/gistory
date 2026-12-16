@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): audit pass - phone sync header, drawers, and form labels
+
+- **A sync-enabled header fits a phone.** The full `Sync issue` chip plus Projects, Search, theme, and burger overflowed a 390px viewport to 452px. At 640px and below the chip keeps its status icon and moves its label into the existing `aria-label`, the action gap tightens, and the search field trims to 88px. `product` now seeds an active sync chain and checks the header does not overflow, the chip text is hidden, and the chip still has an accessible name.
+- **Active sync settings fit a phone.** The three sync actions wrapped into two-line buttons; they now share one row at 33px with `white-space: nowrap`. The background-sync help text was a third flex child squeezed into a 78px column; it now takes the full row below the text/toggle pair, and the toggle is beside the text at 390px.
+- **The background-sync toggle has a name.** It was an icon-only button with `aria-pressed` but no accessible name; it now names the action ("Turn on/off background sync").
+- **Public and in-app drawers are keyboard complete.** The public nav drawer is `inert` while closed, focuses its first link after the slide, and returns focus to the burger on close. The in-app sidebar closes on Escape, but only after an open action menu or dialog has had its chance; its inline create/rename forms stop propagation so Escape cancels the field instead of the whole sidebar.
+- **Every rename and edit form can be cancelled and named.** Thread, project, and sidebar rename fields now have `aria-label`s and Escape-to-cancel (restoring the old value); the message editor and composer are labelled and Escape leaves the editor. The sidebar project label became a real button with a 32px target, and an empty project label is disabled instead of a dead click.
+- **The secrets password editor closes with Escape.** It autofocuses an input inside the modal, so the overlay's key handler never saw the key; a document listener now closes it unless a save is in flight.
+- **The message secret badge has a name.** Its count is now in `aria-label`, not only the tooltip.
+- **The same export file can be imported twice.** The file picker is cleared before the async read, so a failed import can be retried with the same file; `export-import` asserts the reset.
+- **Phone layouts stop squeezing content.** The home thread row puts the name on its own line and the stamp/tags below; message actions get a full row instead of stacking vertically; the thread header stacks its title and metadata; the variables add form stacks its name/thread pair; the lander headline keeps its space before the break.
+
 ### Fixed (2026-12-14): secrets desk layout and out-of-key writes
 
 - **A secret row no longer overflows its card.** `.secret-row` is a grid item with default `min-width: auto`, so a long label or user-agent string made the row wider than the card and pushed its actions off the edge. `min-width: 0` lets the text column shrink; `tests/ui/secrets-expiry.mjs` now checks the row inside its card at desktop and phone widths and checks the document has no horizontal overflow.

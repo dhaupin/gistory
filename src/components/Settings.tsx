@@ -272,6 +272,7 @@ function SyncSettings(props: SettingsProps) {
                 className="input"
                 type="text"
                 placeholder="Pairing code (GS1-…)"
+                aria-label="Pairing code"
                 value={tokenInput}
                 onChange={e => setTokenInput(e.target.value)}
               />
@@ -283,7 +284,8 @@ function SyncSettings(props: SettingsProps) {
               <input
                 className="input"
                 type={showKey ? 'text' : 'password'}
-                placeholder={mode === 'create' ? 'Choose a sync passphrase' : 'Enter the sync passphrase'}
+                placeholder="Sync passphrase"
+                aria-label="Sync passphrase"
                 value={keyInput}
                 onChange={e => setKeyInput(e.target.value)}
                 onKeyDown={e => {
@@ -479,6 +481,7 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
           className={`toggle ${on ? 'on' : ''}`}
           onClick={() => void handleToggle()}
           disabled={busy || configured === false}
+          aria-label={on ? 'Turn off background sync' : 'Turn on background sync'}
           aria-pressed={on}
           title={configured === false ? 'Background sync is not configured on this server yet' : undefined}
         >
@@ -512,6 +515,14 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
 
 function PairingModal(props: { token: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
+
+  // The trigger that opened this dialog is still focused, so a keydown on the
+  // overlay alone would miss Escape. Listen on the document while it is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [props.onClose])
 
   const handleCopy = () => {
     void copyText(props.token).then(ok => {
@@ -730,6 +741,10 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    // Clear the picker now, not after the async read: choosing the same file
+    // again is a no-op for the browser unless the input's value changes, so a
+    // failed import could otherwise not be retried without picking another file.
+    e.target.value = ''
     
     try {
       const text = await file.text()

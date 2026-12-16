@@ -171,7 +171,7 @@ export default function Lander() {
       <section className="lander-hero" id="main-content" tabIndex={-1}>
         <p className="lander-kicker">Your prompts, remembered</p>
         <h1 className="lander-headline">
-          Every prompt you write,<br />kept, found, and <em>filled in</em>.
+          Every prompt you write, <br />kept, found, and <em>filled in</em>.
         </h1>
         <p className="lander-sub">
           Gistory is a personal prompt manager and AI prompt library. Write a prompt

@@ -14,7 +14,7 @@
 // over a dimming overlay, Escape to dismiss. Mirrors coreforge's site nav canon
 // (the family's mobile-nav receipt).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type NavItem = { label: string; href: string; external?: boolean }
 
@@ -31,12 +31,33 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function SiteNav() {
   const [open, setOpen] = useState(false)
+  const burgerRef = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const firstLinkRef = useRef<HTMLAnchorElement>(null)
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+
+  // A transformed-off-screen drawer is still in the tab order. Make it inert
+  // while closed, and move focus into it on open / back to the burger on close.
+  useEffect(() => {
+    const sidebar = sidebarRef.current
+    if (!sidebar) return
+    const hadFocus = sidebar.contains(document.activeElement)
+    sidebar.inert = !open
+    if (!open) {
+      if (hadFocus) burgerRef.current?.focus()
+      return
+    }
+    // The drawer is visibility:hidden until its open transition starts, and a
+    // hidden element cannot take focus. Focus once the 220ms slide has landed;
+    // closing before that clears the timer.
+    const timer = window.setTimeout(() => firstLinkRef.current?.focus(), 250)
+    return () => window.clearTimeout(timer)
   }, [open])
 
   return (
@@ -61,6 +82,7 @@ export default function SiteNav() {
           </nav>
           <button
             type="button"
+            ref={burgerRef}
             className="nav-burger"
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
@@ -76,12 +98,13 @@ export default function SiteNav() {
       </header>
 
       <div className={'nav-overlay' + (open ? ' open' : '')} onClick={() => setOpen(false)} aria-hidden="true" />
-      <aside className={'nav-sidebar' + (open ? ' open' : '')} aria-hidden={!open}>
+      <aside ref={sidebarRef} className={'nav-sidebar' + (open ? ' open' : '')} aria-hidden={!open}>
         <div className="nav-sidebar-title">Menu</div>
         <ul className="nav-sidebar-nav">
-          {NAV_ITEMS.map(item => (
+          {NAV_ITEMS.map((item, index) => (
             <li key={item.label}>
               <a
+                ref={index === 0 ? firstLinkRef : undefined}
                 href={item.href}
                 onClick={() => setOpen(false)}
                 target={item.external ? '_blank' : undefined}

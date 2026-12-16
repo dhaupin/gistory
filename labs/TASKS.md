@@ -15,6 +15,19 @@ Conventions
 
 ## Now
 
+**UI audit + mobile hardening (2026-12-14)**: a live pass over the phone header, drawers, and the forms the static audit cannot reach. No feature cuts.
+[x] **Sync-enabled header fits 390px.** The full chip plus four actions was 452px wide. At <=640px the chip is icon-only (label stays in `aria-label`), gaps tighten, and the search is 88px. `product` seeds an active chain and pins no document overflow, the hidden chip text, and the chip's accessible name.
+[x] **Active sync settings fit a phone.** The three sync actions are one 33px row with `nowrap`; background help is full-width below the text/toggle pair; the toggle is beside the text. `product` pins all three.
+[x] **Background-sync toggle is named.** It had `aria-pressed` but no accessible name; it now names on/off.
+[x] **Public and in-app drawers are keyboard complete.** Public drawer is `inert` while closed, focuses its first link after the slide, and returns focus to the burger. In-app sidebar closes on Escape unless an action menu/dialog is open; inline create/rename forms stop propagation so Escape cancels the field.
+[x] **Rename/edit forms are labelled and cancellable.** Thread, project, and sidebar rename fields have `aria-label`s and Escape-to-cancel; composer and message editor are labelled; message editor Escape leaves edit mode. Sidebar project label is a real button with a 32px target; an empty project is disabled.
+[x] **Secrets password modal closes on Escape.** Document listener because autofocus is inside the modal.
+[x] **Message secret badge has an accessible name.**
+[x] **Export picker can re-import the same file.** Cleared before the async read; `export-import` pins it.
+[x] **Phone layout squeeze fixes.** Home thread name/stamp split, message actions full row, thread header stacks, variables add form stacks, lander headline spacing.
+Tests: `test:ui` 416 checks / 18 suites, `ui:audit` 144 states / 0 findings, `sync:smoke` 534, typecheck, lint, build + prerender audit. The audit initially found 60 touch-target rows from the new project-label button; `min-height: 32px` cleared them.
+
+
 **Secrets desk + out-of-key hardening (2026-12-14)**: a live pass over the secrets desk and the sync join path found four fixes, none of them feature cuts.
 [x] **A secret row stays inside its card.** `.secret-row` is a grid item with default `min-width: auto`; a long label or user-agent string made the row 863px wide inside a 768px card and pushed the actions off the edge. `min-width: 0` lets the text column shrink, and `tests/ui/secrets-expiry.mjs` now pins the row inside its card at 800px and 390px with no horizontal document overflow.
 [x] **Success notices are not errors.** The desk used one red alert treatment for every notice, so "Moved 1 secret..." and "Link code ready..." read as failures. `deskNoticeBad` selects `.secrets-inline.ok` plus `role="status"` for success, keeps `.bad` plus `role="alert"` for failures, and a UI test pins the link-code notice.

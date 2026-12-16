@@ -83,7 +83,11 @@ export default function ProjectDetail({
               className="input-name"
               value={newName}
               onChange={e => setNewName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleRename()}
+              onKeyDown={e => {
+                if (e.key === 'Enter') handleRename()
+                if (e.key === 'Escape') { setRenaming(false); setNewName(project.name) }
+              }}
+              aria-label="Project name"
               autoFocus
             />
             <button className="btn btn-primary btn-small" onClick={handleRename}>

@@ -58,6 +58,17 @@ export default async function run({ check, baseUrl, browser }) {
   let s = await store(page)
   check('board rename persisted', s.threads.some((t) => t.name === 'Renamed on the board'), JSON.stringify(s.threads.map((t) => t.name)))
 
+  // Escape cancels a rename without writing the abandoned text.
+  await clickSelector(page, '.thread-item .action-menu-trigger')
+  await clickButtonByText(page, 'Rename')
+  await settle(page, 200)
+  await fill(page, '.thread-item .input-name', 'Abandoned rename')
+  await page.keyboard.press('Escape')
+  await settle(page, 300)
+  check('Escape closes a board rename form', (await page.$('.thread-item .input-name')) === null)
+  s = await store(page)
+  check('Escape did not write the abandoned rename', !s.threads.some((t) => t.name === 'Abandoned rename'), JSON.stringify(s.threads.map((t) => t.name)))
+
   // --- 3. Delete that thread with a proper confirmation dialog -------------
   await clickSelector(page, '.thread-item .action-menu-trigger')
   await clickButtonByText(page, 'Delete')
@@ -182,6 +193,11 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(page, 250)
   const rowsAfter = await page.$$eval('.sidebar .project-group .thread-link-row', (els) => els.length)
   check('collapsing a sidebar project hides its threads', rowsAfter < rowsBefore, `${rowsBefore} -> ${rowsAfter}`)
+  await page.keyboard.press('Escape')
+  await settle(page, 200)
+  check('Escape closes the in-app sidebar', (await page.$('.sidebar')) === null)
+  await clickSelector(page, '.btn-burger')
+  await settle(page, 350)
   await clickSelector(page, '.sidebar-overlay')
   await settle(page, 200)
   check('sidebar closes after collapse checks', (await page.$('.sidebar')) === null)

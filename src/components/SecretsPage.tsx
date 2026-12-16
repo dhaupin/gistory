@@ -681,6 +681,17 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
+  // The password editor is a modal with autofocus inside it; Escape must close
+  // it even though the overlay itself is not the focused element.
+  useEffect(() => {
+    if (!passwordEdit) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !passwordSaving) setPasswordEdit(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [passwordEdit, passwordSaving])
+
   async function handleCreate() {
     if (!token || creatingRef.current) {
       if (!token) setCreateError('Connect to the secrets relay first.')
