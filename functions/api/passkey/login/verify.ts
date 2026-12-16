@@ -15,6 +15,7 @@ import {
 import {
   base64Url,
   consumePasskeyChallenge,
+  passkeySubject,
   fromBase64Url,
   issuePasskeySession,
   readPasskey,
@@ -55,10 +56,11 @@ export const onRequestPost = withBreaker(
     if (!verified) return errorResponse('Passkey assertion could not be verified', 401)
 
     await touchPasskey(db, credentialId, verified.signCount)
+    const accountId = passkey.account_id || credentialId
     const session = await issuePasskeySession(db, credentialId)
     return json({
       credentialId,
-      subject: `passkey:${credentialId}`,
+      subject: passkeySubject(accountId),
       sessionToken: session.token,
       expiresAt: session.expiresAt,
     })

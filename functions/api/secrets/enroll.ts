@@ -15,7 +15,7 @@ import {
   scopedSubject,
   withBreaker,
 } from '../../_shared/guards'
-import { consumePasskeySession, readPasskey } from '../../_shared/passkeys'
+import { consumePasskeySession, passkeySubject, readPasskey } from '../../_shared/passkeys'
 
 export const onRequestOptions = async () => preflight()
 
@@ -41,11 +41,11 @@ export const onRequestPost = withBreaker(
 
     const credentialId = await consumePasskeySession(db, body.passkeyToken)
     if (!credentialId) return errorResponse('Passkey session expired or invalid', 401)
-    if (!(await readPasskey(db, credentialId))) {
-      return errorResponse('Unknown passkey', 401)
-    }
+    const passkey = await readPasskey(db, credentialId)
+    if (!passkey) return errorResponse('Unknown passkey', 401)
 
-    const issued = await issueEntitlement(db, `passkey:${credentialId}`, tier.tier)
+    const accountId = passkey.account_id || credentialId
+    const issued = await issueEntitlement(db, passkeySubject(accountId), tier.tier)
     return json({
       token: issued.token,
       subject: issued.entitlement.subject,

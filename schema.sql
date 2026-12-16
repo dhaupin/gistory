@@ -158,7 +158,8 @@ CREATE TABLE IF NOT EXISTS passkeys (
   sign_count    INTEGER NOT NULL DEFAULT 0,
   label         TEXT,
   created_at    INTEGER NOT NULL,
-  last_used_at  INTEGER
+  last_used_at  INTEGER,
+  account_id    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS passkey_challenges (
@@ -168,7 +169,8 @@ CREATE TABLE IF NOT EXISTS passkey_challenges (
   user_handle   TEXT,
   credential_id TEXT,
   created_at    INTEGER NOT NULL,
-  expires_at    INTEGER NOT NULL
+  expires_at    INTEGER NOT NULL,
+  account_id    TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_passkey_challenges_expires
@@ -186,3 +188,18 @@ CREATE INDEX IF NOT EXISTS idx_passkey_sessions_credential
 
 CREATE INDEX IF NOT EXISTS idx_passkey_sessions_expires
   ON passkey_sessions (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_passkeys_account
+  ON passkeys (account_id);
+
+-- One-time, five-minute codes that let an authenticated account link a passkey
+-- on another device (migrations/0009_passkey_accounts.sql).
+CREATE TABLE IF NOT EXISTS passkey_link_codes (
+  token_hash TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_passkey_link_codes_expires
+  ON passkey_link_codes (expires_at);

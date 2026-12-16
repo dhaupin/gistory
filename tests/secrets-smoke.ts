@@ -19,6 +19,7 @@ import {
   fetchQuota,
   fetchSecretKey,
   fetchSecretStatus,
+  linkLegacySecrets,
   newClaimId,
   newFileKey,
   newSecretId,
@@ -58,6 +59,7 @@ import { onRequestPost as passwordPost } from '../functions/api/secrets/[id]/pas
 import { onRequestPost as revokePost } from '../functions/api/secrets/[id]/revoke'
 import { onRequestPost as sweepPost } from '../functions/api/secrets/sweep'
 import { onRequestPost as upgradePost } from '../functions/api/secrets/upgrade'
+import { onRequestPost as linkPost } from '../functions/api/secrets/link'
 import { onRequestDelete as deleteHandler } from '../functions/api/secrets/[id]'
 
 // --- tiny harness ------------------------------------------------------------
@@ -142,11 +144,15 @@ const db = {
         return { results: sqlite.query(query).all(...(bound as any[])) as T[] }
       },
       async run() {
-        sqlite.query(query).run(...(bound as any[]))
-        return { success: true }
+        const result = sqlite.query(query).run(...(bound as any[]))
+        return { success: true, meta: { changes: Number(result.changes) } }
       },
     }
     return stmt
+  },
+  // Exercise the route's atomic-batch path against the real statements.
+  async batch(statements: Array<{ run(): Promise<{ success: boolean; changes?: number }> }>) {
+    return Promise.all(statements.map(statement => statement.run()))
   },
 }
 
@@ -174,6 +180,7 @@ function routeFor(method: string, pathname: string): { handler: any; params: Rec
     if (id === 'status' && method === 'POST') return { handler: statusPost, params: {} }
     if (id === 'sweep' && method === 'POST') return { handler: sweepPost, params: {} }
     if (id === 'upgrade' && method === 'POST') return { handler: upgradePost, params: {} }
+    if (id === 'link' && method === 'POST') return { handler: linkPost, params: {} }
     return null
   }
 
@@ -873,6 +880,27 @@ section('Client wiring')
     'creator status refresh chunks ids below the D1 parameter cap',
     client.includes('offset += 99') && client.includes('ids.slice(offset, offset + 99)'),
   )
+  check(
+    'the desk wires passkey account linking',
+    page.includes('passkeyRegisterOptions({ linkToken: token })') &&
+      page.includes('linkLegacySecrets(issued.token, token)') &&
+      page.includes('passkeyLinkCode(token)'),
+  )
+  check(
+    'the link client reaches the relay routes',
+    client.includes("apiJson('/link'") && client.includes("passkeyApi('/link/code'"),
+  )
+  const linkRoute = readFileSync(new URL('../functions/api/secrets/link.ts', import.meta.url), 'utf8')
+  check('legacy linking throttles per connecting IP', /scopedSubject\(/.test(linkRoute))
+  const registerOptionsRoute = readFileSync(
+    new URL('../functions/api/passkey/register/options.ts', import.meta.url),
+    'utf8',
+  )
+  check(
+    'account-bound passkey registration reads the account bearer',
+    registerOptionsRoute.includes('readEntitlement') &&
+      registerOptionsRoute.includes('readPasskeyLinkCode'),
+  )
   const statusRoute = readFileSync(new URL('../functions/api/secrets/status.ts', import.meta.url), 'utf8')
   check(
     'the status route leaves room for the creator subject',
@@ -1163,6 +1191,50 @@ section('Pre-auth flood guard')
   check('an exhausted flood bucket refuses before entitlement lookup', res.status === 429, String(res.status))
   check('the pre-auth 429 is no-store', res.headers.get('cache-control') === 'no-store')
   await db.prepare('DELETE FROM rate_limits WHERE key = ?').bind(key).run()
+}
+
+section('Legacy device subject migration')
+{
+  const legacy = await testEnroll({ deviceId: 'legacy-link-01' })
+  const legacySecret = await makeSecret(legacy.token)
+  const account = await issueEntitlement(db, `passkey:${'L'.repeat(43)}`, 'free')
+
+  const linked = await linkLegacySecrets(account.token, legacy.token)
+  check('a legacy device token folds into a passkey account', linked.subject === account.entitlement.subject, linked.subject)
+  check('the legacy secret moves with it', linked.moved.secrets === 1, String(linked.moved.secrets))
+  check('the legacy usage row moves with it', linked.moved.usage >= 1, String(linked.moved.usage))
+  check('the legacy token itself moves', linked.moved.tokens >= 1, String(linked.moved.tokens))
+
+  const oldQuota = await fetchQuota(legacy.token)
+  const newQuota = await fetchQuota(account.token)
+  check('the old token now resolves to the account subject', oldQuota.subject === account.entitlement.subject, oldQuota.subject)
+  check('both tokens see the same account quota', newQuota.subject === oldQuota.subject)
+  const oldStatus = await fetchSecretStatus(legacy.token, [legacySecret.id])
+  const newStatus = await fetchSecretStatus(account.token, [legacySecret.id])
+  check('the account can read the moved secret metadata', oldStatus.length === 1 && newStatus.length === 1, `${oldStatus.length}/${newStatus.length}`)
+
+  const wrongAccount = await issueEntitlement(db, `passkey:${'M'.repeat(43)}`, 'free')
+  const otherDevice = await testEnroll({ deviceId: 'legacy-link-02' })
+  const nonDeviceTarget = await expectStatus(linkLegacySecrets(otherDevice.token, legacy.token), 403)
+  check('a device token cannot be the link target', nonDeviceTarget !== null)
+  const passkeyAsLegacy = await expectStatus(linkLegacySecrets(wrongAccount.token, account.token), 400)
+  check('a passkey token is not a legacy device token', passkeyAsLegacy !== null)
+  const alreadyLinked = await expectStatus(linkLegacySecrets(wrongAccount.token, legacy.token), 400)
+  check('a token already moved is not a device subject', alreadyLinked !== null)
+  const retry = await linkLegacySecrets(account.token, legacy.token)
+  check('a lost link response can be retried idempotently', retry.moved.tokens === 0, String(retry.moved.tokens))
+
+  const expired = await testEnroll({ deviceId: 'legacy-link-expired' })
+  const expiredHash = await (await import('../functions/_shared/secrets')).hashToken(expired.token)
+  await db.prepare('UPDATE secret_entitlements SET expires_at = 1 WHERE token_hash = ?').bind(expiredHash).run()
+  const expiredLink = await expectStatus(linkLegacySecrets(wrongAccount.token, expired.token), 401)
+  check('an expired legacy token cannot be linked', expiredLink !== null)
+
+  const unauth = await expectStatus(
+    linkLegacySecrets('not-a-real-token', legacy.token),
+    401,
+  )
+  check('linking needs the authenticated account token', unauth !== null)
 }
 
 // --- report ------------------------------------------------------------------

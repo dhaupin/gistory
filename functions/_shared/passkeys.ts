@@ -14,7 +14,9 @@ import type { D1Database } from './sync'
 
 export const PASSKEY_CHALLENGE_TTL_MS = 5 * 60_000
 export const PASSKEY_SESSION_TTL_MS = 5 * 60_000
+export const PASSKEY_LINK_CODE_TTL_MS = 5 * 60_000
 const MAX_ACTIVE_PASSKEY_SESSIONS = 10
+const MAX_ACTIVE_PASSKEY_LINK_CODES = 5
 
 export type PasskeyChallengeKind = 'register' | 'login'
 
@@ -27,6 +29,7 @@ export interface PasskeyRow {
   label: string | null
   created_at: number
   last_used_at: number | null
+  account_id: string | null
 }
 
 export interface PasskeyChallengeRow {
@@ -35,6 +38,7 @@ export interface PasskeyChallengeRow {
   kind: PasskeyChallengeKind
   user_handle: string | null
   credential_id: string | null
+  account_id: string | null
   created_at: number
   expires_at: number
 }
@@ -74,6 +78,38 @@ export function fromBase64Url(value: unknown): Uint8Array | null {
 
 export function isValidCredentialId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{16,2048}$/.test(value)
+}
+
+export function passkeySubject(accountId: string): string {
+  return `passkey:${accountId}`
+}
+
+export function accountIdFromSubject(subject: string): string | null {
+  if (!subject.startsWith('passkey:')) return null
+  const accountId = subject.slice('passkey:'.length)
+  return isValidCredentialId(accountId) ? accountId : null
+}
+
+export async function accountExists(db: D1Database, accountId: string): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT 1 AS ok FROM passkeys WHERE account_id = ? LIMIT 1')
+    .bind(accountId)
+    .first<{ ok: number }>()
+  return Boolean(row)
+}
+
+export async function readAccountUserHandle(
+  db: D1Database,
+  accountId: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT user_handle FROM passkeys
+       WHERE account_id = ? ORDER BY created_at ASC LIMIT 1`,
+    )
+    .bind(accountId)
+    .first<{ user_handle: string }>()
+  return row?.user_handle ?? null
 }
 
 function randomBytes(length: number): Uint8Array {
@@ -447,6 +483,7 @@ export async function createPasskeyChallenge(
   kind: PasskeyChallengeKind,
   userHandle: string | null,
   credentialId: string | null,
+  accountId: string | null = null,
   now = Date.now(),
 ): Promise<PasskeyChallengeRow> {
   await db.prepare('DELETE FROM passkey_challenges WHERE expires_at <= ?').bind(now).run()
@@ -456,10 +493,10 @@ export async function createPasskeyChallenge(
   await db
     .prepare(
       `INSERT INTO passkey_challenges
-         (id, challenge, kind, user_handle, credential_id, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (id, challenge, kind, user_handle, credential_id, account_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(id, challenge, kind, userHandle, credentialId, now, expiresAt)
+    .bind(id, challenge, kind, userHandle, credentialId, accountId, now, expiresAt)
     .run()
   return {
     id,
@@ -467,6 +504,7 @@ export async function createPasskeyChallenge(
     kind,
     user_handle: userHandle,
     credential_id: credentialId,
+    account_id: accountId,
     created_at: now,
     expires_at: expiresAt,
   }
@@ -485,7 +523,7 @@ export async function consumePasskeyChallenge(
     .prepare(
       `DELETE FROM passkey_challenges
        WHERE id = ? AND kind = ? AND expires_at > ?
-       RETURNING id, challenge, kind, user_handle, credential_id, created_at, expires_at`,
+       RETURNING id, challenge, kind, user_handle, credential_id, account_id, created_at, expires_at`,
     )
     .bind(id, kind, now)
     .first<PasskeyChallengeRow>()
@@ -547,13 +585,86 @@ export async function consumePasskeySession(
   return row?.credential_id ?? null
 }
 
+export async function issuePasskeyLinkCode(
+  db: D1Database,
+  accountId: string,
+  now = Date.now(),
+): Promise<{ code: string; expiresAt: number }> {
+  await db.prepare('DELETE FROM passkey_link_codes WHERE expires_at <= ?').bind(now).run()
+  const code = base64Url(randomBytes(24))
+  const tokenHash = await sha256Hex(new TextEncoder().encode(code))
+  const expiresAt = now + PASSKEY_LINK_CODE_TTL_MS
+  await db
+    .prepare(
+      'INSERT INTO passkey_link_codes (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    )
+    .bind(tokenHash, accountId, now, expiresAt)
+    .run()
+
+  const rows = await db
+    .prepare('SELECT token_hash, created_at FROM passkey_link_codes WHERE account_id = ?')
+    .bind(accountId)
+    .all<{ token_hash: string; created_at: number }>()
+  const ordered = (rows.results ?? []).slice().sort(
+    (a, b) =>
+      Number(b.created_at) - Number(a.created_at) ||
+      (a.token_hash < b.token_hash ? 1 : a.token_hash > b.token_hash ? -1 : 0),
+  )
+  const keep = new Set(ordered.slice(0, MAX_ACTIVE_PASSKEY_LINK_CODES).map(row => row.token_hash))
+  if (!keep.has(tokenHash)) {
+    const oldest = ordered.filter(row => keep.has(row.token_hash)).at(-1)
+    if (oldest) keep.delete(oldest.token_hash)
+    keep.add(tokenHash)
+  }
+  for (const row of rows.results ?? []) {
+    if (keep.has(row.token_hash)) continue
+    await db.prepare('DELETE FROM passkey_link_codes WHERE token_hash = ?').bind(row.token_hash).run()
+  }
+  return { code, expiresAt }
+}
+
+export async function readPasskeyLinkCode(
+  db: D1Database,
+  code: unknown,
+  now = Date.now(),
+): Promise<string | null> {
+  if (typeof code !== 'string' || code.length < 20 || code.length > 256) return null
+  const tokenHash = await sha256Hex(new TextEncoder().encode(code))
+  const row = await db
+    .prepare(
+      `SELECT account_id FROM passkey_link_codes
+       WHERE token_hash = ? AND expires_at > ?`,
+    )
+    .bind(tokenHash, now)
+    .first<{ account_id: string }>()
+  return row?.account_id ?? null
+}
+
+export async function consumePasskeyLinkCode(
+  db: D1Database,
+  code: unknown,
+  now = Date.now(),
+): Promise<string | null> {
+  if (typeof code !== 'string' || code.length < 20 || code.length > 256) return null
+  const tokenHash = await sha256Hex(new TextEncoder().encode(code))
+  const row = await db
+    .prepare(
+      `DELETE FROM passkey_link_codes
+       WHERE token_hash = ? AND expires_at > ?
+       RETURNING account_id`,
+    )
+    .bind(tokenHash, now)
+    .first<{ account_id: string }>()
+  return row?.account_id ?? null
+}
+
 export async function readPasskey(
   db: D1Database,
   credentialId: string,
 ): Promise<PasskeyRow | null> {
   return await db
     .prepare(
-      `SELECT credential_id, user_handle, public_key, algorithm, sign_count, label, created_at, last_used_at
+      `SELECT credential_id, user_handle, public_key, algorithm, sign_count, label, created_at, last_used_at, account_id
        FROM passkeys WHERE credential_id = ?`,
     )
     .bind(credentialId)
@@ -694,13 +805,19 @@ export async function storePasskey(
   db: D1Database,
   registration: VerifiedRegistration,
   label: string | null,
+  accountId: string | null = null,
   now = Date.now(),
 ): Promise<boolean> {
-  const result = await db
+  // RETURNING is the reliable "did this insert happen" signal. D1 exposes
+  // affected rows under meta.changes, and treating an absent top-level
+  // `changes` as success would let a second registration reuse an existing
+  // credential id and mint a session for the row it did not write.
+  const inserted = await db
     .prepare(
       `INSERT OR IGNORE INTO passkeys
-         (credential_id, user_handle, public_key, algorithm, sign_count, label, created_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+         (credential_id, user_handle, public_key, algorithm, sign_count, label, created_at, last_used_at, account_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+       RETURNING credential_id`,
     )
     .bind(
       registration.credentialId,
@@ -710,9 +827,10 @@ export async function storePasskey(
       registration.signCount,
       label,
       now,
+      accountId ?? registration.credentialId,
     )
-    .run()
-  return result.changes === undefined || result.changes === 1
+    .first<{ credential_id: string }>()
+  return Boolean(inserted)
 }
 
 export async function touchPasskey(

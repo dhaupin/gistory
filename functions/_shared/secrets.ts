@@ -189,15 +189,12 @@ export async function issueEntitlement(
   }
 }
 
-export async function readEntitlement(
+export async function readEntitlementToken(
   db: D1Database,
-  request: Request,
+  token: unknown,
   now = Date.now(),
 ): Promise<Entitlement | null> {
-  const header = request.headers.get('authorization') || ''
-  if (!header.startsWith('Bearer ')) return null
-  const token = header.slice(7).trim()
-  if (token.length < 20 || token.length > 256) return null
+  if (typeof token !== 'string' || token.length < 20 || token.length > 256) return null
 
   const tokenHash = await hashToken(token)
   const row = await db
@@ -223,6 +220,16 @@ export async function readEntitlement(
     limits: limitsForTier(tier),
     expiresAt: Number(row.expires_at),
   }
+}
+
+export async function readEntitlement(
+  db: D1Database,
+  request: Request,
+  now = Date.now(),
+): Promise<Entitlement | null> {
+  const header = request.headers.get('authorization') || ''
+  if (!header.startsWith('Bearer ')) return null
+  return await readEntitlementToken(db, header.slice(7).trim(), now)
 }
 
 /** Constant-time string comparison for the optional pro code. */

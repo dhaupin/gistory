@@ -46,7 +46,14 @@ import {
   secretStatusHandler,
   secretRevokeHandler,
   secretSweepHandler,
-  issueEntitlement,
+  secretLinkHandler,
+  passkeyRegisterOptionsHandler,
+  passkeyRegisterVerifyHandler,
+  passkeyLoginOptionsHandler,
+  passkeyLoginVerifyHandler,
+  passkeyLinkCodeHandler,
+  createSyntheticPasskey,
+  registrationCredential,
   deriveKey,
   encryptPayload,
   newWriteSecret,
@@ -72,6 +79,13 @@ const tables = {
   secrets: { rows: [], uniques: { pk: ['id'] } },
   secret_entitlements: { rows: [], uniques: { pk: ['token_hash'] } },
   secret_usage: { rows: [], uniques: { pk: ['id'] } },
+  // Passkey identities and their short-lived bearer rows. The campaign drives
+  // the real WebAuthn routes with a synthetic P-256 authenticator; these are
+  // the same tables migrations/0008 and 0009 create.
+  passkeys: { rows: [], uniques: { pk: ['credential_id'] } },
+  passkey_challenges: { rows: [], uniques: { pk: ['id'] } },
+  passkey_sessions: { rows: [], uniques: { pk: ['token_hash'] } },
+  passkey_link_codes: { rows: [], uniques: { pk: ['token_hash'] } },
 }
 
 // The chain key material belongs to the "honest device" speaking for the
@@ -105,8 +119,74 @@ const withSecretId = (ctx) => ({ ...ctx, params: { ...(ctx.params || {}), id: se
 const one = async (sql, ...params) =>
   (await d1().prepare(sql).bind(...params).first()) ?? null
 
+const RELAY_ORIGIN = 'https://relay.crashtest.local'
+const RELAY_RP_ID = 'relay.crashtest.local'
+let fixtureIp = 0
+
+// Every enrollment gets its own edge IP so the per-IP passkey and secrets
+// enrollment budgets do not turn the pack's setup into a throttle test. The
+// addresses are documentation-range and deterministic.
+function fixtureHeaders() {
+  fixtureIp += 1
+  return {
+    'Content-Type': 'application/json',
+    'cf-connecting-ip': `198.51.100.${(fixtureIp % 200) + 1}`,
+  }
+}
+
+async function passkeyCall(handler, path, body, env, extraHeaders = {}) {
+  const request = new Request(`${RELAY_ORIGIN}${path}`, {
+    method: 'POST',
+    headers: { ...fixtureHeaders(), ...extraHeaders },
+    body: JSON.stringify(body),
+  })
+  return handler({ request, env, params: {} })
+}
+
+async function realPasskeyEnroll(captured) {
+  const credential = await createSyntheticPasskey()
+  const optionsResponse = await passkeyCall(
+    passkeyRegisterOptionsHandler,
+    '/api/passkey/register/options',
+    {},
+    captured.env,
+  )
+  if (optionsResponse.status !== 200) {
+    throw new Error(`passkey fixture options answered ${optionsResponse.status}`)
+  }
+  const options = await optionsResponse.json()
+  const verifyResponse = await passkeyCall(
+    passkeyRegisterVerifyHandler,
+    '/api/passkey/register/verify',
+    {
+      challengeId: options.challengeId,
+      credential: await registrationCredential(
+        credential,
+        options.options.challenge,
+        RELAY_ORIGIN,
+        RELAY_RP_ID,
+      ),
+    },
+    captured.env,
+  )
+  if (verifyResponse.status !== 200) {
+    throw new Error(`passkey fixture verify answered ${verifyResponse.status}`)
+  }
+  const session = await verifyResponse.json()
+  const enrollResponse = await passkeyCall(
+    secretEnrollHandler,
+    '/api/secrets/enroll',
+    { passkeyToken: session.sessionToken },
+    captured.env,
+  )
+  if (enrollResponse.status !== 200) {
+    throw new Error(`passkey fixture enroll answered ${enrollResponse.status}`)
+  }
+  return await enrollResponse.json()
+}
+
 export default {
-  baseUrl: 'https://relay.crashtest.local',
+  baseUrl: RELAY_ORIGIN,
 
   // crashtest's native fake env: one D1 binding plus one fake KV namespace.
   // DEVICE_CACHE exists ONLY as telemetry for the storage-fill attack: the
@@ -133,36 +213,24 @@ export default {
     secretStatus: (ctx) => secretStatusHandler(captureD1(ctx)),
     secretRevoke: (ctx) => secretRevokeHandler(captureD1(withSecretId(ctx))),
     secretSweep: (ctx) => secretSweepHandler(captureD1(ctx)),
-    // Fixture-only creator token for secrets-shapes. Passkey enrollment needs a
-    // real authenticator; tests/passkey-smoke.ts exercises that route and its
-    // session exchange end to end. The adversarial pack only needs a valid
-    // creator subject to attack reveal/claim/status/revoke.
+    // The secrets pack's creator is enrolled through the real passkey routes
+    // with a synthetic P-256 authenticator, then exchanged at the real
+    // /api/secrets/enroll. There is no fixture entitlement mint anymore: the
+    // pack attacks the same creator path a browser uses.
     secretFixtureEnroll: async (ctx) => {
       const captured = captureD1(ctx)
-      const body = await ctx.request.json().catch(() => ({}))
-      const deviceId = typeof body?.deviceId === 'string' ? body.deviceId : ''
-      if (!deviceId) {
-        return new Response(JSON.stringify({ error: 'Invalid deviceId' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      const issued = await issueEntitlement(
-        captured.env.GISTRY_DB,
-        `device:${deviceId}`,
-        'free',
-      )
-      return new Response(
-        JSON.stringify({
-          token: issued.token,
-          subject: issued.entitlement.subject,
-          tier: issued.entitlement.tier,
-          expiresAt: issued.entitlement.expiresAt,
-          limits: issued.entitlement.limits,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      )
+      const issued = await realPasskeyEnroll(captured)
+      return new Response(JSON.stringify(issued), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     },
+    passkeyRegisterOptions: (ctx) => passkeyRegisterOptionsHandler(captureD1(ctx)),
+    passkeyRegisterVerify: (ctx) => passkeyRegisterVerifyHandler(captureD1(ctx)),
+    passkeyLoginOptions: (ctx) => passkeyLoginOptionsHandler(captureD1(ctx)),
+    passkeyLoginVerify: (ctx) => passkeyLoginVerifyHandler(captureD1(ctx)),
+    passkeyLinkCode: (ctx) => passkeyLinkCodeHandler(captureD1(ctx)),
+    secretLink: (ctx) => secretLinkHandler(captureD1(ctx)),
   },
 
   // Scenario-vocabulary coverage (2026-10-25, the honest-skips became real

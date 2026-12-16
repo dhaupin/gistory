@@ -341,6 +341,8 @@ All routes live under `/api/secrets` so `/s` is purely the public page.
 | POST | `/api/passkey/register/verify` | Verify registration, mint a five-minute session |
 | POST | `/api/passkey/login/options` | WebAuthn assertion challenge |
 | POST | `/api/passkey/login/verify` | Verify assertion, mint a five-minute session |
+| POST | `/api/passkey/link/code` | Mint a one-time code for a passkey on another device |
+| POST | `/api/secrets/link` | Fold a legacy `device:` subject into the authenticated account |
 | POST | `/api/secrets/session` | Sync-chain entitlement from `chainId` + write secret |
 | POST | `/api/secrets` | Create; binary ciphertext body |
 | GET | `/api/secrets/:id/key` | Wrapped key metadata; no payload, no burn |
@@ -407,7 +409,7 @@ CREATE INDEX IF NOT EXISTS idx_secrets_claimed
   ON secrets (claimed_at);
 ```
 
-`expires_at NULL` means unlimited. `creator_subject` is `chain:<id>` or `passkey:<credentialId>` (older `device:<id>` rows remain until expiry); thread ids, message ids, and labels never reach the server.
+`expires_at NULL` means unlimited. `creator_subject` is `chain:<id>` or `passkey:<accountId>` (older `device:<id>` rows remain until expiry or are folded in with `/api/secrets/link`); thread ids, message ids, and labels never reach the server.
 
 ### 9.4 R2 payloads
 
@@ -484,12 +486,12 @@ This is the cross-device answer: user A and user B on the same chain both see th
 
 ### 10.2 No-sync users
 
-A single-device user must be able to share without enabling sync. The client registers a passkey (`/api/passkey/register/options` then `/register/verify`), receives a five-minute single-use session, and exchanges it at `/api/secrets/enroll`. The entitlement token is stored in localStorage. The subject is `passkey:<credentialId>`, so a caller-chosen device id cannot enroll as someone else. Registration is gated by Turnstile when configured, and both registration and assertion require user verification.
+A single-device user must be able to share without enabling sync. The client registers a passkey (`/api/passkey/register/options` then `/register/verify`), receives a five-minute single-use session, and exchanges it at `/api/secrets/enroll`. The entitlement token is stored in localStorage. The subject is `passkey:<accountId>`, so a caller-chosen device id cannot enroll as someone else. Registration is gated by Turnstile when configured, and both registration and assertion require user verification. An authenticated account can add another passkey with its entitlement bearer; `/api/passkey/link/code` mints a one-time code for a second device. A legacy `device:` token can be folded into the account with `/api/secrets/link`.
 
 Consequences:
 
 - the token is a bearer credential; clearing site data loses management access (the links still work until claimed or expired);
-- a new browser or a lost passkey starts a new subject and a new free-tier quota; there is no cross-credential account linking yet;
+- a new account starts a new free-tier quota; link another credential from the desk or with a one-time code, and fold a legacy `device:` token in with `/api/secrets/link`;
 - passkey options, verify, and enrollment are rate-limited per IP; registration is gated by Turnstile so an attacker cannot mint unlimited quota identities;
 - per-IP flood limits still apply to every create and claim.
 
@@ -498,7 +500,7 @@ Consequences:
 ```ts
 interface Entitlement {
   v: 1
-  sub: string                 // chain:<id> | passkey:<credentialId>
+  sub: string                 // chain:<id> | passkey:<accountId>
   tier: 'free' | 'pro'
   limits: QuotaLimits
   exp: number
@@ -821,7 +823,7 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 - **Key check**: `SHA-256(K_file)`, a verifier that proves possession without revealing the key.
 - **Version**: the server's optimistic-concurrency counter for password changes.
 - **Entitlement**: a signed token carrying subject, tier, limits, and expiry.
-- **Subject**: `chain:<id>` or `passkey:<credentialId>`, the quota owner.
+- **Subject**: `chain:<id>` or `passkey:<accountId>`, the quota owner. Linked credentials share the account id.
 - **Registry**: the creator-side list of secrets, context, keys, and cached status; synced across a chain.
 - **GSEC1**: the binary plaintext container that is encrypted before upload.
 

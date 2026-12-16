@@ -14,6 +14,7 @@ import { onRequestPost as registerVerifyPost } from '../functions/api/passkey/re
 import { onRequestPost as loginOptionsPost } from '../functions/api/passkey/login/options'
 import { onRequestPost as loginVerifyPost } from '../functions/api/passkey/login/verify'
 import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
+import { onRequestPost as linkCodePost } from '../functions/api/passkey/link/code'
 import { base64Url, fromBase64Url, rawEcdsaToDer } from '../functions/_shared/passkeys'
 
 let passed = 0
@@ -55,7 +56,7 @@ const db = {
       },
       async run() {
         const result = sqlite.query(query).run(...(bound as any[]))
-        return { success: true, changes: Number(result.changes) }
+        return { success: true, meta: { changes: Number(result.changes) } }
       },
     }
     return stmt
@@ -71,6 +72,23 @@ async function call(handler: any, path: string, body: unknown): Promise<Response
     request: new Request(`${ORIGIN}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    env,
+    params: {},
+  })
+}
+
+async function callAuth(
+  handler: any,
+  path: string,
+  body: unknown,
+  token: string,
+): Promise<Response> {
+  return handler({
+    request: new Request(`${ORIGIN}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
     }),
     env,
@@ -303,6 +321,19 @@ const duplicate = await call(registerVerifyPost, '/api/passkey/register/verify',
 })
 check('registering the same credential twice is refused', duplicate.status === 409, String(duplicate.status))
 
+const impostor = await makeCredential()
+impostor.credentialId = alice.credentialId
+const impostorOptions = await (await call(registerOptionsPost, '/api/passkey/register/options', {})).json()
+const impostorResponse = await call(registerVerifyPost, '/api/passkey/register/verify', {
+  challengeId: impostorOptions.challengeId,
+  credential: await registrationCredential(impostor, optionChallenge(impostorOptions)),
+})
+check(
+  'a different key cannot reuse an existing credential id',
+  impostorResponse.status === 409,
+  String(impostorResponse.status),
+)
+
 const badOriginOptions = await (await call(registerOptionsPost, '/api/passkey/register/options', {})).json()
 const badOrigin = await call(registerVerifyPost, '/api/passkey/register/verify', {
   challengeId: badOriginOptions.challengeId,
@@ -485,6 +516,101 @@ const concurrentExchanges = await Promise.all([
 ])
 const concurrentExchangeStatuses = concurrentExchanges.map(result => result.status).sort()
 check('concurrent exchanges consume a session once', concurrentExchangeStatuses[0] === 200 && concurrentExchangeStatuses[1] === 401, concurrentExchangeStatuses.join('/'))
+
+// --- account linking ---------------------------------------------------------
+
+section('Account linking')
+const aliceToken = entitlement.token
+const second = await makeCredential()
+const linkOptionsResponse = await callAuth(
+  registerOptionsPost,
+  '/api/passkey/register/options',
+  {},
+  aliceToken,
+)
+const linkOptions = await linkOptionsResponse.json()
+check('an authenticated account can start linking another passkey', linkOptionsResponse.status === 200, String(linkOptionsResponse.status))
+const linkVerifyResponse = await callAuth(
+  registerVerifyPost,
+  '/api/passkey/register/verify',
+  {
+    challengeId: linkOptions.challengeId,
+    credential: await registrationCredential(second, optionChallenge(linkOptions)),
+  },
+  aliceToken,
+)
+const linked = await linkVerifyResponse.json()
+check('a linked passkey keeps the account subject', linkVerifyResponse.status === 200 && linked.subject === entitlement.subject, `${linkVerifyResponse.status} ${linked.subject}`)
+const linkedExchange = await enrollWithToken(linked.sessionToken)
+const linkedEntitlement = await linkedExchange.json()
+check('a linked passkey exchanges to the same account', linkedExchange.status === 200 && linkedEntitlement.subject === entitlement.subject, String(linkedExchange.status))
+
+const linkedLoginOptions = await (await call(loginOptionsPost, '/api/passkey/login/options', {
+  credentialId: base64Url(second.credentialId),
+})).json()
+const linkedLogin = await call(loginVerifyPost, '/api/passkey/login/verify', {
+  challengeId: linkedLoginOptions.challengeId,
+  credential: await assertionCredential(second, optionChallenge(linkedLoginOptions), 1),
+})
+const linkedLoginBody = await linkedLogin.json()
+check('login with a linked passkey resolves to the same account', linkedLogin.status === 200 && linkedLoginBody.subject === entitlement.subject, `${linkedLogin.status} ${linkedLoginBody.subject}`)
+
+// A challenge minted for an account cannot be finished without either the
+// account bearer or the one-time code that created it.
+const noProof = await makeCredential()
+const noProofOptions = await (await callAuth(
+  registerOptionsPost,
+  '/api/passkey/register/options',
+  {},
+  aliceToken,
+)).json()
+const noProofVerify = await call(registerVerifyPost, '/api/passkey/register/verify', {
+  challengeId: noProofOptions.challengeId,
+  credential: await registrationCredential(noProof, optionChallenge(noProofOptions)),
+})
+check('an account-bound challenge needs the account or link code', noProofVerify.status === 401, String(noProofVerify.status))
+
+const codeResponse = await callAuth(linkCodePost, '/api/passkey/link/code', {}, aliceToken)
+const codeBody = await codeResponse.json()
+check('an authenticated account can mint a one-time link code', codeResponse.status === 200 && typeof codeBody.code === 'string', String(codeResponse.status))
+const codeOptions = await (await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: codeBody.code,
+})).json()
+const third = await makeCredential()
+const codeVerify = await call(registerVerifyPost, '/api/passkey/register/verify', {
+  challengeId: codeOptions.challengeId,
+  credential: await registrationCredential(third, optionChallenge(codeOptions)),
+  linkCode: codeBody.code,
+})
+const codeLinked = await codeVerify.json()
+check('a one-time link code adds a passkey to the same account', codeVerify.status === 200 && codeLinked.subject === entitlement.subject, `${codeVerify.status} ${codeLinked.subject}`)
+const reusedCodeOptions = await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: codeBody.code,
+})
+check('a link code cannot be reused', reusedCodeOptions.status === 401, String(reusedCodeOptions.status))
+const invalidCodeOptions = await call(registerOptionsPost, '/api/passkey/register/options', {
+  linkCode: 'not-a-real-link-code-value',
+})
+check('an invalid link code is refused', invalidCodeOptions.status === 401, String(invalidCodeOptions.status))
+
+const rsaEntitlement = await (await enrollWithToken((await rsaResponse.json()).sessionToken)).json()
+const mismatchOptions = await (await callAuth(
+  registerOptionsPost,
+  '/api/passkey/register/options',
+  {},
+  aliceToken,
+)).json()
+const mismatchCredential = await makeCredential()
+const mismatch = await callAuth(
+  registerVerifyPost,
+  '/api/passkey/register/verify',
+  {
+    challengeId: mismatchOptions.challengeId,
+    credential: await registrationCredential(mismatchCredential, optionChallenge(mismatchOptions)),
+  },
+  rsaEntitlement.token,
+)
+check('another account cannot finish a linked challenge', mismatch.status === 401, String(mismatch.status))
 
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length) {

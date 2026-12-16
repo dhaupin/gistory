@@ -564,11 +564,16 @@ export interface PasskeySessionResponse {
   expiresAt: number
 }
 
-export async function passkeyRegisterOptions(): Promise<PasskeyOptionsResponse> {
+export async function passkeyRegisterOptions(
+  input: { linkToken?: string; linkCode?: string } = {},
+): Promise<PasskeyOptionsResponse> {
   return passkeyApi('/register/options', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(input.linkToken ? { Authorization: `Bearer ${input.linkToken}` } : {}),
+    },
+    body: JSON.stringify(input.linkCode ? { linkCode: input.linkCode } : {}),
   })
 }
 
@@ -577,10 +582,15 @@ export async function passkeyRegisterVerify(input: {
   credential: unknown
   turnstileToken?: string
   label?: string
+  linkToken?: string
+  linkCode?: string
 }): Promise<PasskeySessionResponse> {
   return passkeyApi('/register/verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(input.linkToken ? { Authorization: `Bearer ${input.linkToken}` } : {}),
+    },
     body: JSON.stringify(input),
   })
 }
@@ -612,6 +622,33 @@ export async function enrollPasskey(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  })
+}
+
+export async function passkeyLinkCode(
+  token: string,
+): Promise<{ code: string; expiresAt: number }> {
+  return passkeyApi('/link/code', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  })
+}
+
+export async function linkLegacySecrets(
+  token: string,
+  legacyToken: string,
+): Promise<{ ok: true; subject: string; moved: { secrets: number; usage: number; tokens: number } }> {
+  return apiJson('/link', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ legacyToken }),
   })
 }
 

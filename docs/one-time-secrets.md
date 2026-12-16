@@ -26,10 +26,12 @@ proves membership.
 
 The passkey is an identity for the relay, not an encryption key for your
 secrets. The payload keys still exist only in the link fragment and your
-password. Passkeys require HTTPS (or localhost during development). Losing a
-passkey means the relay cannot recognize that credential again; a new passkey
-starts a new free-tier quota. A sync chain is the continuity path when you need
-the same desk on several devices.
+password. Passkeys require HTTPS (or localhost during development). An account
+can hold several passkeys: add one from the desk, or create a one-time link code
+and use it on another device. Losing one credential does not lose the account
+while another remains. A legacy device token can be folded into the account with
+the desk’s “Link to a passkey” action, and a sync chain is still the continuity
+path when you need the same desk on several devices.
 
 The URL key never reaches the server. The link looks like this:
 

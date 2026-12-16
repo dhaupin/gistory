@@ -106,13 +106,15 @@ The relay's one-time-secrets creator is a WebAuthn passkey. These helpers speak 
 
 | Export | Purpose |
 |--------|---------|
-| `passkeyRegisterOptions()` | Start a registration challenge. |
-| `passkeyRegisterVerify({ challengeId, credential, turnstileToken? })` | Finish registration and receive a five-minute session token. |
+| `passkeyRegisterOptions({ linkToken?, linkCode? })` | Start a registration challenge. `linkToken` adds a credential to an authenticated account; `linkCode` joins one from another device. |
+| `passkeyRegisterVerify({ challengeId, credential, turnstileToken?, linkToken?, linkCode? })` | Finish registration and receive a five-minute session token. |
 | `passkeyLoginOptions({ credentialId? })` | Start an assertion challenge, optionally narrowed to one credential. |
 | `passkeyLoginVerify({ challengeId, credential })` | Verify the assertion and receive a five-minute session token. |
 | `enrollPasskey({ passkeyToken, proCode? })` | Exchange a session token for an entitlement. |
+| `passkeyLinkCode(token)` | Mint a five-minute, single-use code for adding a passkey on another device. |
+| `linkLegacySecrets(token, legacyToken)` | Fold a legacy `device:` entitlement into the authenticated account. |
 
-`enrollDevice` was removed with the device-id enrollment path. A passkey subject is `passkey:<credentialId>`; a new passkey starts a new free-tier quota.
+`enrollDevice` was removed with the device-id enrollment path. A passkey subject is `passkey:<accountId>`; linked credentials share it, while a new account starts a new free-tier quota. A legacy `device:` token can be folded into an account with `linkLegacySecrets`.
 
 ### `SyncError`
 

@@ -32,6 +32,21 @@ export { onRequestPost as secretClaimHandler } from '../functions/api/secrets/[i
 export { onRequestPost as secretStatusHandler } from '../functions/api/secrets/status'
 export { onRequestPost as secretRevokeHandler } from '../functions/api/secrets/[id]/revoke'
 export { onRequestPost as secretSweepHandler } from '../functions/api/secrets/sweep'
+export { onRequestPost as secretLinkHandler } from '../functions/api/secrets/link'
+
+// Passkey routes and the synthetic authenticator used by the crashtest run
+// root. The relay code is real; only the browser's private key is generated
+// in-process.
+export { onRequestPost as passkeyRegisterOptionsHandler } from '../functions/api/passkey/register/options'
+export { onRequestPost as passkeyRegisterVerifyHandler } from '../functions/api/passkey/register/verify'
+export { onRequestPost as passkeyLoginOptionsHandler } from '../functions/api/passkey/login/options'
+export { onRequestPost as passkeyLoginVerifyHandler } from '../functions/api/passkey/login/verify'
+export { onRequestPost as passkeyLinkCodeHandler } from '../functions/api/passkey/link/code'
+export {
+  createSyntheticPasskey,
+  registrationCredential,
+  assertionCredential,
+} from './synthetic-webauthn'
 
 // Agent crypto, for building REAL bodies into the relay's push shape.
 // Real bodies matter: junk ciphertext would make every attack indistinguishable
@@ -44,9 +59,8 @@ export { deriveKey, encryptPayload, newWriteSecret } from '../src/sync/agent'
 // shaped response) instead of guessing at a limit.
 export { POLICIES } from '../functions/_shared/guards'
 
-// Fixture-only entitlement mint for packs/public/secrets-shapes. WebAuthn
-// enrollment needs a real authenticator; the passkey smoke test exercises that
-// route end to end, while the adversarial secrets pack only needs a creator
-// token to attack the share lifecycle. The route is named `secretFixtureEnroll`
-// in the run root, never in production.
-export { issueEntitlement } from '../functions/_shared/secrets'
+// The secrets pack's creator is enrolled through the real passkey routes with
+// a synthetic authenticator (`crashtest/synthetic-webauthn.ts`), then exchanged
+// at the real /api/secrets/enroll. There is no fixture entitlement mint; the
+// run-root route keeps the historical `secretFixtureEnroll` name so the pack
+// vocabulary does not change.

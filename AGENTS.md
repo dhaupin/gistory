@@ -303,7 +303,7 @@ The first slice is shipped; `labs/prd-secrets.md` is the product contract and `l
 
 **Daily usage ledger (`migrations/0007_secret_usage.sql`).** `secrets` answers "what is active now"; the ledger answers "what has this subject spent today". One append-only row per admitted create (`subject`, `bytes`, `created_at`). Revealing or deleting a secret frees the active slot but MUST NOT refund the day's create/byte budget, or a client could delete and recreate forever. `readUsage` reads active counts from `secrets` and daily counts from `secret_usage`; `recordSecretUsage` runs immediately after the metadata INSERT and the two are treated as one admission (a ledger failure deletes the metadata row and payload). The ledger is pruned after 90 days by both `sweep` and `db-maintain`.
 
-**Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a standalone browser registers or asserts a passkey (`/api/passkey/register|login/...`) and exchanges the short-lived session at `/api/secrets/enroll`. The subject is `passkey:<credentialId>`, never a caller-chosen device id. Turnstile gates registration when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
+**Entitlements.** `secret_entitlements` stores only `SHA-256(token)`; a request presents the raw bearer. A sync chain exchanges its write secret through `session`; a standalone browser registers or asserts a passkey (`/api/passkey/register|login/...`) and exchanges the short-lived session at `/api/secrets/enroll`. The subject is `passkey:<accountId>`, where the account id is the credential that created the account; linked credentials share it. Never a caller-chosen device id. Turnstile gates registration when `GISTRY_TURNSTILE_SECRET` is set. `GISTRY_PRO_CODE` (comma-separated) is a manual upgrade until billing; no code means free. Free/pro limits are duplicated in `src/lib/secrets.ts` and `functions/_shared/secrets.ts`; the server is the boundary and the smoke test pins the free table.
 
 **Surfaces.** `/s/<id>#k=...` is the public reveal page (`src/components/SharePage.tsx`): reveal-not-visit, password, image save, best-effort blur/print curtain. The page probes `GET /key` before rendering the form, because the `p=1` fragment hint can outlive the secret: a claimed/expired/revoked 410 hides the password field and says the secret is gone, while the server metadata (not the hint) decides whether a password is needed. A 404 with no JSON body is treated as a backendless dev server, not as proof the secret is gone. The probe's `expiresAt` drives a timer: the form shows the expiry time and switches to the gone state when it passes, so a page left open does not keep offering Reveal. Revealed content also arms a 60s idle curtain (pointer/key/touch re-arm it), and a probe slower than 5s releases the form early; reveal re-checks the key, so the server still decides. `/secrets` is the standalone creator desk (`src/components/SecretsPage.tsx`): optional Turnstile, create, synced registry, copy/change password/revoke/delete, receipts. The desk refreshes creator status every 30s and on a visibility return, silently and with one in-flight request; it re-reads the registry after the await so a create/delete during the request is not overwritten. The created-link panel and password modal are derived from the current registry record: a claim, expiry, or sync tombstone hides the panel and closes the modal, with a `role="alert"` notice, instead of leaving a dead link or a Save that can only 410. Status transitions are announced through a polite `role="status"` notice, and a failed status tick shows the last successful check so a stale `active` row cannot look fresh; an `online` event triggers another pass. `public/_redirects` scoped rewrites serve both paths; the app burger, the sidebar footer, and the command palette link to the desk. Thread headers and individual messages carry share actions that open `/secrets?thread=<id>&message=<id>`; the desk prefills the message text and any images already stored on this device (`getAttachmentBytes`), and the created record carries `threadId`, `messageId`, `threadName`, and `size` so the list can filter by thread and show a receipt. `SecretRecord.size` is optional so records written before this field still merge. Client fetches time out after 60s (120s for payload transfers), so a stuck request cannot wedge the desk's in-flight status gate; the server accepts up to 16KB of GSEC/AES envelope over a plan's plaintext `totalBytes` so a max-size secret is not accepted by the client and then refused by the relay.
 
@@ -468,21 +468,47 @@ someone else. Passkeys replace that trust-on-first-use with a public-key proof.
 - **A session is single-use and short-lived.** `passkey_sessions` stores only
   SHA-256 of a 32-byte bearer, expires in five minutes, and is consumed by a
   single `DELETE ... RETURNING` in `/api/secrets/enroll`. The subject is
-  `passkey:<credentialId>`, so a device id cannot be claimed or shared.
+  `passkey:<accountId>`, so a device id cannot be claimed or shared.
+- **An account is several credentials.** `passkeys.account_id` points at the
+  credential that created the account. A linked credential keeps that id, so
+  login through any of them resolves to the same subject and quota. Existing
+  passkeys were backfilled with their own credential id by
+  `migrations/0009_passkey_accounts.sql`, so old subjects did not move.
+- **Adding a credential needs the account or a one-time code.**
+  `/api/passkey/register/options` with an account bearer binds the challenge to
+  that account. `/api/passkey/link/code` mints a five-minute, single-use code
+  (SHA-256 only) so a second device can bind a new credential. Verify requires
+  the same bearer or consumes the code, so a challenge id alone cannot add a
+  credential. Account-bound challenges skip Turnstile; a brand-new account
+  still needs it.
+- **Legacy device subjects can be folded in.** `/api/secrets/link` takes the old
+  `device:` bearer plus an authenticated account bearer and atomically moves
+  `secrets.creator_subject`, `secret_usage.subject`, and
+  `secret_entitlements.subject`. The old token keeps working and now resolves
+  to the account. A token that is never linked remains readable until its own
+  expiry; there is no implicit subject rewrite.
 - **The unauthenticated passkey routes are throttled.** Options and verify draw
   `passkeyOptions`/`passkeyVerify` (30/min per edge IP); enrollment draws
-  `secretEnroll` (10/min). Registration verify is the only one that also needs
-  Turnstile when configured.
+  `secretEnroll` (10/min); link-code minting and legacy linking draw
+  `passkeyLink`/`secretLink` (10/min). Registration verify needs Turnstile only
+  when it creates a brand-new account.
 - **The generic routes are reusable.** Registration/login are under
   `/api/passkey/*`, not `/api/secrets/*`; a future surface can add its own thin
   exchange without another WebAuthn implementation.
-- **The crashtest secrets pack uses a fixture creator token.** A real
-  authenticator cannot run inside the adversarial harness, so
-  `secretFixtureEnroll` mints the entitlement directly; the passkey smoke test
-  is what exercises the production registration and session-exchange routes.
-- **Credentials are per passkey, not per person.** A new browser that registers
-  a new passkey gets a new subject and a new quota. Account linking across
-  credentials is a deliberate future feature, not a hidden device-id fallback.
+- **A passkey insert must use RETURNING.** D1 reports affected rows as
+  `meta.changes`, not a top-level `changes`. Treating an absent top-level count
+  as success let a second registration reuse an existing credential id and mint
+  a session for the row it did not write. `storePasskey` now returns whether
+  `INSERT OR IGNORE ... RETURNING` produced a row; `affectedRows` is the shared
+  reader for `meta.changes` with a test-double fallback.
+- **Crashtest enrolls through the real passkey routes.** `crashtest/synthetic-webauthn.ts`
+  supplies a synthetic P-256 authenticator; `secretFixtureEnroll` runs the real
+  registration, session exchange, and `/api/secrets/enroll` path, so the secrets
+  pack no longer mints a fixture entitlement. `tests/passkey-smoke.ts` holds the
+  adversarial assertion matrix (wrong origin, RP, sign count, replay, races).
+- **Credentials are per account, not per browser.** A new account gets a new
+  quota; an existing account adds another credential from the desk or with a
+  one-time link code. There is no hidden device-id fallback.
 
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
@@ -552,17 +578,21 @@ Rules worth keeping:
 | `functions/sync/push.ts` | Accept encrypted blobs → D1, assign seq |
 | `functions/sync/pull.ts` | Return filtered blobs ← D1 |
 | `functions/sync/status.ts` | Chain health checkpoint (throttled; roster shown to members only) |
+| `functions/api/secrets/link.ts` | Atomic legacy `device:` subject fold into an account |
+| `functions/api/passkey/link/code.ts` | One-time cross-device passkey link codes |
 | `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by endpoint+deviceId; writes require the chain write secret |
-| `functions/_shared/passkeys.ts` | WebAuthn verification: CBOR/authData/COSE parsing, RP/origin binding, challenge + single-use session rows |
+| `functions/_shared/passkeys.ts` | WebAuthn verification (CBOR/authData/COSE, RP/origin), challenges, sessions, account links, link codes |
 | `functions/api/passkey/*` | Generic registration/login options + verify routes |
 | `src/lib/passkeys.ts` | Browser credential creation/assertion and credential-id storage |
 | `migrations/0008_passkeys.sql` | `passkeys`, `passkey_challenges`, `passkey_sessions` |
-| `tests/passkey-smoke.ts` | Synthetic WebAuthn registration/assertion against real routes + SQLite (ES256 + RS256, UV/origin/RP/challenge/session edges) |
+| `migrations/0009_passkey_accounts.sql` | `passkeys.account_id`, challenge account binding, link codes |
+| `crashtest/synthetic-webauthn.ts` | Synthetic P-256 authenticator for real passkey routes in crashtest |
+| `tests/passkey-smoke.ts` | Synthetic WebAuthn registration/assertion against real routes + SQLite (ES256 + RS256, UV/origin/RP/challenge/session, account links) |
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
 | `functions/_shared/secrets.ts` | Secret id/claim validation, R2/D1 payload store, entitlements, pro code, daily usage ledger, maintenance token |
-| `functions/api/secrets/` | Create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, sweep |
+| `functions/api/secrets/` | Create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep |
 | `migrations/0006_secrets.sql` | `secrets` + `secret_entitlements` schema |
 | `migrations/0007_secret_usage.sql` | Append-only daily create/byte ledger (`secret_usage`) |
 | `schema.sql` | Flattened D1 schema for a fresh build |

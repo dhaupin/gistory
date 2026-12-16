@@ -1,9 +1,11 @@
 // One-time secrets desk: /secrets (app shell) and #/secrets (in-app).
 //
-// No account: a no-sync device enrolls with a Turnstile token when the
-// deployment configures one; a sync chain exchanges its write secret for a
-// short-lived entitlement. The creator registry is local-first and rides the
-// chain's encrypted sync payload when sync is configured.
+// No account: a standalone browser enrolls with a passkey (Turnstile gates
+// registration when configured); a sync chain exchanges its write secret for a
+// short-lived entitlement. A passkey account can link more credentials, and a
+// legacy device entitlement can be folded into that account. The creator
+// registry is local-first and rides the chain's encrypted sync payload when
+// sync is configured.
 
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../lib/clipboard'
@@ -41,7 +43,9 @@ import {
   fetchSecretStatus,
   fileKeyFromBase64Url,
   fileKeyToBase64Url,
+  linkLegacySecrets,
   parseSecretUrl,
+  passkeyLinkCode,
   passkeyLoginOptions,
   passkeyLoginVerify,
   passkeyRegisterOptions,
@@ -261,12 +265,15 @@ async function loginWithPasskey(
 async function enrollWithPasskey(
   turnstileToken: string,
   proCode: string,
+  linkCode = '',
 ): Promise<EntitlementResponse> {
   if (!passkeySupported()) {
     throw new Error('This browser does not support passkeys. Use a current browser or sync with a chain.')
   }
 
-  const stored = storedPasskeyCredentialId()
+  // A link code names the account to join, so it must not be short-circuited
+  // by a credential already stored for some other account.
+  const stored = linkCode ? null : storedPasskeyCredentialId()
   if (stored) {
     try {
       return await loginWithPasskey(stored, proCode)
@@ -279,12 +286,13 @@ async function enrollWithPasskey(
   }
 
   try {
-    const options = await passkeyRegisterOptions()
+    const options = await passkeyRegisterOptions(linkCode ? { linkCode } : {})
     const credential = await createPasskeyCredential(options.options)
     const session = await passkeyRegisterVerify({
       challengeId: options.challengeId,
       credential,
-      turnstileToken: turnstileToken || undefined,
+      turnstileToken: linkCode ? undefined : turnstileToken || undefined,
+      linkCode: linkCode || undefined,
     })
     storePasskeyCredentialId(session.credentialId)
     return await enrollPasskey({
@@ -295,8 +303,9 @@ async function enrollWithPasskey(
     // The credential exists on the authenticator but this browser lost the
     // stored id. A discoverable assertion can recover it without a device id.
     if (
-      (err instanceof SecretsError && err.status === 409) ||
-      (err instanceof Error && err.name === 'InvalidStateError')
+      !linkCode &&
+      ((err instanceof SecretsError && err.status === 409) ||
+        (err instanceof Error && err.name === 'InvalidStateError'))
     ) {
       return await loginWithPasskey(undefined, proCode)
     }
@@ -311,8 +320,13 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [usage, setUsage] = useState<Record<string, number>>({})
   const [proCode, setProCode] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
+  const [linkCodeInput, setLinkCodeInput] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<string | null>(null)
+  const [subject, setSubject] = useState('')
+  const [accountBusy, setAccountBusy] = useState(false)
+  const [accountError, setAccountError] = useState<string | null>(null)
+  const [issuedLinkCode, setIssuedLinkCode] = useState<{ code: string; expiresAt: number } | null>(null)
 
   const [records, setRecords] = useState<SecretRecord[]>(() => loadSecretRegistry())
   const [shareContext] = useState<ShareContext>(shareContextFromLocation)
@@ -356,7 +370,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     setRecords(next)
   }
 
-  async function connect(code = '', turnstile = turnstileToken) {
+  async function connect(code = '', turnstile = turnstileToken, linkCode = linkCodeInput) {
     if (connectingRef.current) return
     connectingRef.current = true
     setConnecting(true)
@@ -368,12 +382,14 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       const issued =
         chainId && writeSecret
           ? await sessionChain({ chainId, writeSecret, proCode: code || undefined })
-          : await enrollWithPasskey(turnstile, code)
+          : await enrollWithPasskey(turnstile, code, linkCode.trim())
       persistToken(issued.token)
       setToken(issued.token)
+      setSubject(issued.subject)
       setTier(issued.tier)
       setLimits(issued.limits)
       setConnectError(null)
+      setIssuedLinkCode(null)
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Could not connect to the secrets relay')
     } finally {
@@ -444,6 +460,8 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   function expireSession() {
     persistToken(null)
     setToken('')
+    setSubject('')
+    setIssuedLinkCode(null)
     setPasswordEdit(null)
     setNewPassword('')
     setConnectError('Your secrets session expired. Connect again.')
@@ -452,12 +470,75 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   async function refreshQuota(current: string) {
     try {
       const quota = await fetchQuota(current)
+      setSubject(quota.subject)
       setTier(quota.tier)
       setLimits(quota.limits)
       setUsage(quota.usage)
     } catch (err) {
       if (err instanceof SecretsError && err.status === 401) expireSession()
       /* otherwise quota is informational; the next refresh catches up */
+    }
+  }
+
+  async function addPasskey() {
+    if (!token || accountBusy) return
+    setAccountBusy(true)
+    setAccountError(null)
+    try {
+      const options = await passkeyRegisterOptions({ linkToken: token })
+      const credential = await createPasskeyCredential(options.options)
+      const session = await passkeyRegisterVerify({
+        challengeId: options.challengeId,
+        credential,
+        linkToken: token,
+      })
+      storePasskeyCredentialId(session.credentialId)
+      setDeskNotice('Passkey added to this account. It can sign in on this device.')
+    } catch (err) {
+      setAccountError(err instanceof Error ? err.message : 'Could not add a passkey')
+    } finally {
+      setAccountBusy(false)
+    }
+  }
+
+  async function createLinkCode() {
+    if (!token || accountBusy) return
+    setAccountBusy(true)
+    setAccountError(null)
+    try {
+      const issued = await passkeyLinkCode(token)
+      setIssuedLinkCode(issued)
+      setDeskNotice('Link code ready. It works once and expires in five minutes.')
+    } catch (err) {
+      setAccountError(err instanceof Error ? err.message : 'Could not create a link code')
+    } finally {
+      setAccountBusy(false)
+    }
+  }
+
+  async function linkLegacySubject() {
+    if (!token || accountBusy) return
+    setAccountBusy(true)
+    setAccountError(null)
+    try {
+      const issued = await enrollWithPasskey(turnstileToken, proCode)
+      const linked = await linkLegacySecrets(issued.token, token)
+      persistToken(issued.token)
+      setToken(issued.token)
+      setSubject(linked.subject)
+      setTier(issued.tier)
+      setLimits(issued.limits)
+      setIssuedLinkCode(null)
+      setDeskNotice(
+        linked.moved.tokens === 0
+          ? 'This device is already linked to the passkey account.'
+          : `Moved ${linked.moved.secrets} secret${linked.moved.secrets === 1 ? '' : 's'} and this device's usage into the passkey account.`,
+      )
+      void refreshQuota(issued.token)
+    } catch (err) {
+      setAccountError(err instanceof Error ? err.message : 'Could not link this device')
+    } finally {
+      setAccountBusy(false)
     }
   }
 
@@ -859,6 +940,17 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
             No account. A sync chain uses its write secret; a standalone browser connects with a
             passkey, so the relay only ever sees a public key.
           </p>
+          <label className="secrets-field">
+            <span>
+              Link code <span className="secrets-muted">(optional, from another device)</span>
+            </span>
+            <input
+              value={linkCodeInput}
+              onChange={event => setLinkCodeInput(event.target.value)}
+              placeholder="Paste a one-time link code"
+              autoComplete="one-time-code"
+            />
+          </label>
           <TurnstileGate onToken={setTurnstileToken} />
           {connecting && (
             <p className="secrets-inline">
@@ -873,10 +965,13 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => void connect()}
+            onClick={() => void connect('', turnstileToken, linkCodeInput)}
             disabled={
               connecting ||
-              (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken && !storedPasskeyCredentialId())
+              (Boolean(TURNSTILE_SITE_KEY) &&
+                !turnstileToken &&
+                !linkCodeInput.trim() &&
+                !storedPasskeyCredentialId())
             }
           >
             Connect
@@ -886,6 +981,98 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
 
       {token && (
         <>
+          {subject.startsWith('device:') && (
+            <section className="secrets-card">
+              <h2>Use a passkey</h2>
+              <p className="secrets-muted">
+                This browser has a legacy device session. Link it to a passkey to keep these
+                secrets and this device&apos;s quota when the old token expires.
+              </p>
+              <TurnstileGate onToken={setTurnstileToken} />
+              {accountError && (
+                <p className="secrets-inline bad" role="alert">
+                  <AlertTriangle size={16} aria-hidden="true" /> {accountError}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void linkLegacySubject()}
+                disabled={
+                  accountBusy ||
+                  (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken && !storedPasskeyCredentialId())
+                }
+              >
+                {accountBusy ? (
+                  <>
+                    <Loader2 size={16} className="spin" aria-hidden="true" /> Linking…
+                  </>
+                ) : (
+                  <>
+                    <KeyRound size={16} aria-hidden="true" /> Link to a passkey
+                  </>
+                )}
+              </button>
+            </section>
+          )}
+
+          {subject.startsWith('passkey:') && (
+            <section className="secrets-card">
+              <h2>Passkeys</h2>
+              <p className="secrets-muted">
+                Add another passkey to this account, or create a one-time code to add one on
+                another device.
+              </p>
+              {accountError && (
+                <p className="secrets-inline bad" role="alert">
+                  <AlertTriangle size={16} aria-hidden="true" /> {accountError}
+                </p>
+              )}
+              <div className="secrets-created-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => void addPasskey()}
+                  disabled={accountBusy || !passkeySupported()}
+                >
+                  <KeyRound size={14} aria-hidden="true" /> Add a passkey
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => void createLinkCode()}
+                  disabled={accountBusy}
+                >
+                  <LinkIcon size={14} aria-hidden="true" /> Create link code
+                </button>
+              </div>
+              {issuedLinkCode && (
+                <div className="secrets-created">
+                  <p>
+                    <ShieldCheck size={16} aria-hidden="true" /> Link code (one use, five minutes):
+                  </p>
+                  <div className="secrets-link-row">
+                    <input readOnly value={issuedLinkCode.code} aria-label="One-time passkey link code" />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        void copyText(issuedLinkCode.code).then(ok => {
+                          if (!ok) setDeskNotice('Could not copy the link code. Clipboard access is blocked in this browser.')
+                        })
+                      }}
+                    >
+                      <Copy size={16} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                  <p className="secrets-muted">
+                    Expires {new Date(issuedLinkCode.expiresAt).toLocaleTimeString()}.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="secrets-card">
             <div className="secrets-card-head">
               <h2>Create a secret</h2>

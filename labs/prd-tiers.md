@@ -86,7 +86,7 @@ The final numbers should be derived from Cloudflare cost per GB and a target gro
 
 ## 7. Enforcement design (draft)
 
-- **Subject:** `chain:<id>` for sync users, `device:<id>` for no-sync users; the per-IP flood guard is the anti-abuse backstop.
+- **Subject:** `chain:<id>` for sync users, `passkey:<accountId>` for standalone users; the per-IP flood guard is the anti-abuse backstop.
 - **Token:** random 32-byte opaque bearer; only its SHA-256 hash is stored. Short-lived (30 days), refreshed by session/enroll. The server's policy table is authoritative; token limits are advisory.
 - **Counters:**
   - active count/bytes from the source tables (`SUM`, `COUNT`) so deletion frees quota immediately;

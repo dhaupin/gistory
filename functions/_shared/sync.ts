@@ -13,11 +13,26 @@ export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement
   first<T = Record<string, unknown>>(): Promise<T | null>
   all<T = Record<string, unknown>>(): Promise<{ results: T[] }>
-  run(): Promise<{ success: boolean; changes?: number }>
+  run(): Promise<{ success: boolean; changes?: number; meta?: { changes?: number } }>
 }
 
 export interface D1Database {
   prepare(query: string): D1PreparedStatement
+  /**
+   * D1's atomic statement batch. Optional because the in-memory test doubles
+   * implement only `prepare`; a caller that needs atomicity must fall back
+   * explicitly when it is absent.
+   */
+  batch?<T = unknown>(
+    statements: D1PreparedStatement[],
+  ): Promise<Array<{ success?: boolean; changes?: number; meta?: { changes?: number }; results?: T[] }>>
+}
+
+/** D1 reports affected rows under `meta.changes`; older fakes use top level. */
+export function affectedRows(
+  result: { changes?: number; meta?: { changes?: number } } | null | undefined,
+): number {
+  return Number(result?.meta?.changes ?? result?.changes ?? 0)
 }
 
 // --- HTTP helpers ------------------------------------------------------------
@@ -278,7 +293,7 @@ export async function setChainPushHash(
     .bind(pushHash, chainId)
     .run()
   // D1 reports affected rows via meta; absent that, re-read to be certain.
-  if (typeof row.changes === 'number') return row.changes > 0
+  if (row.meta?.changes !== undefined || row.changes !== undefined) return affectedRows(row) > 0
   return (await getChainPushHash(db, chainId)) === pushHash
 }
 

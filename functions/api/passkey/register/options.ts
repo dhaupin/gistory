@@ -4,6 +4,7 @@
 // on the verify step, where the user gesture has actually happened.
 
 import { errorResponse, json, preflight, readJson } from '../../../_shared/sync'
+import { readEntitlement } from '../../../_shared/secrets'
 import {
   POLICIES,
   guardRoute,
@@ -12,8 +13,12 @@ import {
   withBreaker,
 } from '../../../_shared/guards'
 import {
+  accountExists,
+  accountIdFromSubject,
   base64Url,
   createPasskeyChallenge,
+  readPasskeyLinkCode,
+  readAccountUserHandle,
   registrationOptions,
   relyingParty,
 } from '../../../_shared/passkeys'
@@ -35,9 +40,37 @@ export const onRequestPost = withBreaker(
     })
     if (!verdict.ok) return verdict.response
 
+    // An authenticated account adds another credential to itself. A link code
+    // is the same operation on a second device; options binds the account to
+    // the challenge, and verify consumes the code as its proof.
+    let accountId: string | null = null
+    let userHandle: string
+    if (context.request.headers.get('authorization')) {
+      const entitlement = await readEntitlement(db, context.request)
+      const linked = entitlement ? accountIdFromSubject(entitlement.subject) : null
+      if (!linked || !(await accountExists(db, linked))) {
+        return errorResponse('Passkey account not found', 401)
+      }
+      accountId = linked
+      const handle = await readAccountUserHandle(db, linked)
+      if (!handle) return errorResponse('Passkey account not found', 401)
+      userHandle = handle
+    } else if (body.linkCode !== undefined) {
+      if (typeof body.linkCode !== 'string') return errorResponse('Invalid link code')
+      const linked = await readPasskeyLinkCode(db, body.linkCode)
+      if (!linked || !(await accountExists(db, linked))) {
+        return errorResponse('Link code expired or invalid', 401)
+      }
+      accountId = linked
+      const handle = await readAccountUserHandle(db, linked)
+      if (!handle) return errorResponse('Passkey account not found', 401)
+      userHandle = handle
+    } else {
+      userHandle = base64Url(crypto.getRandomValues(new Uint8Array(32)))
+    }
+
     const { rpId } = relyingParty(context.request, context.env)
-    const userHandle = base64Url(crypto.getRandomValues(new Uint8Array(32)))
-    const challenge = await createPasskeyChallenge(db, 'register', userHandle, null)
+    const challenge = await createPasskeyChallenge(db, 'register', userHandle, null, accountId)
     return json({
       challengeId: challenge.id,
       options: registrationOptions(rpId, challenge.challenge, userHandle),
