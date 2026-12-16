@@ -3726,6 +3726,11 @@ textarea::placeholder {
   color: var(--danger-soft-fg);
 }
 
+.secrets-inline.ok {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
 .share-reveal {
   margin-top: 0.5rem;
 }
@@ -4038,6 +4043,9 @@ textarea::placeholder {
   padding: 0.85rem;
   border: 1px solid var(--border);
   border-radius: 12px;
+  /* Grid items default to min-width:auto, so a long label or user-agent
+     string made the row wider than its card and pushed actions off it. */
+  min-width: 0;
 }
 
 .secret-row-main {

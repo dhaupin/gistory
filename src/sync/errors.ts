@@ -78,6 +78,25 @@ function senderLabel(id: string, devices: { id: string; name: string }[]): strin
   return `an unrecognized device (id ${id.slice(0, 8)}…)`
 }
 
+/**
+ * True when this pull found remote blobs but not one of them decrypted.
+ *
+ * A device that cannot read ANY peer is out of key. Letting it push would
+ * append a snapshot nobody else can decrypt, and one undecryptable blob pins
+ * every legitimate change behind it (the watermark deliberately stops before
+ * it). The caller pauses writes until the device rejoins with the right
+ * passphrase. A pull where at least one peer decrypted is left alone: this
+ * device's key is demonstrably right, and the failing peer is the odd one out.
+ */
+export function isOutOfKeyPull(
+  failures: number,
+  okBy: Record<string, number>,
+  myDeviceId: string,
+): boolean {
+  if (failures <= 0) return false
+  return !Object.keys(okBy).some(id => id !== myDeviceId)
+}
+
 export function describeDecryptFailures(input: DecryptFailureInput): string {
   const { failBy, okBy, myDeviceId, devices, failures } = input
 

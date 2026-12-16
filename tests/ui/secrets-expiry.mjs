@@ -32,14 +32,14 @@ function record(id, label) {
   }
 }
 
-async function openDesk(browser, baseUrl, { records = [] } = {}) {
+async function openDesk(browser, baseUrl, { records = [], token = 'test-token', subject = 'device:expiry-test' } = {}) {
   const context = await browser.createBrowserContext()
   const page = await context.newPage()
   let statusMode = 'active'
   let statusCalls = 0
 
-  await page.evaluateOnNewDocument(({ records }) => {
-    localStorage.setItem('gistory_secrets_token', 'test-token')
+  await page.evaluateOnNewDocument(({ records, token }) => {
+    localStorage.setItem('gistory_secrets_token', token)
     localStorage.setItem('gistory_secrets_registry', JSON.stringify(records))
     const originalSetInterval = window.setInterval.bind(window)
     const originalClearInterval = window.clearInterval.bind(window)
@@ -54,7 +54,7 @@ async function openDesk(browser, baseUrl, { records = [] } = {}) {
     window.clearInterval = id => {
       if (id !== -12345) originalClearInterval(id)
     }
-  }, { records })
+  }, { records, token })
 
   await page.setRequestInterception(true)
   page.on('request', request => {
@@ -97,9 +97,17 @@ async function openDesk(browser, baseUrl, { records = [] } = {}) {
           tier: 'free',
           limits: LIMITS,
           usage: {},
-          subject: 'device:expiry-test',
+          subject,
           expiresAt: Date.now() + 60_000,
         }),
+      })
+      return
+    }
+    if (url.pathname === '/api/passkey/link/code') {
+      void request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'expiry-link-code', expiresAt: Date.now() + 300_000 }),
       })
       return
     }
@@ -158,6 +166,42 @@ export default async function run({ check, baseUrl, browser }) {
     })
     await page.waitForFunction(() => document.body.textContent.includes('Active'), { timeout: 15000 })
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 500)))
+    const rowBox = await page.evaluate(() => {
+      const row = document.querySelector('.secret-row')
+      const card = row?.closest('.secrets-card')
+      if (!row || !card) return null
+      const r = row.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      return { rowRight: r.right, rowWidth: r.width, cardRight: c.right, cardWidth: c.width }
+    })
+    check(
+      'a secret row with four actions stays inside its card',
+      !!rowBox && rowBox.rowRight <= rowBox.cardRight + 1 && rowBox.rowWidth <= rowBox.cardWidth,
+      JSON.stringify(rowBox),
+    )
+    await page.setViewport({ width: 390, height: 900 })
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)))
+    const mobileBox = await page.evaluate(() => {
+      const row = document.querySelector('.secret-row')
+      const card = row?.closest('.secrets-card')
+      if (!row || !card) return null
+      const r = row.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      return {
+        rowRight: r.right,
+        cardRight: c.right,
+        viewport: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      }
+    })
+    check(
+      'the same row fits a phone viewport without horizontal overflow',
+      !!mobileBox &&
+        mobileBox.rowRight <= mobileBox.cardRight + 1 &&
+        mobileBox.scrollWidth <= mobileBox.viewport,
+      JSON.stringify(mobileBox),
+    )
+    await page.setViewport({ width: 800, height: 600 })
     await page.evaluate(() => {
       const button = [...document.querySelectorAll('.secret-row-actions button')].find(
         item => item.textContent.trim() === 'Password',
@@ -234,4 +278,33 @@ export default async function run({ check, baseUrl, browser }) {
     await page.close()
     await desk.context.close()
   }
+  // Success notices use the info/ok style, not the red error treatment.
+  {
+    const desk = await openDesk(browser, baseUrl, {
+      token: 'passkey:expiryaccount0000000001',
+      subject: 'passkey:expiryaccount0000000001',
+    })
+    const { page } = desk
+    await page.waitForFunction(() => document.body.textContent.includes('Passkeys'), { timeout: 15000 })
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === 'Create link code')
+      button?.click()
+    })
+    await page.waitForFunction(
+      () => document.body.textContent.includes('Link code ready'),
+      { timeout: 15000 },
+    )
+    const notice = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('.secrets-inline')].find(item => item.textContent.includes('Link code ready'))
+      return el ? { className: el.className, role: el.getAttribute('role') } : null
+    })
+    check(
+      'a success notice uses the ok style and status role',
+      !!notice && notice.className.includes('ok') && !notice.className.includes('bad') && notice.role === 'status',
+      JSON.stringify(notice),
+    )
+    await page.close()
+    await desk.context.close()
+  }
+
 }

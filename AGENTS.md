@@ -517,6 +517,12 @@ someone else. Passkeys replace that trust-on-first-use with a public-key proof.
   quota; an existing account adds another credential from the desk or with a
   one-time link code. There is no hidden device-id fallback.
 
+### 9. An out-of-key device must not push
+
+A join with the wrong passphrase is not harmless. The device still holds the chain id and the correct write secret, so the server accepts its handshake and its pushes. If it pushes its local snapshot under the wrong key, every other device hits an undecryptable blob, and the watermark deliberately stops before that blob (Gotcha 2), so one typo can pin the chain.
+
+`isOutOfKeyPull` in `src/sync/errors.ts` is true when a pull has decrypt failures and no peer blob decrypted. `App` records that in `outOfKeyRef`; `pushSnapshot` refuses to write and shows the turn-sync-off-and-rejoin error until a later pull reads at least one peer. The service worker has the same protection in its push condition (`failures === 0`). Keep both guards. A pull that decrypted at least one peer is left writable: this device's key is demonstrably right and the failing peer is the odd one out. `sync:smoke` pins the helper, the App wiring, and the pairing-modal dialog labels.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:

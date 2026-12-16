@@ -522,11 +522,21 @@ function PairingModal(props: { token: string; onClose: () => void }) {
   }
   
   return (
-    <div className="modal-overlay" onClick={props.onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+    <div
+      className="modal-overlay"
+      onClick={props.onClose}
+      onKeyDown={e => { if (e.key === 'Escape') props.onClose() }}
+    >
+      <div
+        className="modal"
+        onClick={e => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pair-new-device-title"
+      >
         <div className="modal-header">
-          <h3>Pair New Device</h3>
-          <button className="close-btn" onClick={props.onClose}>
+          <h3 id="pair-new-device-title">Pair New Device</h3>
+          <button className="close-btn" onClick={props.onClose} aria-label="Close pairing dialog">
             <X size={18} />
           </button>
         </div>
@@ -549,7 +559,7 @@ function PairingModal(props: { token: string; onClose: () => void }) {
           
           <div className="token-display">
             <code>{props.token}</code>
-            <button onClick={handleCopy} title="Copy">
+            <button onClick={handleCopy} title="Copy" aria-label="Copy pairing code">
               {copied ? <Check size={14} /> : <Copy size={14} />}
             </button>
           </div>

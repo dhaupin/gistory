@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): secrets desk layout and out-of-key writes
+
+- **A secret row no longer overflows its card.** `.secret-row` is a grid item with default `min-width: auto`, so a long label or user-agent string made the row wider than the card and pushed its actions off the edge. `min-width: 0` lets the text column shrink; `tests/ui/secrets-expiry.mjs` now checks the row inside its card at desktop and phone widths and checks the document has no horizontal overflow.
+- **Success notices use the success style.** The desk showed every notice as a red error. A `deskNoticeBad` flag now selects `.secrets-inline.ok` with `role="status"` for successes and `.secrets-inline.bad` with `role="alert"` for failures. The new `ok` class uses the existing success colors.
+- **The pairing modal is an accessible dialog.** It now has `role="dialog"`, `aria-modal="true"`, `aria-labelledby="pair-new-device-title"`, Escape-to-close, a named close button, and a named copy button. `sync:smoke` pins the wiring.
+- **An out-of-key device no longer writes.** A device that joined with the wrong passphrase could still handshake with the correct write secret and push its local state under a key no other device could read. That unreadable blob pinned every device's watermark behind it. `isOutOfKeyPull` detects a pull where failures are present and no peer decrypted; the app then pauses pushes with a clear "turn sync off and re-join" error until a pull reads at least one peer. A live wrong-key join now adds no blob, keeps local edits local, and recovers after the device rejoins with the correct passphrase. The service worker already pushed only after a clean pull.
+
 ### Changed (2026-12-14): passkeys and one pairing-token shape
 
 - **Pairing tokens now have exactly one accepted shape.** `chainIdFromToken` accepts only `GS1-<chainId>.<writeSecret>`. The old `GS1-<chainId>`, `#join:<chainId>`, and bare-chain forms are refused, and `pairingTokenFromChain` no longer has an optional-secret overload. A restored sync config without a write secret is cleared and must pair again. This is a deliberate compatibility break: the client no longer creates read-only devices from a token, so a token cannot silently produce a device that reads but fails every write. The server API still answers a secretless handshake as a read-only join for direct callers, but the app never sends one.

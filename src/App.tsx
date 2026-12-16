@@ -17,8 +17,7 @@ import {
 } from './sync/agent'
 import { emptyDeleted, mergePayload, normalizeDeleted, syncFingerprint, type DeletedRegistry, type SyncData, type SyncPayload, type SyncSettings } from './sync/merge'
 import { replicateMissingAttachments, uploadAttachmentBytes, restoreBackupAttachments, type BackupAttachmentRow } from './lib/attachments'
-import { describeDecryptFailures } from './sync/errors'
-import { errorMessage } from './sync/errors'
+import { describeDecryptFailures, errorMessage, isOutOfKeyPull } from './sync/errors'
 import { SyncError } from './sync/agent'
 import { ensureStorageReady, stGetString, stSetString } from './sync/idb'
 import { SyncQos, pushAlreadySent, type PushMark } from './sync/qos'
@@ -319,6 +318,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // The pull-side error currently displayed. A successful push must not clear
   // it (the push has nothing to say about blobs this device cannot decrypt).
   const pullErrorRef = useRef<string | null>(null)
+  // Set when a pull could not decrypt ANY peer's blob. Writing from this
+  // device would append a snapshot the rest of the chain cannot read and pin
+  // their watermarks behind it, so pushes pause until it rejoins correctly.
+  const outOfKeyRef = useRef(false)
 
   /**
    * Push the current snapshot. Throws on failure so the QoS scheduler can
@@ -331,6 +334,15 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
    */
   const pushSnapshot = useCallback(
     async (agent: SyncAgent) => {
+      if (outOfKeyRef.current) {
+        const err = new Error(
+          "This device cannot read the chain's changes. Sync is paused on this device so it cannot write a copy the other devices cannot decrypt. Fix the key mismatch above, or turn sync off here and re-join with the chain passphrase.",
+        )
+        pushErrorRef.current = err
+        setSyncError(errorMessage(err))
+        setSyncStatus('error')
+        return
+      }
       const data = snapshot()
       const fp = syncFingerprint(data)
       const chain = agent.getChainId()
@@ -407,6 +419,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     try {
       const myDeviceId = agent.getDeviceId()
       const { blobs, failures, decryptFailuresByDevice, decryptOkByDevice } = await agent.pull()
+      outOfKeyRef.current = isOutOfKeyPull(failures, decryptOkByDevice, myDeviceId)
 
       if (blobs.length > 0) {
         let data = snapshot()
@@ -507,6 +520,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   )
 
   const handleEnableSync = async (passphrase: string) => {
+    outOfKeyRef.current = false
     const chain = newChainId()
     stSetString('gistory_sync_key', passphrase)
     stSetString('gistory_chain_id', chain)
@@ -525,6 +539,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   }
 
   const handleJoinSync = async (passphrase: string, token: string) => {
+    outOfKeyRef.current = false
     const parsed = chainIdFromToken(token)
     if (!parsed) throw new Error('That pairing code is not valid')
     const chain = parsed.chainId
@@ -558,6 +573,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     setSyncError(null)
     pushErrorRef.current = null
     pullErrorRef.current = null
+    outOfKeyRef.current = false
   }
 
   // Rename this device and let the chain learn it. The name is persisted

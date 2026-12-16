@@ -356,6 +356,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [deskNotice, setDeskNotice] = useState<string | null>(null)
+  const [deskNoticeBad, setDeskNoticeBad] = useState(false)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [statusCheckedAt, setStatusCheckedAt] = useState<number | null>(null)
@@ -367,6 +368,11 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const refreshStatusesRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
   const recordsRef = useRef(records)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  function notifyDesk(text: string | null, bad = false) {
+    setDeskNotice(text)
+    setDeskNoticeBad(bad)
+  }
 
   // Update the ref with the state in the same turn: an in-flight status
   // response must see a just-created or just-deleted record, not the previous
@@ -507,7 +513,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         linkToken: token,
       })
       storePasskeyCredentialId(session.credentialId)
-      setDeskNotice('Passkey added to this account. It can sign in on this device.')
+      notifyDesk('Passkey added to this account. It can sign in on this device.')
     } catch (err) {
       setAccountError(err instanceof Error ? err.message : 'Could not add a passkey')
     } finally {
@@ -522,7 +528,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     try {
       const issued = await passkeyLinkCode(token)
       setIssuedLinkCode(issued)
-      setDeskNotice('Link code ready. It works once and expires in five minutes.')
+      notifyDesk('Link code ready. It works once and expires in five minutes.')
     } catch (err) {
       setAccountError(err instanceof Error ? err.message : 'Could not create a link code')
     } finally {
@@ -545,7 +551,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       setIssuedLinkCode(null)
       setLinkCodeInput('')
       setTurnstileToken('')
-      setDeskNotice(
+      notifyDesk(
         linked.moved.tokens === 0
           ? 'This device is already linked to the passkey account.'
           : `Moved ${linked.moved.secrets} secret${linked.moved.secrets === 1 ? '' : 's'} and this device's usage into the passkey account.`,
@@ -765,7 +771,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   async function copyLink(record: SecretRecord) {
     const url = buildSecretUrl(window.location.origin, record.id, record.urlKey, record.passwordRequired)
     if (!(await copyText(url))) {
-      setDeskNotice('Could not copy the link. Clipboard access is blocked in this browser.')
+      notifyDesk('Could not copy the link. Clipboard access is blocked in this browser.', true)
       return
     }
     setDeskNotice(null)
@@ -826,7 +832,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       if (err instanceof SecretsError && (err.status === 410 || err.status === 404)) {
         setPasswordEdit(null)
         setNewPassword('')
-        setDeskNotice('That secret is no longer available, so its password cannot be changed.')
+        notifyDesk('That secret is no longer available, so its password cannot be changed.', true)
         return
       }
       if (err instanceof SecretsError && err.status === 409) {
@@ -1090,7 +1096,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                       className="btn btn-secondary"
                       onClick={() => {
                         void copyText(issuedLinkCode.code).then(ok => {
-                          if (!ok) setDeskNotice('Could not copy the link code. Clipboard access is blocked in this browser.')
+                          if (!ok) notifyDesk('Could not copy the link code. Clipboard access is blocked in this browser.', true)
                         })
                       }}
                     >
@@ -1215,7 +1221,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     className="btn btn-secondary"
                     onClick={() => {
                       void copyText(createdUrl).then(ok => {
-                        if (!ok) setDeskNotice('Could not copy the link. Clipboard access is blocked in this browser.')
+                        if (!ok) notifyDesk('Could not copy the link. Clipboard access is blocked in this browser.', true)
                       })
                     }}
                   >
@@ -1314,8 +1320,16 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                       : 'Local registry. Enable sync to manage the same secrets from every device.'}
             </p>
             {deskNotice && (
-              <p className="secrets-inline bad" role="alert">
-                <AlertTriangle size={16} aria-hidden="true" /> {deskNotice}
+              <p
+                className={`secrets-inline${deskNoticeBad ? ' bad' : ' ok'}`}
+                role={deskNoticeBad ? 'alert' : 'status'}
+              >
+                {deskNoticeBad ? (
+                  <AlertTriangle size={16} aria-hidden="true" />
+                ) : (
+                  <ShieldCheck size={16} aria-hidden="true" />
+                )}{' '}
+                {deskNotice}
               </p>
             )}
             {statusNotice && (

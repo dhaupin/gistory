@@ -38,7 +38,7 @@ import {
   mergeStores as memstructMergeStores,
 } from 'memstruct/merge'
 import { groupVariables, normalizeVariables, tombstoneDeadScopes } from '../src/lib/variables'
-import { describeDecryptFailures, errorMessage } from '../src/sync/errors'
+import { describeDecryptFailures, errorMessage, isOutOfKeyPull } from '../src/sync/errors'
 import { SyncError, newWriteSecret, retryAfterFrom } from '../src/sync/agent'
 import { SyncQos, backoffDelay, isTerminalPushFailure, pushAlreadySent } from '../src/sync/qos'
 import {
@@ -1900,6 +1900,35 @@ check(
     myDeviceId: 'me',
     devices: DEVICES,
     failures: 51,
+  }),
+)
+
+const settingsSource = readFileSync(new URL('../src/components/Settings.tsx', import.meta.url), 'utf8')
+check(
+  'the pairing modal is a labelled dialog with a named close button',
+  settingsSource.includes('aria-labelledby="pair-new-device-title"') &&
+    settingsSource.includes('aria-label="Close pairing dialog"') &&
+    settingsSource.includes('aria-label="Copy pairing code"'),
+)
+
+const appPushSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+check(
+  'the App push path consults the out-of-key pause',
+  appPushSource.includes('if (outOfKeyRef.current)') &&
+    appPushSource.includes('outOfKeyRef.current = isOutOfKeyPull(failures, decryptOkByDevice, myDeviceId)'),
+)
+
+check(
+  'a pull that decrypts no peer is out of key and pauses writes',
+  isOutOfKeyPull(2, {}, 'me') === true &&
+    isOutOfKeyPull(2, { 'dev-a': 1 }, 'me') === false &&
+    isOutOfKeyPull(2, { me: 1 }, 'me') === true &&
+    isOutOfKeyPull(0, {}, 'me') === false,
+  JSON.stringify({
+    none: isOutOfKeyPull(2, {}, 'me'),
+    peer: isOutOfKeyPull(2, { 'dev-a': 1 }, 'me'),
+    own: isOutOfKeyPull(2, { me: 1 }, 'me'),
+    clean: isOutOfKeyPull(0, {}, 'me'),
   }),
 )
 
