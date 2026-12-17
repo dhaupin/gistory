@@ -115,6 +115,16 @@ export default {
       },
     },
     {
+      path: '/security/',
+      priority: '0.5',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Security, audits, and status | Gistory',
+        description:
+          'What Gistory stores, what the relay can and cannot see, how one-time secrets burn, and the commands that verify the encryption, relay, and UI claims in a fork.',
+      },
+    },
+    {
       path: '/about/',
       priority: '0.3',
       changefreq: 'yearly',

@@ -12,12 +12,14 @@ const { join, resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const ROOT = resolve(__dirname, '..');
-const PUBLIC_PATHS = ['why', 'what', 'about', 'terms', 'privacy'];
+const PUBLIC_PATHS = ['why', 'what', 'security', 'about', 'terms', 'privacy'];
 const LINK_FILES = [
   'src/components/SiteNav.tsx',
   'src/components/Footer.tsx',
   'src/components/WhyPage.tsx',
   'src/components/WhatPage.tsx',
+  'src/components/SecurityPage.tsx',
+  'src/components/Lander.tsx',
   'src/components/AboutPage.tsx',
   'src/components/SecretsPage.tsx',
   'src/components/SharePage.tsx',

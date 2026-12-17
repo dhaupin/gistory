@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added (2026-12-14): public security, audits, and status page
+
+- **A public `/security/` page states the trust model and lets visitors check it.** It names what the relay stores versus what it never stores, how one-time secrets burn, the write-secret membership rule, the limits of deletion, and the exact commands that exercise each claim. The content is static-first, so it prerenders for search and survives without JavaScript.
+- **`GET /api/health` is the live status probe.** It runs one `SELECT 1` against D1, returns only route/D1 status and configuration presence (R2, Turnstile, VAPID), and answers `503` with the failing check named when D1 is missing or down. It reads no chain ids, device rows, prompts, or secret values, and it is deliberately outside the `/sync` guard table so it can answer during a storage outage. The edge rate-limit guidance now covers it with the same rule as `/sync/*`.
+- **The status card is honest in every state.** The page distinguishes checking, healthy, degraded, and unreachable; a static fork or local Vite preview shows unreachable while the audit content still renders. A fork serves its own `/api/health`, so the card follows the deployment rather than the hosted origin.
+- **The page is the fork self-host checklist.** It lists the full local battery (`typecheck`, `lint`, `test`, `sync:smoke`, `secrets:smoke`, `crashtest:run`, `build`, `probe:dist`) and links the source and deploy runbook, so a self-hoster runs the same checks rather than trusting a badge.
+- **Navigation, SEO, and accessibility are wired.** The page joins the public nav, footer, lander trust section, sitemap, canonical URLs, and the trailing-slash law. Its tables stack on phones, prose links keep a 32px pointer target, long commands wrap, and the nav targets now clear the audit floor.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors, `sync:smoke` 562/562, `secrets:smoke` 180/180, `npm test` 82/82, `test:ui` 478/478 across 19 suites, `ui:audit` 148 states / 0 findings, `build` + prerender 7/7 pages / 0 findings, and `probe:dist` PASS.
+
 ### Fixed (2026-12-14): stale secrets mutations and copy timers
 
 - **A stale mutation cannot sign out a newer account.** Create, revoke, delete, password change, and pro-code upgrade now capture the token that started them and ignore a settle after the account changed or the desk unmounted. Before this, an old account's 401 in any of those paths could call `expireSession()` and sign out the new one, and a successful old mutation could write its record into the new account's desk.

@@ -11,6 +11,8 @@ export default function Footer() {
       <span className="lander-footer-divider">·</span>
       <a href="/privacy/">Privacy</a>
       <span className="lander-footer-divider">·</span>
+      <a href="/security/">Security</a>
+      <span className="lander-footer-divider">·</span>
       <a href="/secrets">One-time secrets</a>
       <span className="lander-footer-divider">·</span>
       <a href="https://docs.creadev.org/gistory" target="_blank" rel="noopener noreferrer">Docs</a>

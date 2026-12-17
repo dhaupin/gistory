@@ -142,6 +142,7 @@ Each phone needs this once. There is no fleet-wide admin surface — each device
 - **Subscription = bearer credential** for making a device wake and SPEND ITS BATTERY. Mitigations: per-chain fan budget (§3.3.4), 410 pruning, and the fact that knowing an endpoint does not reveal any content any more than knowing the chain id already does.
 - **VAPID keys are server-side only.** The PUBLIC key is fine in the client (it is public); the private JWK never ships to a device, never enters a broadcast body.
 - Stale-subscription GC: weekly maintenance job adds a `push_subscriptions` sweep — rows whose last_seen/failure state is ancient get dropped (same patterns as rate_limits pruning).
+- **Public health probe is not a data surface.** `GET /api/health` runs one `SELECT 1`, returns only route/D1 status and configuration presence (R2, Turnstile, VAPID), and reads no chain ids, device rows, prompts, or secret values. It is deliberately outside the `/sync` guard table because it must answer while D1 is down; edge rate limiting covers it with the same rule as `/sync/*`.
 
 ## 6. Testing & verification plan
 
@@ -150,6 +151,7 @@ Each phone needs this once. There is no fleet-wide admin surface — each device
 - Browser: `tests/ui/` gains a suite walking the toggle on/off on a dev server with a mocked `PushManager` (the harness has no real push service) to validate the UX paths.
 - Live probe (like `sync:live`): two-device chain where device B subscribes with a real endpoint — only possible in an environment where a push service answer is available; otherwise the FCM call is stubbed and the 410 path exercised directly.
 - Manual receipt on a real phone after deploy: message from device A appears on device B with NO tab open, logged in `labs/TASKS.md`.
+- Public trust surface: `tests/sync-smoke.ts` section 17 pins the health response and its no-secret shape; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable states; `scripts/ui-audit.mjs` audits `/security/` in both themes and viewports.
 
 ## 7. Rollout order (each step independently shippable)
 

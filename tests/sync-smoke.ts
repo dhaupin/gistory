@@ -95,6 +95,7 @@ import { onRequestPost as handshakePost } from '../functions/sync/handshake'
 import { onRequestPost as pushPost } from '../functions/sync/push'
 import { onRequestGet as pullGet } from '../functions/sync/pull'
 import { onRequestGet as statusGet } from '../functions/sync/status'
+import { onRequestGet as healthGet } from '../functions/api/health'
 import {
   onRequestDelete as subscribeDelete,
   onRequestGet as subscribeGet,
@@ -4399,6 +4400,52 @@ check(
   /if \(pushing\) \{[\s\S]*?pendingPush = true/.test(secretsSyncSource) &&
     /if \(pendingPush\) \{[\s\S]*?schedulePush\(\)/.test(secretsSyncSource),
 )
+
+// --- 17. Public health endpoint ---------------------------------------------
+
+section('17. Public health endpoint')
+{
+  const healthy = await healthGet({
+    env: {
+      GISTRY_DB: d1,
+      GISTRY_SECRETS: {},
+      GISTRY_TURNSTILE_SECRET: 'turnstile-test',
+      VAPID_PUBLIC_KEY: 'public-test',
+      VAPID_PRIVATE_KEY: 'private-test',
+    },
+  })
+  const healthyBody = (await healthy.json()) as any
+  check('health answers 200 when D1 works', healthy.status === 200, String(healthy.status))
+  check('health reports the relay route', healthyBody.checks?.some((c: any) => c.id === 'relay' && c.ok === true))
+  check('health reports D1 as healthy', healthyBody.checks?.some((c: any) => c.id === 'd1' && c.ok === true))
+  check(
+    'health names configured capabilities',
+    healthyBody.capabilities?.sync === true &&
+      healthyBody.capabilities?.objectStorage === true &&
+      healthyBody.capabilities?.turnstile === true &&
+      healthyBody.capabilities?.backgroundWake === true,
+  )
+  check('health responses are no-store', healthy.headers.get('cache-control') === 'no-store')
+  check('health never echoes secret-shaped fields', !/writeSecret|passphrase|authorization/i.test(JSON.stringify(healthyBody)))
+
+  const missing = await healthGet({ env: {} })
+  const missingBody = (await missing.json()) as any
+  check('health answers 503 without D1', missing.status === 503, String(missing.status))
+  check(
+    'health explains the missing D1 binding',
+    missingBody.checks?.some((c: any) => c.id === 'd1' && c.ok === false && /not configured/i.test(c.detail)),
+  )
+  check('health reports sync unavailable without D1', missingBody.capabilities?.sync === false)
+
+  const noSchemaD1 = { prepare: () => ({ first: async () => null }) }
+  const noSchema = await healthGet({ env: { GISTRY_DB: noSchemaD1 as any } })
+  const noSchemaBody = (await noSchema.json()) as any
+  check('health answers 503 when the schema is missing', noSchema.status === 503, String(noSchema.status))
+  check(
+    'health names the missing chains table',
+    noSchemaBody.checks?.some((c: any) => c.id === 'd1' && c.ok === false && /chains table not found/i.test(c.detail)),
+  )
+}
 
 // --- summary -----------------------------------------------------------------
 

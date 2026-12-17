@@ -168,6 +168,7 @@ jobs:
       - name: Prerendered pages exist
         run: |
           test -f dist/index.html
+          test -f dist/security/index.html
           test -f dist/terms/index.html
           test -f dist/privacy/index.html
           test -f dist/sitemap.xml

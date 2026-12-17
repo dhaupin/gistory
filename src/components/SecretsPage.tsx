@@ -719,7 +719,6 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       pendingStatusRefreshRef.current = true
       return
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshStatuses()
     void refreshQuota(token)
     // eslint-disable-next-line react-hooks/exhaustive-deps

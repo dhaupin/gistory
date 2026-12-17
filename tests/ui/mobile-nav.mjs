@@ -1,8 +1,8 @@
-// The public nav's mobile burger: the seven-link row collapses behind a burger
+// The public nav's mobile burger: the nine-link row collapses behind a burger
 // on phones, the drawer slides in over an overlay, Escape and the overlay both
 // dismiss it, and a drawer link navigates to its prerendered page.
 //
-// This guards the lander + the five path pages (all six now share SiteNav), so
+// This guards the lander + the six path pages (all seven now share SiteNav), so
 // a regression that drops the burger, strands the drawer open, or leaks a
 // console error fails here. Desktop is asserted too: the burger must stay
 // hidden while the inline row carries the nav.
@@ -24,7 +24,7 @@ export default async function run({ check, baseUrl, browser }) {
     const page = await openPage(browser, { url: baseUrl + '/', width: 1280, height: 900 })
     check('desktop: burger hidden', (await display(page, '.nav-burger')) === 'none')
     const linkCount = (await page.$$('.lander-nav-links .lander-link')).length
-    check('desktop: inline nav links visible', linkCount === 8, `count=${linkCount}`)
+    check('desktop: inline nav links visible', linkCount === 9, `count=${linkCount}`)
     const docsLink = await page.$('.lander-nav-links a[href="https://docs.creadev.org/gistory"]')
     check('desktop: docs link is in the nav', Boolean(docsLink))
     await page.close()
@@ -84,7 +84,7 @@ export default async function run({ check, baseUrl, browser }) {
 
   // --- 4. The drawer carries every destination ------------------------------
   const drawerText = await page.$eval('.nav-sidebar', (el) => el.textContent)
-  for (const label of ['Home', 'Why', 'What it is', 'Secrets', 'About', 'Terms', 'Privacy', 'Open the app']) {
+  for (const label of ['Home', 'Why', 'What it is', 'Security', 'Secrets', 'About', 'Terms', 'Privacy', 'Open the app']) {
     check(`drawer lists "${label}"`, drawerText.includes(label))
   }
 

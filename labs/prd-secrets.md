@@ -366,6 +366,8 @@ X-Gistry-Password: 0 | 1
 
 The server measures the actual ciphertext length; it never trusts a client-declared size. `withBreaker` checks `Content-Length` before the body is buffered, and the handler checks the real length after reading.
 
+`GET /api/health` is the one public relay probe outside this surface. It reads no secret rows: it runs one `SELECT 1` and reports D1 status plus configuration presence. The public `/security/` page links the one-time-secret stored/never-stored shape to that live probe.
+
 The password endpoint body is:
 
 ```

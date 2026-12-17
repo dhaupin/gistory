@@ -115,6 +115,7 @@ const ROUTES = [
   { name: 'settings-snapshot', hash: '#/settings', click: 'Snapshot' },
   { name: 'settings-bogus-tab', hash: '#/settings/bogus' },
   { name: 'secrets', hash: '/secrets' },
+  { name: 'security', hash: '/security/' },
   { name: 'share-missing', hash: '/s/abcdefghijklmnop' },
   // The fragment is secret data, not an app route: this must stay on the
   // standalone share page instead of being swallowed by the `#/` app shell.
@@ -248,8 +249,8 @@ for (const theme of THEMES) {
       })
       page.on('pageerror', (e) => errs.push('PAGEERROR: ' + e.message))
       page.on('requestfailed', (r) => {
-        // The preview is static-only, so /sync and /api/secrets are expected to fail there.
-        if (!/\/sync(\/|$)|\/api\/secrets(\/|$)/.test(r.url())) errs.push('REQFAIL: ' + r.url())
+        // The preview is static-only, so /sync, /api/secrets, and /api/health are expected to fail there.
+        if (!/\/sync(\/|$)|\/api\/(secrets|health)(\/|$)/.test(r.url())) errs.push('REQFAIL: ' + r.url())
       })
 
       try {
@@ -285,9 +286,10 @@ for (const theme of THEMES) {
 
         // Did the app actually render?
         const shape = await page.evaluate(() => ({
-          // Secrets and share pages are deliberately standalone, not the app shell.
+          // Secrets, share, and public path pages are deliberately standalone,
+          // not the app shell; any of those roots proves the route rendered.
           app: Boolean(
-            document.querySelector('.app, .secrets-page, .share-page'),
+            document.querySelector('.app, .secrets-page, .share-page, .legal-page'),
           ),
           text: (document.body.innerText || '').trim().length,
           root: (document.getElementById('root')?.childElementCount ?? 0),

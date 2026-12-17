@@ -27,8 +27,8 @@ The `verify` job is one ordered run, so a cheap failure stops the expensive work
 11. **Migration + maintenance self-checks** - `db:migrate:check` and `db:maintain:check` pin the SQL against a real SQLite fixture.
 12. **Crashtest** - the adversarial pack (`crashtest:run`), committed `labs/crashledger.json` baseline: fails on a new EXPLOITED or an EXPLOITED vs REFUSED regression.
 13. **Pack lint** - `lint:packs` (packstruct `--deep` over `packs/`).
-14. **Production build** - `npx prestruct build`: vite build, brand injection, and prerender of the lander and legal pages to per-route HTML, plus `sitemap.xml` and `404.html`.
-15. **Prerendered pages exist** - the build must leave `dist/index.html`, `dist/terms/index.html`, `dist/privacy/index.html`, `dist/sitemap.xml`, `dist/404.html`, and the server-rendered marker.
+14. **Production build** - `npx prestruct build`: vite build, brand injection, and prerender of the lander, security page, and legal pages to per-route HTML, plus `sitemap.xml` and `404.html`.
+15. **Prerendered pages exist** - the build must leave `dist/index.html`, `dist/security/index.html`, `dist/terms/index.html`, `dist/privacy/index.html`, `dist/sitemap.xml`, `dist/404.html`, and the server-rendered marker.
 16. **Baked-tree audit** - `npm run audit:html`: poststruct checks what the pipeline shipped, including the language rules and the docs source.
 17. **Poststruct config guard** - `node --test test/poststruct-config.test.cjs`: dashes fail, docs source stays in scope, and the prose packs stay armed.
 18. **Framework gate** - `node scripts/framework-gate.mjs`: the repo's own stones and the committed `labs/.eyes/` ledger, with named skips and no fake passes.

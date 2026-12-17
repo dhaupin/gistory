@@ -15,6 +15,15 @@ Conventions
 
 ## Now
 
+**Public security, audits, and status page (2026-12-14, pass 5)**: added the trust surface the product was missing, plus the live relay probe and the fork-runnable audit path. No feature cuts.
+[x] **`/security/` states the proof, not a badge.** Static tables name prompt-sync and one-time-secret storage versus what is never stored, the relay properties and their source/test proofs, the full audit battery, and the honest limits (metadata, same-origin code, compromised endpoint, no passphrase reset).
+[x] **`GET /api/health` is public and cheap.** One `SELECT 1`, route/D1 checks, configuration presence only, `503` with the failing check when D1 is missing or down. It reads no chain ids, device rows, prompts, or secret values and sits outside the `/sync` guard table on purpose; the edge rule now covers it.
+[x] **The status card has four honest states.** Checking, healthy, degraded, and unreachable; a static fork or Vite preview shows unreachable while the audit content still renders. A fork serves its own probe, so the card reflects that deployment.
+[x] **The page is wired into the public surface.** SiteNav, Footer, the lander sync section, `ssr.config.js`, sitemap/canonical/trailing-slash tests, and `scripts/ui-audit.mjs` all include `/security/`.
+[x] **Accessibility held under audit.** Responsive tables stack on phones, long commands wrap, prose links keep a 32px target, and the nav brand/link targets were raised to clear the 32px floor. The security page audits clean in both themes and both viewports.
+[x] **Tests and docs moved with it.** `sync:smoke` §17 pins the health response; `tests/ui/security-page.mjs` pins healthy/degraded/unreachable and the re-check; `mobile-nav` now expects nine links; `AGENTS.md`, `DEPLOY.md`, `docs/sync-and-security.md`, `docs/ci.md`, `labs/prd-gistory.md`, `labs/prd-sync.md`, and `labs/prd-secrets.md` are in sync.
+Proof: `typecheck` (all three configs), `lint` 0 errors, `sync:smoke` 562/562, `secrets:smoke` 180/180, `npm test` 82/82, `test:ui` 478/478 / 19 suites, `ui:audit` 148 states / 0 findings, `build` 7/7 pages / 0 findings, `probe:dist` PASS.
+
 **Stale secrets mutations and copy timers (2026-12-14, pass 4)**: continued the async-lifecycle audit across the desk's write paths and the recipient page. No feature cuts.
 [x] **Every desk mutation is token-scoped.** Create, revoke, delete, password change, and pro-code upgrade capture the token that started them; a settle after the account changed or the desk unmounted cannot expire the new session or write the old account's record into the new desk.
 [x] **A token change during a status request queues a fresh pass.** `refreshStatuses` reads `tokenRef.current`; when the busy gate made the new token's effect skip, the old request's `finally` runs one silent pass for the current token.

@@ -1,5 +1,5 @@
-// SiteNav — the one nav the public pages share (lander + why/what/about/
-// terms/privacy).
+// SiteNav — the one nav the public pages share (lander + why/what/security/
+// about/terms/privacy).
 //
 // It lives in the AppLayout graph, which the prestruct engine renders in Node
 // during prerender, so it must be SSR-safe: no window/document at render time
@@ -22,6 +22,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/' },
   { label: 'Why', href: '/why/' },
   { label: 'What it is', href: '/what/' },
+  { label: 'Security', href: '/security/' },
   { label: 'Secrets', href: '/secrets' },
   { label: 'Docs', href: 'https://docs.creadev.org/gistory', external: true },
   { label: 'About', href: '/about/' },

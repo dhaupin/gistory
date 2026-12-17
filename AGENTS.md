@@ -647,6 +647,8 @@ Rules worth keeping:
 | `src/lib/secrets-sync.ts` | Standalone `/secrets` registry-only sync agent (pull/merge/push, fingerprint de-dupe) |
 | `src/components/SharePage.tsx` | Public `/s/<id>#k=...` reveal page (reveal-not-visit, password, curtain) |
 | `src/components/SecretsPage.tsx` | Standalone `/secrets` creator desk (enroll/session, create, list, receipts) |
+| `src/components/SecurityPage.tsx` | Public `/security/` page: trust model, stored/never-stored tables, audit commands, live `/api/health` card |
+| `functions/api/health.ts` | Public relay health probe: one `SELECT 1`, configuration presence only, 503 when D1 is down |
 | `src/sw/sw.ts` | Service worker SOURCE — wake path (pull/merge/push, BroadcastChannel nudge); bundled to `dist/sw.js` |
 | `src/sw/notify-policy.ts` | Pure wake-notice cadence: required baseline, opt-in count, 10-minute update cooldown, accumulated count |
 | `src/ui/view-state.tsx` | `ViewStateProvider` / `useViewState` — the synced arrangement API |
@@ -758,6 +760,14 @@ If that disagrees with the file on disk, restart the managed preview; a plain `?
 - **An off-screen drawer must be inert.** A CSS-transformed drawer stays in the tab order. `SiteNav` sets `inert` while closed, focuses its first link after the slide, and returns focus to the burger; the in-app sidebar closes on Escape unless an action menu or dialog is open. Escape inside an inline create/rename form calls `stopPropagation` so it cancels the field, not the drawer.
 - **Every rename/edit control has a name and an Escape path.** `aria-label` is not optional because the form may be the only thing on screen; Escape restores the old value. The static audit never opens these forms, so the interaction suite owns them.
 - **A visible label is not always an accessible name.** The project label became a real `<button>`; its 32px minimum height is what keeps it a valid touch target. A chip that hides its text on mobile must keep that text in `aria-label`.
+
+## Public security page and health probe
+
+`/security/` is the public trust surface: the stored-versus-never-stored tables, relay properties, the audit commands, and the fork path are static so they prerender and survive with JavaScript off. Its only live element is a browser-side `GET /api/health`.
+
+`functions/api/health.ts` is deliberately outside the `/sync` guard table. It must answer while D1 is down, so it cannot depend on the throttle table; it runs one `SELECT 1`, names only configuration presence (R2, Turnstile, VAPID), and never reads chain ids, device rows, prompts, or secret values. A missing or failing `GISTRY_DB` answers `503` with the failing check named. The page distinguishes checking, healthy, degraded, and unreachable, and a static fork or Vite preview shows unreachable without breaking the audit content.
+
+`tests/sync-smoke.ts` section 17 pins the endpoint; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable render states; `scripts/ui-audit.mjs` includes `/security/`; and `test/seo-trailing-slash.test.cjs` requires `/security/` in the sitemap and every internal link. If you add a route to the public nav, update the nav count and labels in `tests/ui/mobile-nav.mjs`.
 
 ## Releasing gistory-sync
 

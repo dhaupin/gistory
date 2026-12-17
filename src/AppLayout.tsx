@@ -26,6 +26,7 @@ import WhatPage from './components/WhatPage'
 import AboutPage from './components/AboutPage'
 import TermsPage from './components/TermsPage'
 import PrivacyPage from './components/PrivacyPage'
+import SecurityPage from './components/SecurityPage'
 import SharePage from './components/SharePage'
 import App from './App'
 
@@ -76,6 +77,7 @@ function RouteSwitch() {
         <Route path="/about" element={<AboutPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/security" element={<SecurityPage />} />
         {/* Recipient surface: the key is in the fragment, never the path. */}
         <Route path="/s/:id" element={<SharePage />} />
         {/* Creator desk: the app shell renders it so the sidebar, search, and

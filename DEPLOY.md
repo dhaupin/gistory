@@ -165,7 +165,31 @@ The secrets relay is opt-in. Without extra bindings it still works for small tex
 
 Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep) plus the generic WebAuthn routes under `/api/passkey/` (register/login options and verify, plus a one-time link-code route). `/api/secrets/enroll` now accepts a passkey session token, not a device id. The relay stores ciphertext and secret metadata; the URL key stays in the URL fragment. The free/pro limit tables are in `src/lib/secrets.ts` and `functions/_shared/secrets.ts` — change both together, and `bun run secrets:smoke` will catch a drift in the free table.
 
-## Edge rate-limit rule on `/sync/*` (recommended, one click away)
+## Public health endpoint
+
+`GET /api/health` is the small, unauthenticated probe behind the public `/security/` page. It runs one `SELECT 1` against D1 and returns:
+
+```json
+{
+  "ok": true,
+  "service": "gistory-relay",
+  "checks": [
+    { "id": "relay", "label": "Relay route", "ok": true, "detail": "Answered this request" },
+    { "id": "d1", "label": "D1 database", "ok": true, "detail": "Query completed" }
+  ],
+  "capabilities": {
+    "sync": true,
+    "oneTimeSecrets": true,
+    "objectStorage": true,
+    "turnstile": true,
+    "backgroundWake": true
+  }
+}
+```
+
+It never reads chain ids, device rows, prompts, or secret values, and it names configuration presence only. A missing or failing `GISTRY_DB` answers `503` with the failing check named, so the page can distinguish "relay not deployed" from "storage degraded". The route is intentionally not behind the `/sync` guard table: it must answer while D1 is down. Edge rate limiting still applies. A fork serves its own response from the same route; the status card follows the deployment, not this hosted origin.
+
+## Edge rate-limit rule on `/sync/*` and `/api/health` (recommended, one click away)
 
 The relay already defends itself in-app (see the fallback section below), but an edge rule sheds floods **before** they consume any D1 time. The free plan includes exactly **one** rate-limiting rule, keyed by client IP.
 
@@ -173,9 +197,9 @@ Dashboard steps:
 
 1. In the Cloudflare dashboard, select the **zone** that serves the Pages site (the apex domain), then go to **Security → Security rules** (older dashboards: Security → WAF → Rate limiting rules).
 2. **Create rule → Rate limiting rules** and give it a name, e.g. `gistory-sync-edge-limit`.
-3. Match only the sync API:
-   - Field **URI Path**, operator **starts with**, value `/sync/`
-   - or, in the expression editor: `starts_with(http.request.uri.path, "/sync/")`
+3. Match only the relay API:
+   - Field **URI Path**, operator **starts with**, value `/sync/`; add an OR rule for **equals** `/api/health`
+   - or, in the expression editor: `starts_with(http.request.uri.path, "/sync/") or http.request.uri.path eq "/api/health"`
 4. **With the same characteristics**: IP address (the free plan fixes this).
 5. **When rate exceeds**: **50 requests** per **10 seconds**.
 

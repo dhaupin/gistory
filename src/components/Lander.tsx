@@ -282,6 +282,9 @@ export default function Lander() {
             </div>
           </div>
         </div>
+        <p className="lander-sub">
+          <a href="/security/">Read the security model and run the audits yourself</a>
+        </p>
       </section>
 
       <section className="lander-section lander-faq" id="faq">

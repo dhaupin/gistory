@@ -2829,6 +2829,9 @@ textarea::placeholder {
 }
 
 .lander-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -2846,9 +2849,11 @@ textarea::placeholder {
   color: var(--text-dim);
   text-decoration: none;
   font-size: 0.9rem;
-  min-height: 32px;
+  min-height: 34px;
+  min-width: 34px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
 
 .lander-link:hover {
@@ -3449,6 +3454,20 @@ textarea::placeholder {
   line-height: 1.7;
   color: var(--text);
   font-size: 0.96rem;
+}
+
+/* Inline prose links keep a 32px pointer target without changing the line
+   rhythm; long commands in prose may break anywhere instead of overflowing a
+   phone viewport. */
+.legal-body p a:not(.btn),
+.legal-body li a:not(.btn) {
+  display: inline-block;
+  padding-block: 0.4rem;
+  margin-block: -0.4rem;
+}
+
+.legal-body code {
+  overflow-wrap: anywhere;
 }
 
 .legal-body ul,
@@ -4368,4 +4387,204 @@ textarea::placeholder {
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+/* --- Security / audits / status page ---------------------------------- */
+
+.security-health {
+  margin: 1.25rem 0 2rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.security-health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.security-health-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.security-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.security-state.ok {
+  background: var(--success-bg);
+  border-color: var(--success-fg);
+  color: var(--success-fg);
+}
+
+.security-state.degraded {
+  background: var(--warning-bg);
+  border-color: var(--warning-fg);
+  color: var(--warning-fg);
+}
+
+.security-state.unreachable {
+  background: var(--danger-soft-bg);
+  border-color: var(--danger-soft-fg);
+  color: var(--danger-soft-fg);
+}
+
+.security-health-note,
+.security-health-error,
+.security-health-meta {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.security-health-note {
+  margin: 0.7rem 0 0.35rem;
+}
+
+.security-health-error {
+  color: var(--danger-soft-fg);
+  margin: 0.7rem 0 0;
+}
+
+.security-health-meta {
+  margin: 0.55rem 0 0;
+}
+
+.security-health-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-health-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.security-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.security-dot.ok { background: var(--success-fg); }
+.security-dot.bad { background: var(--danger); }
+
+.security-capabilities {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.security-capabilities li {
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.security-cap-label {
+  color: var(--text-dim);
+}
+
+.security-recheck {
+  margin-top: 0.85rem;
+}
+
+.security-table-wrap {
+  margin: 1rem 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+.security-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.security-table th,
+.security-table td {
+  padding: 0.6rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.security-table th {
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.security-table tr:last-child td {
+  border-bottom: none;
+}
+
+.security-table code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .security-table thead {
+    display: none;
+  }
+
+  .security-table,
+  .security-table tbody,
+  .security-table tr,
+  .security-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .security-table tr {
+    padding: 0.55rem 0.7rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .security-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .security-table td {
+    padding: 0.2rem 0;
+    border-bottom: none;
+  }
+
+  .security-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 }

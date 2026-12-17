@@ -69,6 +69,19 @@ Correctness never depends on the ping: it is pacing, not truth. Watermarks make 
 
 **Observability.** Wake outcomes appear in `npx wrangler pages deployment tail`: every `pruned` / `failed` / budget-`skip` outcome always logs (with the push service hostname only - endpoints carry a subscription token). A wake only ever targets an allowed push-service host: the endpoint's host must match the relay's allow-list (`fcm.googleapis.com`, autopush, `*.push.apple.com`, `*.notify.windows.com`) at subscribe time and again before every fetch, so even an authenticated subscribe cannot aim the relay's egress at an arbitrary host; a round summary logs when a `DEBUG_WAKE=1` variable is added to the Pages project.
 
+## Audit it yourself
+
+The public [Security, audits, and status](https://gistory.creadev.org/security/) page carries the same trust model in one place, plus a live `/api/health` probe. The claims are not badge-only: every one is backed by a command that runs locally.
+
+```bash
+npm ci
+npm run typecheck && npm run lint && npm test
+npm run sync:smoke && npm run secrets:smoke && npm run crashtest:run
+npm run build && npm run probe:dist
+```
+
+`/api/health` is deliberately public and cheap: one `SELECT 1` against D1, with no chain ids, user rows, or secret values in the response. It reports whether D1 answers and whether R2, Turnstile, and VAPID are configured; a missing or failing D1 answers `503` with the failing check named. A fork serves its own health response from the same route, so the status card reflects that deployment rather than the hosted one.
+
 ## One-time secrets
 
 One-time secrets are a separate, smaller relay surface. The URL key stays in the

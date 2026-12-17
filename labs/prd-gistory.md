@@ -55,7 +55,7 @@ The **prototype-factory** face retired 2026-11-02 (govstruct PRD 3.1, case study
 | Sync | Full E2EE multi-device sync (section 6) | `src/sync/*`, `functions/sync/*` |
 | Sync | Device list with friendly names plus last-seen, rename own device | `Settings > Devices` |
 | Sync | Background wake via Web Push (silent by default); optional notification | `labs/prd-sync.md`, `sw/sw.ts` |
-| Public | Lander page, Privacy page, Terms page, footer | `Lander.tsx`, `PrivacyPage.tsx`, `TermsPage.tsx` |
+| Public | Lander page, Security/audits/status page, Privacy page, Terms page, footer | `Lander.tsx`, `SecurityPage.tsx`, `PrivacyPage.tsx`, `TermsPage.tsx` |
 
 ### 5.1 Explicitly NOT in the product
 
@@ -93,6 +93,8 @@ Three satellite stores ride inside the same sync payload: `SyncData.view` (arran
 **Membership is the write secret.** The chain id is public, so the device roster is gated on the write secret: `handshake` registers a device and returns the member list only when the presented secret matches, and `/sync/status` reveals the roster only to a registered member. Knowing a chain id is not enough to inject a device row, rename a member, or harvest names; a secretless handshake is a read-only join (200, no row, no roster).
 
 **The one guaranteed loss:** a forgotten passphrase means the data is gone. There is no recovery, no reset, no server-side escrow. This is marketed as a feature and documented in the README.
+
+**Public proof surface.** `/security/` states the stored-versus-never-stored shape, the relay properties, the audit commands, and the limits of the claim. Its live card calls the unauthenticated `/api/health` probe (one `SELECT 1`, configuration presence only); a fork serves its own probe, so the card follows the deployment. The same page is the fork self-host checklist, not a badge wall.
 
 ## 9. Architecture map
 
