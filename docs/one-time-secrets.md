@@ -111,7 +111,10 @@ The list can be filtered by status and by thread, and a revealed secret shows
 its claim time, IP, country, and user agent as a receipt. The desk refreshes
 status while it is visible, so a claim or expiry on another device updates the
 receipt without a manual refresh. The registry is synced with the chain, but it
-is not part of the prompt-library JSON export.
+is not part of the prompt-library JSON export. Deleting a message, a selected
+set, or a thread offers **Revoke attached secrets**; the box is unchecked by
+default, so an ordinary delete leaves the secret active and it can outlive its
+source.
 
 ## From the terminal
 

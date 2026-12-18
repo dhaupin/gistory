@@ -68,6 +68,7 @@ import {
   storePasskeyCredentialId,
 } from '../lib/passkeys'
 import { normalizeSecretImage } from '../lib/image-normalize'
+import { loadSecretsToken, saveSecretsToken } from '../lib/secrets-session'
 import { setNoIndexPage } from '../lib/page-meta'
 import {
   loadSecretRegistry,
@@ -81,7 +82,6 @@ import {
 const TURNSTILE_SITE_KEY =
   (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) || ''
 
-const TOKEN_KEY = 'gistory_secrets_token'
 // Live-ish creator status. A recipient can claim at any time; 30s keeps the
 // desk current without spending the status budget on every render. The
 // request itself is idempotent and only reads metadata.
@@ -112,23 +112,6 @@ function contextLink(record: SecretRecord): string | null {
   if (!record.threadId) return null
   const suffix = record.messageId ? `?msg=${encodeURIComponent(record.messageId)}` : ''
   return `/#/${encodeURIComponent(record.threadId)}${suffix}`
-}
-
-function storedToken(): string {
-  try {
-    return localStorage.getItem(TOKEN_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-
-function persistToken(value: string | null): void {
-  try {
-    if (value) localStorage.setItem(TOKEN_KEY, value)
-    else localStorage.removeItem(TOKEN_KEY)
-  } catch {
-    /* storage full/private mode: the in-memory token still works */
-  }
 }
 
 declare global {
@@ -321,7 +304,7 @@ async function enrollWithPasskey(
 }
 
 export default function SecretsPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const [token, setToken] = useState(storedToken)
+  const [token, setToken] = useState(loadSecretsToken)
   const [tier, setTier] = useState<SecretTier>('free')
   const [limits, setLimits] = useState<SecretLimits>(FREE_SECRET_LIMITS)
   const [usage, setUsage] = useState<Record<string, number>>({})
@@ -408,7 +391,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
           ? await sessionChain({ chainId, writeSecret, proCode: code || undefined })
           : await enrollWithPasskey(turnstile, code, linkCode.trim())
       if (!mountedRef.current) return
-      persistToken(issued.token)
+      saveSecretsToken(issued.token)
       commitToken(issued.token)
       setSubject(issued.subject)
       setTier(issued.tier)
@@ -496,7 +479,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   }, [])
 
   function expireSession() {
-    persistToken(null)
+    saveSecretsToken(null)
     commitToken('')
     setSubject('')
     setIssuedLinkCode(null)
@@ -569,7 +552,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     try {
       const issued = await enrollWithPasskey(turnstileToken, proCode, linkCodeInput.trim())
       const linked = await linkLegacySecrets(issued.token, token)
-      persistToken(issued.token)
+      saveSecretsToken(issued.token)
       commitToken(issued.token)
       setSubject(linked.subject)
       setTier(issued.tier)

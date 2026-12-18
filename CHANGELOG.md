@@ -6,13 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added (2026-12-14): source-delete secret revoke choice
+
+- **Deleting a source can now revoke its attached one-time secrets.** Message, bulk-message, and thread delete dialogs offer an unchecked **Revoke attached secrets** choice. Checking it revokes the active secrets in that scope before the source is removed and marks the local registry `revoked`; leaving it unchecked keeps the previous behavior, so the secret stays active and can outlive its source.
+- **The scope follows the source.** A message delete targets that message; a bulk delete targets the selected messages; a thread delete targets every active secret attached to the thread, including message-backed ones. The choice is offered from the thread view, the home board, and the sidebar. Project deletion does not offer it because projects hold no secrets.
+- **A failed revoke does not block the delete.** The source is still removed and the dialog reports the secrets that remain active; an expired desk session stops before deletion so the user can reconnect or uncheck the option.
+- **The desk token helper is shared.** `src/lib/secrets-session.ts` now owns the `gistory_secrets_token` read/write, so the delete path and the desk use one storage key and one fallback.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 499/499 across 20 suites, `ui:audit` 148 states / 0 findings.
+
 ### Changed (2026-12-14): reveal lease wording, atomic chain create, and attachment shape
 
 - **One-time burn wording includes the retry lease.** Terms and the lander card now say a valid Reveal schedules payload deletion after the short retry lease, matching the claim route and the sweep. Revoke still deletes immediately and expiry follows the sweep. The secrets PRD marks its claim-metadata retention, R2-or-D1 fallback, and CLI-name open questions resolved.
 - **A chain cannot be created in an unsecured half-state.** The write-secret hash now rides the same INSERT that creates the chain row. `handshake` accepts a racing creator that presents the same secret and refuses only a different one, closing the two-statement window where the row existed but every push was refused forever.
 - **The trust page names ciphertext sizes, not plaintext payload sizes.** The prompt-sync stored row and the metadata-limits row now say what the relay can actually measure.
 - **Malformed attachment envelopes are named-refused.** `getAttachment` validates the decrypted `{ v, raw }` shape and the base64 decode, returning a 422 `SyncError` instead of a bare `TypeError`. `sync:smoke` pins the case.
-- **Known follow-up, not a cut:** the secrets PRD's "Revoke attached secrets" choice in the source-delete confirmation is still unimplemented; it is recorded in `labs/TASKS.md`.
+- **The secrets PRD's source-delete choice is implemented.** The follow-up recorded in this section is closed by the source-delete revoke choice above.
 - No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `npm test` 83/83, `sync:smoke` 563/563, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 481/481 across 19 suites, `ui:audit` 148 states / 0 findings.
 
 ### Changed (2026-12-14): npm API and AGENTS interface truth

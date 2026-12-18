@@ -30,6 +30,7 @@ import {
   type SecretDeletes,
   type SecretRecord,
 } from './lib/secrets-registry'
+import { revokeAttachedSecrets } from './lib/secrets-revoke'
 import type { PromptMetadata, ThreadStatus } from './lib/models'
 import { applyFullOrder,
   applyOrder,
@@ -1376,6 +1377,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onFork={forkThread}
           onTagClick={tag => setSearchQuery(tag)}
           onSetStatus={setThreadStatus}
+          secrets={secrets}
+          onRevokeSecrets={revokeAttachedSecrets}
           timeZone={settings.timeZone}
         />
       )
@@ -1421,6 +1424,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onDeleteMessages={deleteMessages}
           onSetMessagesPinned={setMessagesPinned}
           secrets={secrets}
+          onRevokeSecrets={revokeAttachedSecrets}
           onOpenSecrets={openSecrets}
           highlightMessageId={route.params.msg}
         />
@@ -1452,6 +1456,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onFork={forkThread}
           onTagClick={tag => setSearchQuery(tag)}
           onSetStatus={setThreadStatus}
+          secrets={secrets}
+          onRevokeSecrets={revokeAttachedSecrets}
           timeZone={settings.timeZone}
         />
       )
@@ -1484,6 +1490,8 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         onVariables={() => { setShowVariables(true); setShowBurger(false) }}
         onSecrets={() => { navigate('/secrets'); setShowBurger(false) }}
         onHome={() => { navigate('/'); setShowBurger(false) }}
+        secrets={secrets}
+        onRevokeSecrets={revokeAttachedSecrets}
         onRenameThread={renameThread}
         onDeleteThread={deleteThread}
         onAddToProject={addThreadToProject}

@@ -1177,6 +1177,30 @@ textarea::placeholder {
   font-size: 0.8125rem;
 }
 
+.modal-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 32px;
+  margin: -0.5rem 0 1.25rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.modal-option input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.modal-option input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
 .modal-actions {
   display: flex;
   gap: 0.75rem;

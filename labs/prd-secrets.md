@@ -142,7 +142,7 @@ A secret can be:
 
 The creator's registry records `threadId`, `messageId` (optional), and a label. The thread view shows an "Open secrets" section and per-message badges. The global Secrets list shows the thread/message context and links back. Clicking a secret in the thread opens the list filtered to that thread; clicking the context in the list navigates to the thread/message.
 
-A secret is a snapshot. Editing the source message does not change it. Deleting the source message or thread does not silently revoke the secret; the delete confirmation should offer "Revoke attached secrets" as an explicit choice. That choice is not implemented yet: the secret currently stays active with no prompt (tracked in `labs/TASKS.md`). A secret can outlive its source, and the registry says so.
+A secret is a snapshot. Editing the source message does not change it. Deleting the source message or thread does not silently revoke the secret: the confirmation dialog offers **Revoke attached secrets** as an explicit, unchecked-by-default choice. Checking it revokes every active secret in scope before the source is removed and updates the local registry to `revoked`; leaving it unchecked preserves the old behavior, so the secret stays active and can outlive its source. The same choice is offered for bulk message delete and for thread delete from the home board, sidebar, and thread header. A project delete does not offer it because projects hold no secrets. If a revoke fails, the source is still deleted and the dialog reports which secrets remain active.
 
 ## 7. Content model
 
@@ -807,7 +807,7 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 
 1. Final free/pro limits and pricing (`prd-tiers.md`).
 2. Claim metadata retention: resolved — 30 days by maintenance, and the creator can delete a record immediately from the desk.
-3. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? Resolved for behavior: it leaves the secret independent. The source-delete revoke prompt is still a follow-up (see `labs/TASKS.md`).
+3. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? Resolved: the default leaves it independent, and the delete dialog offers an explicit **Revoke attached secrets** choice (unchecked by default). Implemented for message, bulk-message, and thread deletion.
 4. Is "unlimited" TTL available on free, or pro-only? Resolved for the hosted desk: neither. The UI offers finite TTLs only; the relay API retains null for self-hosted/CLI.
 5. Image compression target and max dimensions; is 4 MiB per image enough for the intended screenshots/photos? Resolved for the shipped client: max side 4096, JPEG/WebP quality 0.92, PNG re-encoded, GIF passed through unchanged, then the plan per-image cap applies.
 6. R2 in all deployments, or a D1 fallback for text-only self-hosting? Resolved: R2 when bound, inline base64 in D1 otherwise.

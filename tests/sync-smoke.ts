@@ -38,6 +38,8 @@ import {
   mergeStores as memstructMergeStores,
 } from 'memstruct/merge'
 import { groupVariables, normalizeVariables, tombstoneDeadScopes } from '../src/lib/variables'
+import { activeSecretsForScope } from '../src/lib/secrets-revoke'
+import type { SecretRecord } from '../src/lib/secrets-registry'
 import { describeDecryptFailures, errorMessage, isOutOfKeyPull } from '../src/sync/errors'
 import { SyncError, newWriteSecret, retryAfterFrom } from '../src/sync/agent'
 import { SyncQos, backoffDelay, isTerminalPushFailure, pushAlreadySent } from '../src/sync/qos'
@@ -4458,6 +4460,49 @@ section('17. Public health endpoint')
     'health names the missing chains table',
     noSchemaBody.checks?.some((c: any) => c.id === 'd1' && c.ok === false && /chains table not found/i.test(c.detail)),
   )
+}
+
+// --- 18. Source-delete secret scope -----------------------------------------
+
+section('18. Source-delete secret scope')
+{
+  const secret = (
+    id: string,
+    status: SecretRecord['status'],
+    threadId: string,
+    messageId?: string,
+  ): SecretRecord => ({
+    id,
+    urlKey: 'u'.repeat(43),
+    fileKey: 'f'.repeat(43),
+    label: id,
+    createdAt: 1,
+    expiresAt: null,
+    passwordRequired: false,
+    version: 1,
+    status,
+    updatedAt: 1,
+    threadId,
+    ...(messageId ? { messageId } : {}),
+  })
+  const records = [
+    secret('thread-only', 'active', 't1'),
+    secret('message-a', 'active', 't1', 'm1'),
+    secret('message-b', 'active', 't1', 'm2'),
+    secret('already-revoked', 'revoked', 't1', 'm1'),
+    secret('other-thread', 'active', 't2', 'm1'),
+  ]
+  const threadScope = activeSecretsForScope(records, { threadId: 't1' }).map(r => r.id)
+  check('thread delete offers every active secret attached to that thread',
+    threadScope.join(',') === 'thread-only,message-a,message-b', threadScope.join(','))
+  const messageScope = activeSecretsForScope(records, { threadId: 't1', messageId: 'm1' }).map(r => r.id)
+  check('message delete offers only that message\'s active secret',
+    messageScope.join(',') === 'message-a', messageScope.join(','))
+  const bulkScope = activeSecretsForScope(records, { threadId: 't1', messageIds: ['m2'] }).map(r => r.id)
+  check('bulk delete offers only the selected messages\' active secrets',
+    bulkScope.join(',') === 'message-b', bulkScope.join(','))
+  check('a same-id secret on another thread is never included',
+    !threadScope.includes('other-thread') && !messageScope.includes('other-thread'))
 }
 
 // --- summary -----------------------------------------------------------------

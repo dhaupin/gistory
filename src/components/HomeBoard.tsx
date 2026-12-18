@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Folder, Plus, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, GitFork, Archive, ArchiveRestore } from 'lucide-react'
 
 import type { Thread, Project, ThreadStatus } from '../lib/models'
+import type { SecretRecord } from '../lib/secrets-registry'
+import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } from '../lib/secrets-revoke'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
 import { useViewState } from '../ui/view-state'
@@ -36,6 +38,10 @@ interface HomeBoardProps {
   onTagClick?: (tag: string) => void
   /** Set the working status (draft/active/archived) of a thread. */
   onSetStatus?: (id: string, status: ThreadStatus) => void
+  /** Synced creator registry, used to offer secret revoke on thread delete. */
+  secrets?: SecretRecord[]
+  /** Revoke the active secrets attached to a thread. */
+  onRevokeSecrets?: (scope: SecretScope) => Promise<RevokeSecretsResult>
   /** IANA zone for the displayed created/edited stamps (absent = device). */
   timeZone?: string
 }
@@ -65,6 +71,8 @@ export default function HomeBoard({
   onFork,
   onTagClick,
   onSetStatus,
+  secrets,
+  onRevokeSecrets,
   timeZone
 }: HomeBoardProps) {
   const [newThreadName, setNewThreadName] = useState('')
@@ -73,6 +81,11 @@ export default function HomeBoard({
   const [showNewProject, setShowNewProject] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [deleting, setDeleting] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
+  const [revokeOnDelete, setRevokeOnDelete] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const deleteSecretCount = deleting?.type === 'thread'
+    ? activeSecretsForScope(secrets || [], { threadId: deleting.id }).length
+    : 0
 
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
   const threadRank = (t: Thread) => view[t.id]?.rank
@@ -143,11 +156,32 @@ export default function HomeBoard({
     setEditing(null)
   }
 
-  const confirmDelete = () => {
-    if (!deleting) return
+  const confirmDelete = async () => {
+    if (!deleting || deleteBusy) return
+    let warning = ''
+    if (deleting.type === 'thread' && revokeOnDelete && deleteSecretCount > 0) {
+      if (!onRevokeSecrets) {
+        window.alert('Attached secrets cannot be revoked from this device.')
+        return
+      }
+      setDeleteBusy(true)
+      try {
+        const result = await onRevokeSecrets({ threadId: deleting.id })
+        if (result.failed) {
+          warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
+        }
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+        setDeleteBusy(false)
+        return
+      }
+      setDeleteBusy(false)
+    }
     if (deleting.type === 'thread') onDeleteThread?.(deleting.id)
     else onDeleteProject?.(deleting.id)
     setDeleting(null)
+    setRevokeOnDelete(false)
+    if (warning) window.alert(warning)
   }
 
   const threadMenuItems = (thread: Thread): ActionItem[] => {
@@ -478,13 +512,19 @@ export default function HomeBoard({
           title={`Delete ${deleting.type}?`}
           message={
             deleting.type === 'thread'
-              ? `Are you sure you want to delete "${deleting.name}" and all its messages? This cannot be undone.`
+              ? `Are you sure you want to delete "${deleting.name}" and all its messages? This cannot be undone.${deleteSecretCount ? ` ${deleteSecretCount} active one-time secret${deleteSecretCount === 1 ? '' : 's'} attached to it will stay active unless you revoke ${deleteSecretCount === 1 ? 'it' : 'them'}.` : ''}`
               : `Are you sure you want to delete "${deleting.name}"? Threads will be kept but unassigned. This cannot be undone.`
           }
           confirmLabel="Delete"
           destructive
+          option={deleteSecretCount ? {
+            label: `Revoke ${deleteSecretCount} attached one-time secret${deleteSecretCount === 1 ? '' : 's'}`,
+            checked: revokeOnDelete,
+            onChange: setRevokeOnDelete,
+          } : undefined}
+          busy={deleteBusy}
           onConfirm={confirmDelete}
-          onCancel={() => setDeleting(null)}
+          onCancel={() => { setDeleting(null); setRevokeOnDelete(false) }}
         />
       )}
     </div>

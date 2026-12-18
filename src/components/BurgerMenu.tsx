@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2 } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
+import type { SecretRecord } from '../lib/secrets-registry'
+import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } from '../lib/secrets-revoke'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { useViewState } from '../ui/view-state'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
@@ -36,6 +38,10 @@ interface BurgerMenuProps {
   onSecrets?: () => void
   /** Back to the app's home board (the dashboard) without leaving the app. */
   onHome?: () => void
+  /** Synced creator registry, used to offer secret revoke on thread delete. */
+  secrets?: SecretRecord[]
+  /** Revoke the active secrets attached to a thread. */
+  onRevokeSecrets?: (scope: SecretScope) => Promise<RevokeSecretsResult>
 }
 
 const UNASSIGNED = 'group:unassigned'
@@ -62,7 +68,9 @@ export default function BurgerMenu({
   onTrash,
   onVariables,
   onSecrets,
-  onHome
+  onHome,
+  secrets,
+  onRevokeSecrets
 }: BurgerMenuProps) {
   const [newThreadName, setNewThreadName] = useState('')
   const [newProjectName, setNewProjectName] = useState('')
@@ -71,6 +79,11 @@ export default function BurgerMenu({
   const [editingThread, setEditingThread] = useState<{id: string, name: string} | null>(null)
   const [editingProject, setEditingProject] = useState<{id: string, name: string} | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
+  const [revokeOnDelete, setRevokeOnDelete] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const deleteSecretCount = deleteConfirm?.type === 'thread'
+    ? activeSecretsForScope(secrets || [], { threadId: deleteConfirm.id }).length
+    : 0
   const { view, isCollapsed, toggleCollapse, reorder } = useViewState()
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const sidebarDialogRef = useDialogFocus<HTMLDivElement>(true, { initialFocusRef: closeButtonRef })
@@ -148,14 +161,35 @@ export default function BurgerMenu({
     }
   }
 
-  const confirmDelete = () => {
-    if (!deleteConfirm) return
+  const confirmDelete = async () => {
+    if (!deleteConfirm || deleteBusy) return
+    let warning = ''
+    if (deleteConfirm.type === 'thread' && revokeOnDelete && deleteSecretCount > 0) {
+      if (!onRevokeSecrets) {
+        window.alert('Attached secrets cannot be revoked from this device.')
+        return
+      }
+      setDeleteBusy(true)
+      try {
+        const result = await onRevokeSecrets({ threadId: deleteConfirm.id })
+        if (result.failed) {
+          warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
+        }
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+        setDeleteBusy(false)
+        return
+      }
+      setDeleteBusy(false)
+    }
     if (deleteConfirm.type === 'thread') {
       onDeleteThread?.(deleteConfirm.id)
     } else {
       onDeleteProject?.(deleteConfirm.id)
     }
     setDeleteConfirm(null)
+    setRevokeOnDelete(false)
+    if (warning) window.alert(warning)
   }
 
   const buildThreadMenuItems = (thread: Thread): ActionItem[] => {
@@ -478,13 +512,19 @@ export default function BurgerMenu({
           title={`Delete ${deleteConfirm.type}?`}
           message={
             deleteConfirm.type === 'thread'
-              ? `Are you sure you want to delete "${deleteConfirm.name}" and all its messages? This cannot be undone.`
+              ? `Are you sure you want to delete "${deleteConfirm.name}" and all its messages? This cannot be undone.${deleteSecretCount ? ` ${deleteSecretCount} active one-time secret${deleteSecretCount === 1 ? '' : 's'} attached to it will stay active unless you revoke ${deleteSecretCount === 1 ? 'it' : 'them'}.` : ''}`
               : `Are you sure you want to delete "${deleteConfirm.name}"? Threads will be kept but unassigned. This cannot be undone.`
           }
           confirmLabel="Delete"
           destructive
+          option={deleteSecretCount ? {
+            label: `Revoke ${deleteSecretCount} attached one-time secret${deleteSecretCount === 1 ? '' : 's'}`,
+            checked: revokeOnDelete,
+            onChange: setRevokeOnDelete,
+          } : undefined}
+          busy={deleteBusy}
           onConfirm={confirmDelete}
-          onCancel={() => setDeleteConfirm(null)}
+          onCancel={() => { setDeleteConfirm(null); setRevokeOnDelete(false) }}
         />
       )}
     </div>

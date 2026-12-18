@@ -4,6 +4,13 @@ import { AlertTriangle } from 'lucide-react'
 import { useInChain } from '../ui/chain-context'
 import { useDialogFocus } from '../ui/dialog-focus'
 
+export interface ConfirmDialogOption {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+}
+
 export interface ConfirmDialogProps {
   open: boolean
   title: string
@@ -11,6 +18,10 @@ export interface ConfirmDialogProps {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  /** Optional checkbox for an explicit secondary choice on confirm. */
+  option?: ConfirmDialogOption
+  /** Disables both actions while an async confirm is in flight. */
+  busy?: boolean
   /**
    * Explicit override for the chain-wide note. By default a destructive
    * dialog shows it whenever the device is in a sync chain — deleting a
@@ -30,6 +41,8 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
+  option,
+  busy = false,
   chainWide,
   onConfirm,
   onCancel
@@ -56,6 +69,7 @@ export default function ConfirmDialog({
         className="modal"
         role="dialog"
         aria-modal="true"
+        aria-busy={busy}
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-message"
         onClick={e => e.stopPropagation()}
@@ -70,13 +84,25 @@ export default function ConfirmDialog({
             <AlertTriangle size={13} /> This applies to all devices in your sync chain.
           </p>
         )}
+        {option && (
+          <label className="modal-option">
+            <input
+              type="checkbox"
+              checked={option.checked}
+              disabled={option.disabled || busy}
+              onChange={e => option.onChange(e.target.checked)}
+            />
+            <span>{option.label}</span>
+          </label>
+        )}
         <div className="modal-actions">
-          <button className="btn btn-secondary" onClick={onCancel}>
+          <button className="btn btn-secondary" onClick={onCancel} disabled={busy}>
             {cancelLabel}
           </button>
           <button 
             className={`btn ${destructive ? 'btn-danger' : 'btn-primary'}`} 
             onClick={onConfirm}
+            disabled={busy}
           >
             {confirmLabel}
           </button>
