@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): an unknown hash does not resurrect the last thread
+
+- **ThreadView renders only on a thread route.** `renderPage` used `currentThreadId` as the gate, so an unknown hash (or a stale shared link) rendered whatever thread was open before it, under the wrong URL. The branch now requires `route.params.threadId`; an unknown path falls through to the board, where the user can navigate normally.
+- No feature was removed. `tests/ui/flows.mjs` (44/44) opens a thread, visits `#/not-a-route`, and asserts the board renders with no thread title. Full gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 575/575 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 ### Fixed (2026-12-14): destructive navigation replaces the dead route
 
 - **Back no longer reopens a deleted page.** `navigate` gained an optional `replace` mode, and the post-delete moves for threads and projects use it. The previous pass stopped the hash from staying on a tombstone; this one keeps that tombstone out of history, so Back goes to the page before the deleted thread or project.

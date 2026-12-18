@@ -1407,8 +1407,9 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       return <SecretsPage embedded />
     }
 
-    // Thread view page
-    if (currentThreadId && currentThread) {
+    // Thread view page. Keyed off the route, not the selection: an unknown
+    // hash must not resurrect the thread that happened to be open before it.
+    if (route.params.threadId && currentThread) {
       return (
         <ThreadView
           key={currentThread.id}

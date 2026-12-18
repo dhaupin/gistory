@@ -12,6 +12,11 @@ Conventions
 
 ## Now
 
+**Unknown hashes fall back to the board (2026-12-14, pass 22)**: closed the other half of the route/selection split found in pass 20. No feature cuts.
+[x] **ThreadView renders only on a thread route.** `renderPage` keyed the thread view off `currentThreadId`, so an unknown hash (or a stale link) rendered whatever thread was selected before it, at the wrong URL. The branch now requires `route.params.threadId`; an unknown path falls through to the board.
+[x] **The fallback is pinned.** `tests/ui/flows.mjs` navigates to `#/not-a-route` after opening a thread and asserts the board renders with no thread title.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 575/575 across 22 suites (flows 44/44), `ui:audit` 152 states / 0 findings.
+
 **Destructive navigation replaces the dead route (2026-12-14, pass 21)**: finished the pass-20 delete path so Back cannot return to a page that no longer exists. No feature cuts.
 [x] **Delete navigation replaces, it does not stack.** `navigate` gained an optional `replace` mode; `deleteThread` and `deleteProject` use it. Back after a delete now returns to the page before the deleted thread or project, not to its dead hash.
 [x] **The router listener has an owner.** `initRouter` returns its `hashchange` cleanup and `App` calls it on unmount, so a remount cannot leave duplicate listeners behind.

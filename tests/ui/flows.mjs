@@ -243,7 +243,19 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(page, 400)
   check('sort preference persisted', (await page.evaluate(() => localStorage.getItem('gistory_sort'))) === 'name_asc')
 
-  // --- 10. Deleting the only thread returns to the empty board -------------
+  // --- 10. An unknown hash does not resurrect the last thread --------------
+  await page.evaluate(() => { window.location.hash = '#/not-a-route' })
+  await settle(page, 400)
+  const unknownRoute = await page.evaluate(() => ({
+    hash: window.location.hash,
+    board: !!document.querySelector('.home-header'),
+    thread: !!document.querySelector('.thread-title'),
+  }))
+  check('an unknown hash falls back to the board', unknownRoute.board && !unknownRoute.thread, JSON.stringify(unknownRoute))
+  await page.evaluate(() => { window.location.hash = '#/' })
+  await settle(page, 400)
+
+  // --- 11. Deleting the only thread returns to the empty board -------------
   const solo = await openPage(browser, {
     url: baseUrl + '#/t1',
     seed: { ...SEED, gistory_threads: [SEED.gistory_threads[0]], gistory_messages: { t1: [] } },
