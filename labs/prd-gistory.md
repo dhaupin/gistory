@@ -48,8 +48,8 @@ The **prototype-factory** face retired 2026-11-02 (govstruct PRD 3.1, case study
 | Navigation | `Cmd/Ctrl+K` command palette | `CommandPalette.tsx` |
 | Navigation | Burger menu plus hash router | `BurgerMenu.tsx`, `lib/router.ts` |
 | Metadata | Tags, category, rating, usageCount, modelHints, language, tokenEstimate, notes, domain, prompt lineage | `models.ts` |
-| Safety | Trash = synced record of every tombstone, 90-day filter, **record not restore** | `TrashPage.tsx` |
-| Backups | Export all / one thread / one project (JSON); import merges by id, never duplicates, never resurrects a tombstone | `lib/store.ts` |
+| Safety | Trash = synced record of every tombstone, 90-day filter that explains when it hides every entry, **record not restore** | `TrashPage.tsx` |
+| Backups | Export all / one thread / one project (JSON); export is single-flight; import merges by id, never duplicates, never resurrects a tombstone, and names unreadable, malformed, or unknown files | `lib/store.ts` |
 | Onboarding | Import adapters for ChatGPT and Claude exports | `lib/import-adapters.ts` |
 | Chrome | Dark/light theme, IANA time zone picker, relative-time rendering | `Settings.tsx`, `ui/relative-time.ts` |
 | Sync | Full E2EE multi-device sync (section 6) | `src/sync/*`, `functions/sync/*` |

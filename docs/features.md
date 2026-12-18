@@ -47,9 +47,9 @@ Every thread and message carries created/edited times rendered in whatever time 
 ## Archive, trash, drafts
 
 - **Archive** retires a prompt without losing it.
-- **Delete** is permanent once it wins the merge. The recently-deleted page is a synced record of what went away, not a restore. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere - while a newer edit on another device can still beat the delete, per merge rules.
+- **Delete** is permanent once it wins the merge. The recently-deleted page is a synced record of what went away, not a restore. Under the hood a deletion is a tombstone that syncs, so deleting on one device deletes everywhere - while a newer edit on another device can still beat the delete, per merge rules. The 90-day filter says when it is hiding older entries instead of leaving the page blank.
 - **Draft stamps** live locally on your device while you type, so an interrupted edit is never lost even mid-sync.
 
 ## Import / export
 
-Settings → Snapshot → Export All Data writes a JSON archive of threads, projects, messages, variables, view state, and settings. Import merges by id - re-importing the same backup never duplicates rows - and honors local tombstones so importing an older backup does not resurrect what you deleted. The creator registry for one-time secrets syncs with the chain and is not part of the JSON archive.
+Settings → Snapshot → Export All Data writes a JSON archive of threads, projects, messages, variables, view state, and settings. Export is single-flight, so a double click writes one archive. Import merges by id - re-importing the same backup never duplicates rows - and honors local tombstones so importing an older backup does not resurrect what you deleted. A file that cannot be read, parsed as JSON, or recognized as a Gistory, ChatGPT, or Claude export is named in an alert instead of being reported as a generic import failure. The creator registry for one-time secrets syncs with the chain and is not part of the JSON archive.

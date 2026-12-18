@@ -57,7 +57,7 @@ export default function Onboarding({ hasThreads, onCreateFirst, onOpenSettings, 
             <p className="onboarding-body">
               Keep every prompt in one place: write it once, find it fast, copy it filled.
               Everything lives on this device until you turn on sync. Then it is
-              end-to-end encrypted across yours.
+              end-to-end encrypted across your devices.
             </p>
             <div className="onboarding-actions">
               <button className="btn btn-ghost btn-small" onClick={onClose}>Skip tour</button>

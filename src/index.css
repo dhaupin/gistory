@@ -1738,6 +1738,9 @@ textarea::placeholder {
   margin-top: 0.5rem;
   font-size: 0.875rem;
 }
+.import-status.error {
+  color: var(--danger);
+}
 
 .file-input {
   display: inline-flex;

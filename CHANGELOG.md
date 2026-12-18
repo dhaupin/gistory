@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): snapshot and trash dead ends
+
+- **Export All is single-flight.** A ref lock plus a disabled button with a spinner means a double click or a second click during a slow backup writes one archive, not two. The thread and project exports share the same lock.
+- **Export failures are visible.** A failed `exportAll`, thread export, or project export now reports `Error: ...` in the Snapshot status line instead of failing silently. A selected thread or project that no longer exists is cleared and named, rather than leaving an enabled button that downloads nothing.
+- **Import failures are distinguishable.** Reading the file, parsing JSON, recognizing the format, and applying the snapshot are separate steps with separate messages. A file that is not JSON no longer reads as an unsupported format, and an unknown shape no longer reads as invalid JSON.
+- **A failed import is announced as an error.** The Snapshot status line switches to `role="alert"` and the danger color for `Error:` messages, while successful imports and exports keep the polite `role="status"`.
+- **The 90-day trash filter explains an empty page.** When every tombstone is older than the filter, the page says so and points at **Uncheck** instead of showing a count with no rows. The true empty state now reads "Nothing has been deleted yet" rather than implying this device is the only source of deletions.
+- **First-run copy and labels are complete.** The tour says sync is end-to-end encrypted "across your devices"; the empty-state thread field carries an accessible name, matching the board's new-thread form.
+- **A stale export selection clears on reload.** When the lists reload after an import, a selected thread or project that no longer exists is reset, so the export controls match the data on screen.
+- No feature was removed. `tests/ui/workflow.mjs` (51/51) and `tests/ui/export-import.mjs` (22/22) pin the new copy, the double-click lock, the alert roles, and the distinct import failures. Full gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 548/548 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 ### Fixed (2026-12-14): project creation, secrets copy, and prose spacing
 
 - **A project is no longer a dead end.** Project detail now offers a header **Thread** action and, for an empty project, **Create the first thread**. Both create the thread inside the open project and navigate to it, so the user does not have to create an unassigned thread and add it afterwards. The form uses the shared `useSubmitLock`, so a double click or held Enter creates one thread. `tests/ui/project-detail.mjs` pins both paths.

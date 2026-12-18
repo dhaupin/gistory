@@ -35,6 +35,7 @@ export default function TrashPage({ deleted, onBack }: TrashPageProps) {
   const total = KINDS.reduce((n, kind) => n + Object.keys(deleted[kind.key]).length, 0)
   const countOf = (kind: (typeof KINDS)[number]['key'], filter: boolean) =>
     Object.entries(deleted[kind]).filter(([, at]) => !filter || at >= cutoff).length
+  const visibleTotal = KINDS.reduce((n, kind) => n + countOf(kind.key, recentOnly), 0)
 
   return (
     <div className="container trash-page">
@@ -65,7 +66,12 @@ export default function TrashPage({ deleted, onBack }: TrashPageProps) {
         </span>
       </div>
 
-      {total === 0 && <p className="empty-text">Nothing has been deleted on this device.</p>}
+      {total === 0 && <p className="empty-text">Nothing has been deleted yet.</p>}
+      {total > 0 && visibleTotal === 0 && (
+        <p className="empty-text">
+          No deletions in the last 90 days. Uncheck the filter to see older entries.
+        </p>
+      )}
 
       {KINDS.map(({ key, label, icon }) => {
         const entries = Object.entries(deleted[key])

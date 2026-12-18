@@ -12,6 +12,17 @@ Conventions
 
 ## Now
 
+**Snapshot and trash dead ends (2026-12-14, pass 18)**: made export/import failures legible, stopped duplicate backups, and explained the filtered trash page. No feature cuts.
+[x] **Export All is single-flight.** `exportLockRef` refuses a second call before React can paint the disabled state, the button shows a spinner and disables while a backup runs, and thread/project exports share the lock. A double click writes one archive.
+[x] **Export failures are visible.** `runExport` catches a failed `exportAll`, thread export, or project export and writes `Error: ...` to the Snapshot status line. A selected thread or project that no longer exists is cleared and named instead of leaving a live button that downloads nothing.
+[x] **Import failures are distinguishable.** Reading the file, parsing JSON, detecting the format, and applying the snapshot are separate steps with separate messages, so invalid JSON is not called an unsupported format and an unknown shape is not called invalid JSON.
+[x] **Failed imports are announced.** The status line uses `role="alert"` and the danger color for `Error:` messages; success and export status stay `role="status"`.
+[x] **The filtered trash page explains itself.** When every tombstone is older than 90 days, the page says no deletions are in range and points at **Uncheck**. The true empty copy now reads "Nothing has been deleted yet" instead of implying this device is the only deleter.
+[x] **First-run copy and labels are complete.** The tour says encrypted "across your devices"; the empty-state thread field has an accessible name matching the board's new-thread form.
+[x] **A stale export selection clears on list reload.** `reloadLists` drops a selected thread or project that is no longer present, so the export controls match the data.
+[x] **Coverage.** `tests/ui/workflow.mjs` 51/51 and `tests/ui/export-import.mjs` 22/22 pin the copy, the double-click lock, the alert roles, the distinct failures, and the trash explanation.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 548/548 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 **Project creation, secrets copy, and prose spacing (2026-12-14, pass 17)**: closed three live dead ends found by the browser pass. No feature cuts.
 [x] **An empty project can create its first thread.** Project detail has a header **Thread** action and an empty-state **Create the first thread** button. Both call the app's `createThread(name, [project.id])`, open the new thread, and use `useSubmitLock` so a double click or held Enter creates one thread.
 [x] **Project cards leave room for their names.** The grid minimum is 260px instead of 200px, so fixture names stay on one line beside the drag handle and menu at 1280px; the phone layout still collapses to one column.

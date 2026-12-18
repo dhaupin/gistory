@@ -39,6 +39,55 @@ export default async function run({ check, baseUrl, browser }) {
   check('export kept every seeded project', payload.projects.length === SEED.gistory_projects.length)
   check('export kept thread messages', (payload.messages.t1 || []).length === 3, String((payload.messages.t1 || []).length))
   check('export preserved Thread.projectIds as an array', Array.isArray(payload.threads.find((t) => t.id === 't1').projectIds))
+
+  // A double click must not mint two backups. Both clicks land before React
+  // can paint the disabled state, so the handler itself has to hold the lock.
+  // Count anchor downloads rather than files: Chrome overwrites a same-named
+  // download, which would hide the second one from a directory count.
+  await exporter.evaluate(() => {
+    window.__exportDownloads = 0
+    const original = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) window.__exportDownloads++
+      return original.call(this)
+    }
+  })
+  await exporter.waitForFunction(() => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Export All Data')
+    return !!button && !button.disabled
+  }, { timeout: 15000 })
+  await exporter.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Export All Data')
+    button?.click()
+    button?.click()
+  })
+  await exporter.waitForFunction(() => window.__exportDownloads >= 1, { timeout: 15000 })
+  await settle(exporter, 500)
+  const downloads = await exporter.evaluate(() => window.__exportDownloads)
+  check('a double-clicked Export All writes one backup', downloads === 1, String(downloads))
+
+  // A failed export must say so. Blocking the blob URL makes downloadJson
+  // throw after the snapshot is built, which is the catch path users see.
+  await exporter.evaluate(() => {
+    window.__originalCreateObjectURL = URL.createObjectURL
+    URL.createObjectURL = () => { throw new Error('blocked by test') }
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Export All Data')
+    button?.click()
+  })
+  await exporter.waitForFunction(
+    () => document.querySelector('.import-status')?.textContent.startsWith('Error:'),
+    { timeout: 15000 },
+  )
+  const exportFailure = await exporter.$eval('.import-status', (el) => ({
+    text: el.textContent.trim(),
+    role: el.getAttribute('role'),
+  }))
+  check(
+    'a failed export is announced as an alert',
+    exportFailure.role === 'alert' && /Could not create the backup/.test(exportFailure.text),
+    `${exportFailure.role}: ${exportFailure.text}`,
+  )
+  await exporter.evaluate(() => { URL.createObjectURL = window.__originalCreateObjectURL })
   await exporter.close()
 
   // --- Import the same file into a fresh profile ----------------------------
@@ -111,6 +160,44 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(importer, 1700)
   const survived = await importer.evaluate(() => window.__importSurvivedWithoutReload === true)
   check('import applies live without forcing a page reload', survived)
+
+  // --- Import failures are distinguishable and announced --------------------
+  await importer.evaluate(() => { window.location.hash = '#/settings' })
+  await settle(importer, 300)
+  await clickButtonByText(importer, 'Snapshot')
+
+  const badFile = path.join(dlDir, 'bad.json')
+  fs.writeFileSync(badFile, '{ not json')
+  const badInput = await importer.$('.file-input input[type="file"]')
+  await badInput.uploadFile(badFile)
+  await importer.waitForFunction(
+    () => document.querySelector('.import-status')?.getAttribute('role') === 'alert',
+    { timeout: 15000 },
+  )
+  const badStatus = await importer.$eval('.import-status', (el) => ({
+    text: el.textContent.trim(),
+    role: el.getAttribute('role'),
+  }))
+  check('invalid JSON is announced as an alert', badStatus.role === 'alert', badStatus.role)
+  check('invalid JSON is named as the parse failure', /invalid JSON/i.test(badStatus.text), badStatus.text)
+
+  const unsupportedFile = path.join(dlDir, 'unsupported.json')
+  fs.writeFileSync(unsupportedFile, JSON.stringify({ hello: 'world' }))
+  await badInput.uploadFile(unsupportedFile)
+  await importer.waitForFunction(
+    () => document.querySelector('.import-status')?.textContent.includes('Unsupported file format'),
+    { timeout: 15000 },
+  )
+  const unsupportedStatus = await importer.$eval('.import-status', (el) => ({
+    text: el.textContent.trim(),
+    role: el.getAttribute('role'),
+  }))
+  check('an unknown format is announced as an alert', unsupportedStatus.role === 'alert', unsupportedStatus.role)
+  check(
+    'an unknown format is not misreported as invalid JSON',
+    /Unsupported file format/i.test(unsupportedStatus.text) && !/invalid JSON/i.test(unsupportedStatus.text),
+    unsupportedStatus.text,
+  )
 
   await importer.close()
 }

@@ -24,6 +24,7 @@ export default function EmptyState({ onCreate }: EmptyStateProps) {
         value={name}
         onChange={e => setName(e.target.value)}
         placeholder="Thread name..."
+        aria-label="Thread name"
         onKeyDown={e => e.key === 'Enter' && create()}
       />
       <button className="btn btn-primary" onClick={create} disabled={!trimmed}>

@@ -57,10 +57,21 @@ export default async function run({ check, eq, baseUrl, browser }) {
       'the tour focuses its first action',
       (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Skip tour',
     )
+    check(
+      'the tour says sync is encrypted across devices',
+      (await page.$eval('.onboarding', el => el.textContent)).includes('across your devices'),
+    )
 
     await clickByText(page, '.onboarding-actions button', 'Skip tour')
     eq('skipping closes the tour', (await page.$$('.onboarding')).length, 0)
     eq('skipping sets the seen flag', await page.evaluate(() => localStorage.getItem('gistory_onboarded')), '1')
+    await clickByText(page, '.header-actions button', 'Thread')
+    eq(
+      'the first-run thread input has an accessible name',
+      await page.$eval('.new-form input', el => el.getAttribute('aria-label')),
+      'New thread name',
+    )
+    await page.keyboard.press('Escape')
 
     // Create-from-tour path: step 1 collects a name and opens the thread.
     const page2 = await openPage(browser, { url: baseUrl + '#/', seed: {} })
@@ -240,6 +251,17 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await clickSelector(page, '.btn-burger')
     await clickByText(page, '.sidebar-footer-link button', 'Recently deleted')
     eq('the sidebar links to the trash log', await page.evaluate(() => window.location.hash), '#/trash')
+    await page.close()
+  }
+
+  // A filter that hides every tombstone must explain itself rather than
+  // rendering a page with a count and no rows.
+  {
+    const old = { threads: { tOLD: NOW - 200 * DAY }, messages: {}, projects: {} }
+    const page = await openPage(browser, { url: baseUrl + '#/trash', seed: { ...SEED, gistory_deleted: old } })
+    const text = await page.$eval('.trash-page', el => el.textContent)
+    check('the filtered-empty log explains the 90-day filter', text.includes('No deletions in the last 90 days'), text.slice(0, 160))
+    check('the filtered-empty log points at the filter', text.includes('Uncheck the filter'), text.slice(0, 160))
     await page.close()
   }
 

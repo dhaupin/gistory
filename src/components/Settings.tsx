@@ -765,6 +765,8 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
   const [importStatus, setImportStatus] = useState<string>('')
   const [selectedThread, setSelectedThread] = useState<string>('')
   const [selectedProject, setSelectedProject] = useState<string>('')
+  const [exporting, setExporting] = useState(false)
+  const exportLockRef = useRef(false)
   // Backup nudging: sync retains only the newest 5 snapshots per chain, so a
   // downloaded backup is the real archive. The nudge is one-time dismissible;
   // the last-backup stamp stays visible in this tab regardless.
@@ -785,6 +787,11 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
       const data = store.loadData()
       setThreads(data.threads.map((t: {id: string, name: string, metadata?: PromptMetadata}) => ({id: t.id, name: t.name, metadata: t.metadata})))
       setProjects(data.projects.map((p: {id: string, name: string}) => ({id: p.id, name: p.name})))
+      // A selection can outlive the item (deleted in another tab, then a
+      // reload after import). Leaving it selected makes the export button
+      // look live but produce nothing.
+      setSelectedThread(prev => data.threads.some(t => t.id === prev) ? prev : '')
+      setSelectedProject(prev => data.projects.some(p => p.id === prev) ? prev : '')
     })
   }
 
@@ -792,17 +799,33 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
     reloadLists()
   }, [])
   
-  const handleExportAll = async () => {
+  const runExport = async (failMessage: string, fn: () => Promise<void> | void) => {
+    if (exportLockRef.current) return
+    exportLockRef.current = true
+    setExporting(true)
+    setImportStatus('')
+    try {
+      await fn()
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? ` ${err.message}` : ''
+      setImportStatus(`Error: ${failMessage}${detail}`)
+    } finally {
+      exportLockRef.current = false
+      setExporting(false)
+    }
+  }
+
+  const handleExportAll = () => runExport('Could not create the backup.', async () => {
     // Opt-in bytes: images ride inside the backup only when asked-for, so a
     // routine backup keeps its usual file size.
     const data = await exportAll({ withAttachments: includeImagesInBackup })
     downloadJson(data, 'gistory-export-full.json')
     setLastExport()
     setLastExportState(Date.now())
-    if (includeImagesInBackup) {
-      setImportStatus(`Backup includes image bytes (${Object.keys(data.attachments || {}).length} image(s).)`)
-    }
-  }
+    setImportStatus(includeImagesInBackup
+      ? `Backup includes image bytes (${Object.keys(data.attachments || {}).length} image(s).)`
+      : 'Full backup downloaded.')
+  })
 
   const BACKUP_STALE_MS = 14 * 24 * 60 * 60 * 1000
   // Capture the mount clock once: a render-time Date.now() is impure, and the
@@ -811,17 +834,29 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
   const backupStale = !lastExport || mountedAt - lastExport > BACKUP_STALE_MS
   const showBackupNudge = threads.length > 0 && backupStale && !nudgeDismissed
   
-  const handleExportThread = () => {
+  const handleExportThread = () => runExport('Could not export that thread.', () => {
     if (!selectedThread) return
     const data = exportThread(selectedThread)
-    if (data) downloadJson(data, `gistory-thread-${selectedThread}.json`)
-  }
+    if (!data) {
+      setImportStatus('Error: That thread is no longer available.')
+      setSelectedThread('')
+      return
+    }
+    downloadJson(data, `gistory-thread-${selectedThread}.json`)
+    setImportStatus('Thread backup downloaded.')
+  })
   
-  const handleExportProject = () => {
+  const handleExportProject = () => runExport('Could not export that project.', () => {
     if (!selectedProject) return
     const data = exportProject(selectedProject)
-    if (data) downloadJson(data, `gistory-project-${selectedProject}.json`)
-  }
+    if (!data) {
+      setImportStatus('Error: That project is no longer available.')
+      setSelectedProject('')
+      return
+    }
+    downloadJson(data, `gistory-project-${selectedProject}.json`)
+    setImportStatus('Project backup downloaded.')
+  })
   
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -831,31 +866,52 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
     // failed import could otherwise not be retried without picking another file.
     e.target.value = ''
     
+    let text: string
     try {
-      const text = await file.text()
-      // The same dialog accepts Gistory snapshots, ChatGPT data exports, and
-      // Claude data exports — convertImport sniffs the shape.
-      const converted = convertImport(JSON.parse(text))
-      if (!converted) {
-        setImportStatus('Error: Unsupported file format. Expected a Gistory, ChatGPT, or Claude export')
-        return
-      }
-      // Hand the snapshot to the app, which owns the state and the
-      // persistence effects. Writing localStorage from here would leave the
-      // in-memory state stale, forcing a full page reload to see the import.
-      onImport(converted.data)
-      const label =
-        converted.format === 'chatgpt' ? 'ChatGPT export'
-        : converted.format === 'claude' ? 'Claude export'
-        : 'Gistory snapshot'
-      setImportStatus(`Imported ${(converted.data.threads || []).length} thread(s), ${(converted.data.projects || []).length} project(s). ${label}`)
-      // Keep the export dropdowns in step with what was just imported.
-      setTimeout(reloadLists, 0)
+      text = await file.text()
+    } catch {
+      setImportStatus('Error: Could not read the selected file.')
+      return
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
     } catch {
       setImportStatus('Error: Invalid JSON file')
+      return
     }
+
+    // The same dialog accepts Gistory snapshots, ChatGPT data exports, and
+    // Claude data exports — convertImport sniffs the shape.
+    const converted = convertImport(parsed)
+    if (!converted) {
+      setImportStatus('Error: Unsupported file format. Expected a Gistory, ChatGPT, or Claude export')
+      return
+    }
+
+    // Hand the snapshot to the app, which owns the state and the persistence
+    // effects. Writing localStorage from here would leave the in-memory state
+    // stale, forcing a full page reload to see the import.
+    try {
+      onImport(converted.data)
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? ` ${err.message}` : ''
+      setImportStatus(`Error: Could not apply the snapshot.${detail}`)
+      return
+    }
+
+    const label =
+      converted.format === 'chatgpt' ? 'ChatGPT export'
+      : converted.format === 'claude' ? 'Claude export'
+      : 'Gistory snapshot'
+    setImportStatus(`Imported ${(converted.data.threads || []).length} thread(s), ${(converted.data.projects || []).length} project(s). ${label}`)
+    // Keep the export dropdowns in step with what was just imported.
+    setTimeout(reloadLists, 0)
   }
-  
+
+  const importFailed = importStatus.startsWith('Error:')
+
   return (
     <div className="data-settings">
       <h3>Export Data</h3>
@@ -886,7 +942,8 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
       </p>
       
       <div className="export-section">
-        <button className="btn btn-primary" onClick={handleExportAll}>
+        <button className="btn btn-primary" onClick={() => void handleExportAll()} disabled={exporting}>
+          {exporting && <Loader2 size={14} className="spin" />}
           Export All Data
         </button>
         <label className="export-toggle" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 10 }}>
@@ -911,8 +968,8 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
           </select>
           <button 
             className="btn btn-secondary" 
-            onClick={handleExportThread}
-            disabled={!selectedThread}
+            onClick={() => void handleExportThread()}
+            disabled={exporting || !selectedThread}
           >
             Export Thread
           </button>
@@ -931,8 +988,8 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
           </select>
           <button 
             className="btn btn-secondary" 
-            onClick={handleExportProject}
-            disabled={!selectedProject}
+            onClick={() => void handleExportProject()}
+            disabled={exporting || !selectedProject}
           >
             Export Project
           </button>
@@ -949,7 +1006,14 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
           />
           Choose JSON file
         </label>
-        {importStatus && <p className="import-status" role="status">{importStatus}</p>}
+        {importStatus && (
+          <p
+            className={`import-status${importFailed ? ' error' : ''}`}
+            role={importFailed ? 'alert' : 'status'}
+          >
+            {importStatus}
+          </p>
+        )}
       </div>
     </div>
   )
