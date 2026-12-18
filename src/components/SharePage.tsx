@@ -320,7 +320,7 @@ export default function SharePage() {
               <Lock size={28} aria-hidden="true" />
               <h1>A secret was shared with you</h1>
               <p>
-                Opening this page does not use it up. Pressing <strong>Reveal once</strong>
+                Opening this page does not use it up. Pressing <strong>Reveal once</strong>{' '}
                 destroys it on the relay, so copy what you need after it appears.
               </p>
             </div>

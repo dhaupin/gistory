@@ -697,6 +697,9 @@ export default function ThreadView({
             {thread.metadata?.status === 'draft' && (
               <span className="meta-status">draft</span>
             )}
+            {thread.metadata?.status === 'archived' && (
+              <span className="meta-status archived">archived</span>
+            )}
             {thread.metadata?.category && (
               <span className="meta-category">{thread.metadata.category}</span>
             )}

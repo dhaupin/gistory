@@ -20,7 +20,7 @@ export default function TermsPage() {
           web application and its optional relay services (the "Service"). By using the
           Service you agree to them. If you do not agree, do not use the Service.
           Gistory's source is open under the MIT license; the hosted Service is operated
-          by Creadev.org. The public <a href="/security/">security, audits, and status</a>
+          by Creadev.org. The public <a href="/security/">security, audits, and status</a>{' '}
           page explains the trust model and its limits.
         </p>
 
@@ -141,7 +141,7 @@ export default function TermsPage() {
 
         <h2>9. Contact</h2>
         <p>
-          Questions about these terms can be raised as an issue on the project's
+          Questions about these terms can be raised as an issue on the project's{' '}
           <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">source repository</a>.
           Security reports follow the private process in the security policy.
         </p>

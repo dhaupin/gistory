@@ -821,6 +821,15 @@ textarea::placeholder {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.page-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.project-new-thread {
+  margin-bottom: 1rem;
+}
 
 .form-inline {
   display: flex;
@@ -851,7 +860,7 @@ textarea::placeholder {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem;
 }
 
@@ -2525,6 +2534,11 @@ textarea::placeholder {
   border-radius: 4px;
   padding: 0.1rem 0.4rem;
   white-space: nowrap;
+}
+.meta-status.archived {
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
 }
 
 .thread-item.archived {

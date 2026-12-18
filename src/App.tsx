@@ -1322,6 +1322,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onSelect={id => { setCurrentThreadId(id); navigate('/' + id) }}
           onDeleteProject={deleteProject}
           onRenameProject={renameProject}
+          onCreateThread={createThread}
           onTogglePin={togglePinThread}
         />
       )

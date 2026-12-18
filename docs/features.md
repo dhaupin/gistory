@@ -24,7 +24,7 @@ for the container format, free/Pro caps, and the CLI exit-code contract.
 ## Threads, projects, tags
 
 - A **thread** is one prompt (or an explicit variation history). Threads can be draft, active, or archived; archived ones disappear from default views.
-- **Projects** are the heavier grouping - the sidebar's collapsible groups.
+- **Projects** are the heavier grouping - the sidebar's collapsible groups. A project detail can create its first thread in place, so an empty project is never a dead end.
 - **Tags** are the lighter one. Tag anything, filter by tag from the header's search row.
 
 ## Forking and lineage

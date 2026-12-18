@@ -12,6 +12,16 @@ Conventions
 
 ## Now
 
+**Project creation, secrets copy, and prose spacing (2026-12-14, pass 17)**: closed three live dead ends found by the browser pass. No feature cuts.
+[x] **An empty project can create its first thread.** Project detail has a header **Thread** action and an empty-state **Create the first thread** button. Both call the app's `createThread(name, [project.id])`, open the new thread, and use `useSubmitLock` so a double click or held Enter creates one thread.
+[x] **Project cards leave room for their names.** The grid minimum is 260px instead of 200px, so fixture names stay on one line beside the drag handle and menu at 1280px; the phone layout still collapses to one column.
+[x] **An archived thread is labelled in the thread view.** The metadata row now shows an `archived` badge with the draft badge, so opening an archived thread from its section no longer looks like an active thread.
+[x] **Expired secrets read as expired.** `expiryLabel` returns `expired` for a past timestamp or an expired status instead of `expires expired`; a legacy claimed record with no view count falls back to one view.
+[x] **Pro accounts do not see the pro-code form.** The Plan card hides the input when `tier === 'pro'`, and its Refresh action now refreshes quota and statuses, so it works when the desk has no records.
+[x] **Static prose no longer joins a link to the next word.** About (`privacypages`, `policyexplains`), Terms (`statuspage`, `project'ssource`), Privacy (`thesecurity`), and the share page (`Reveal oncedestroys`) carry explicit spaces; the Settings backup label is sentence-cased.
+[x] **Both new paths are pinned.** `tests/ui/project-detail.mjs` covers empty-project creation, header creation, the card width, and the archived badge. `tests/ui/secrets-expiry.mjs` asserts an expired row does not read `expires expired`.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 555/555 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 **Secrets desk confirm consistency (2026-12-14, pass 16)**: the desk now uses the shared confirm dialog and one revoked-record helper. No feature cuts.
 [x] **Revoke and Delete use the shared dialog.** `SecretsPage` no longer calls `window.confirm`; both actions open `ConfirmDialog`, so Escape and overlay cancel before any request and the dialog is themed and focus-managed like every other destructive action.
 [x] **A busy desk action is locked.** The dialog's busy prop and internal ref prevent a second confirm, and Escape/overlay cannot dismiss an in-flight revoke or delete. Failures now render in the desk's inline `role="alert"` notice instead of a native alert.

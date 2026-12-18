@@ -1,10 +1,11 @@
 // ProjectDetail - single project view
 import { useState } from 'react'
-import { Folder, Edit, Trash2, Pin, PinOff } from 'lucide-react'
+import { Folder, Edit, Trash2, Pin, PinOff, Plus } from 'lucide-react'
 import type { Project, Thread, MessagesByThread } from '../lib/models'
 import { sortThreads, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { useViewState } from '../ui/view-state'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
+import { useSubmitLock } from '../ui/hooks'
 import ActionMenu, { ActionItem } from './ActionMenu'
 import ConfirmDialog from './ConfirmDialog'
 
@@ -17,6 +18,7 @@ interface ProjectDetailProps {
   onSelect: (threadId: string) => void
   onDeleteProject: (id: string) => void
   onRenameProject: (id: string, name: string) => void
+  onCreateThread: (name: string, projectIds?: string[]) => void
   onTogglePin?: (id: string) => void
 }
 
@@ -29,15 +31,19 @@ export default function ProjectDetail({
   onSelect,
   onDeleteProject,
   onRenameProject,
+  onCreateThread,
   onTogglePin
 }: ProjectDetailProps) {
   const [renaming, setRenaming] = useState(false)
   const [newName, setNewName] = useState(project?.name || '')
+  const [showNewThread, setShowNewThread] = useState(false)
+  const [newThreadName, setNewThreadName] = useState('')
   // Declared with the other hooks: this used to sit *after* the not-found early
   // return, which made it a conditional hook and blew up when navigating from a
   // real project to a deleted one.
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const { view, reorder } = useViewState()
+  const tryCreateThread = useSubmitLock(showNewThread)
 
   if (!project) {
     return (
@@ -60,6 +66,14 @@ export default function ProjectDetail({
 
   const handleDelete = () => {
     setDeleteConfirm(true)
+  }
+
+  const handleCreateThread = () => {
+    const name = newThreadName.trim()
+    if (!name || !tryCreateThread()) return
+    onCreateThread(name, [project.id])
+    setNewThreadName('')
+    setShowNewThread(false)
   }
 
   const confirmDelete = () => {
@@ -100,10 +114,45 @@ export default function ProjectDetail({
         ) : (
           <div className="page-title-row">
             <h2><Folder size={20} /> {project.name}</h2>
-            <ActionMenu items={buildMenuItems()} label="Project actions" />
+            <div className="page-title-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-small"
+                onClick={() => setShowNewThread(v => !v)}
+              >
+                <Plus size={14} /> Thread
+              </button>
+              <ActionMenu items={buildMenuItems()} label="Project actions" />
+            </div>
           </div>
         )}
       </div>
+
+      {showNewThread && (
+        <div className="form-inline project-new-thread">
+          <input
+            className="input-name"
+            placeholder="Thread name..."
+            aria-label="New thread name"
+            value={newThreadName}
+            onChange={e => setNewThreadName(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') handleCreateThread()
+              if (e.key === 'Escape') { setShowNewThread(false); setNewThreadName('') }
+            }}
+            autoFocus
+          />
+          <button className="btn btn-primary btn-small" onClick={handleCreateThread}>
+            Create
+          </button>
+          <button
+            className="btn btn-secondary btn-small"
+            onClick={() => { setShowNewThread(false); setNewThreadName('') }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="threads-list">
         <div className="threads-header">
@@ -146,7 +195,18 @@ export default function ProjectDetail({
           </SortableRow>
         ))}
         </SortableProvider>
-        {sorted.length === 0 && <p className="empty-text">No threads in this project yet.</p>}
+        {sorted.length === 0 && (
+          <div className="empty-state">
+            <p>No threads in this project yet.</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setShowNewThread(true)}
+            >
+              <Plus size={14} /> Create the first thread
+            </button>
+          </div>
+        )}
       </div>
 
       {deleteConfirm && (

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): project creation, secrets copy, and prose spacing
+
+- **A project is no longer a dead end.** Project detail now offers a header **Thread** action and, for an empty project, **Create the first thread**. Both create the thread inside the open project and navigate to it, so the user does not have to create an unassigned thread and add it afterwards. The form uses the shared `useSubmitLock`, so a double click or held Enter creates one thread. `tests/ui/project-detail.mjs` pins both paths.
+- **Project cards leave room for their names.** The projects grid minimum moved from 200px to 260px, so a normal project name stays on one line beside its drag handle and action menu on desktop instead of squeezing into two or three words per line. The phone layout still collapses to one column.
+- **An archived thread says so in the thread view.** The metadata row now renders an `archived` badge next to the existing `draft` badge, so opening a thread from the Archived section no longer looks identical to an active thread.
+- **An expired secret reads `expired`, not `expires expired`.** `expiryLabel` maps a past timestamp or an `expired` status to one word. A claimed record with no stored view count now reads `1 views` instead of `0 views`.
+- **A Pro account no longer sees the pro-code form.** The Plan card shows **Pro limits are active** and hides the input; the Refresh action now refreshes both quota and secret statuses, so it works even when the desk has no records yet.
+- **Static prose spacing is correct.** About, Terms, Privacy, and the share page no longer run a link straight into the next word (`privacypages`, `policyexplains`, `statuspage`, `Reveal oncedestroys`). The Settings backup label is sentence-cased.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 555/555 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 ### Changed (2026-12-14): secrets desk uses the shared confirm dialog
 
 - **Revoke and Delete no longer use `window.confirm`.** Both desk actions open the same `ConfirmDialog` as the rest of the app, so Escape and overlay cancel before a request, the dialog is themed, and focus is managed consistently.

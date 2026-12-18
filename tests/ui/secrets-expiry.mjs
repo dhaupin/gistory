@@ -36,10 +36,10 @@ function record(id, label) {
   }
 }
 
-async function openDesk(browser, baseUrl, { records = [], token = 'test-token', subject = 'device:expiry-test' } = {}) {
+async function openDesk(browser, baseUrl, { records = [], token = 'test-token', subject = 'device:expiry-test', statusMode: initialStatus = 'active' } = {}) {
   const context = await browser.createBrowserContext()
   const page = await context.newPage()
-  let statusMode = 'active'
+  let statusMode = initialStatus
   let statusCalls = 0
 
   await page.evaluateOnNewDocument(({ records, token }) => {
@@ -81,7 +81,7 @@ async function openDesk(browser, baseUrl, { records = [], token = 'test-token', 
             status: statusMode,
             version: statusMode === 'active' ? 1 : 2,
             size: 0,
-            expiresAt: null,
+            expiresAt: statusMode === 'expired' ? Date.now() - 60_000 : null,
             passwordRequired: false,
             claimedAt: statusMode === 'claimed' ? Date.now() : null,
             claimIp: '',
@@ -228,6 +228,29 @@ export default async function run({ check, baseUrl, browser }) {
       await page.evaluate(() => document.body.textContent.includes('no longer active')),
     )
 
+    await page.close()
+    await desk.context.close()
+  }
+
+  // An expired record must not render the double word "expires expired";
+  // the expiry line is the only place the status and the timestamp meet.
+  {
+    const desk = await openDesk(browser, baseUrl, {
+      records: [record(OLD_ID, 'Expired copy')],
+      statusMode: 'expired',
+    })
+    const { page } = desk
+    await page.waitForFunction(() => document.body.textContent.includes('Expired copy'), { timeout: 15000 })
+    await page.waitForFunction(
+      () => document.querySelector('.secret-row')?.textContent.includes('expired'),
+      { timeout: 15000 },
+    )
+    const rowText = await page.$eval('.secret-row', row => row.textContent)
+    check(
+      'an expired record reads as expired, not "expires expired"',
+      rowText.includes('expired') && !rowText.includes('expires expired'),
+      rowText,
+    )
     await page.close()
     await desk.context.close()
   }

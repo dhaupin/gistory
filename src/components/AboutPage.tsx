@@ -43,10 +43,10 @@ export default function AboutPage() {
           Gistory is open source under MIT. The code and the prompts it keeps are
           both yours, so the honest summary is: read the code. The{' '}
           <a href="/security/">security and audits page</a> names the proof and its
-          limits, the <a href="/terms/">terms</a> and <a href="/privacy/">privacy</a>
+          limits, the <a href="/terms/">terms</a> and <a href="/privacy/">privacy</a>{' '}
           pages carry the surface facts in plain language, and the source lives on{' '}
           <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">GitHub</a>.
-          Found a vulnerability? The <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>
+          Found a vulnerability? The <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>{' '}
           explains private reporting.
         </p>
       </article>

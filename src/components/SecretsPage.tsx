@@ -146,6 +146,13 @@ function formatWhen(ts: number | null | undefined): string {
   return `in ${Math.round(delta / (24 * 60 * 60_000))}d`
 }
 
+function expiryLabel(record: SecretRecord): string {
+  if (!record.expiresAt) return 'no expiry'
+  if (record.status === 'expired') return 'expired'
+  const when = formatWhen(record.expiresAt)
+  return when === 'expired' ? 'expired' : `expires ${when}`
+}
+
 function statusClass(status: SecretRecord['status']): string {
   return `secret-status ${status}`
 }
@@ -964,6 +971,24 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     }
   }
 
+  async function refreshPlan() {
+    const requestToken = tokenRef.current
+    if (!requestToken) return
+    if (refreshBusyRef.current) {
+      pendingStatusRefreshRef.current = true
+      await refreshQuota(requestToken)
+      return
+    }
+    setRefreshing(true)
+    try {
+      // With records, refreshStatuses refreshes quota after it maps statuses.
+      if (recordsRef.current.length === 0) await refreshQuota(requestToken)
+      await refreshStatuses()
+    } finally {
+      if (mountedRef.current) setRefreshing(false)
+    }
+  }
+
   async function applyProCode() {
     const code = proCode.trim()
     if (!code) return
@@ -1362,27 +1387,30 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => void refreshStatuses()}
+                onClick={() => void refreshPlan()}
                 disabled={refreshing}
               >
                 <RefreshCw size={15} className={refreshing ? 'spin' : ''} aria-hidden="true" /> Refresh
               </button>
             </div>
             <p className="secrets-muted">
-              {tier === 'pro' ? 'Pro limits are active.' : 'Free limits are active.'} Apply a pro code
-              if you have one.
+              {tier === 'pro'
+                ? 'Pro limits are active.'
+                : 'Free limits are active. Apply a pro code if you have one.'}
             </p>
-            <div className="secrets-link-row">
-              <input
-                value={proCode}
-                onChange={event => setProCode(event.target.value)}
-                placeholder="Pro code"
-                aria-label="Pro code"
-              />
-              <button type="button" className="btn btn-secondary" onClick={() => void applyProCode()}>
-                Apply
-              </button>
-            </div>
+            {tier !== 'pro' && (
+              <div className="secrets-link-row">
+                <input
+                  value={proCode}
+                  onChange={event => setProCode(event.target.value)}
+                  placeholder="Pro code"
+                  aria-label="Pro code"
+                />
+                <button type="button" className="btn btn-secondary" onClick={() => void applyProCode()}>
+                  Apply
+                </button>
+              </div>
+            )}
             {connectError && (
               <p className="secrets-inline bad" role="alert">
                 <AlertTriangle size={16} aria-hidden="true" /> {connectError}
@@ -1489,14 +1517,14 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                         <Clock size={13} aria-hidden="true" /> created{' '}
                         {new Date(record.createdAt).toLocaleString()}
                       </span>
-                      <span>{record.expiresAt ? `expires ${formatWhen(record.expiresAt)}` : 'no expiry'}</span>
+                      <span>{expiryLabel(record)}</span>
                       {record.passwordRequired && (
                         <span>
                           <KeyRound size={13} aria-hidden="true" /> password
                         </span>
                       )}
                       {record.size != null && <span>{formatBytes(record.size)} · v{record.version}</span>}
-                      <span>{record.views ?? 0} views</span>
+                      <span>{record.views ?? (record.claimedAt ? 1 : 0)} views</span>
                       {record.threadId && (
                         <a className="secret-context-link" href={contextLink(record) || undefined}>
                           <Share2 size={12} aria-hidden="true" /> {record.threadName || 'Open thread'}

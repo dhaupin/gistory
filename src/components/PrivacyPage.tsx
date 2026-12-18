@@ -178,7 +178,7 @@ export default function PrivacyPage() {
           MIT. The project has not commissioned a third-party security audit; the
           public <a href="/security/">security page</a> says exactly what its own
           battery verifies and what it does not. To report a vulnerability, use the
-          private process in the
+          private process in the{' '}
           <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>,
           not a public issue.
         </p>

@@ -895,7 +895,7 @@ function DataSettings({ onImport }: { onImport: (data: ExportData) => void }) {
             checked={includeImagesInBackup}
             onChange={e => setIncludeImagesInBackup(e.target.checked)}
           />
-          include images (bigger file)
+          Include images (bigger file)
         </label>
         
         <div className="export-options">
