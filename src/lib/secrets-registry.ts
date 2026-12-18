@@ -212,6 +212,20 @@ export function removeSecretRecord(id: string): SecretRecord[] {
   return next.records
 }
 
+/** Mark an active record revoked after the relay confirmed it. Re-reads by id
+ *  so a sync merge during the request cannot be overwritten or resurrected. */
+export function markSecretRevoked(id: string): SecretRecord[] {
+  const current = secretRegistrySnapshot()
+  const latest = current.records.find(record => record.id === id)
+  if (!latest || latest.status !== 'active') return current.records
+  return upsertSecretRecord({
+    ...latest,
+    status: 'revoked',
+    version: latest.version + 1,
+    updatedAt: Date.now(),
+  })
+}
+
 /** LWW by updatedAt with the memstruct deterministic tie-break. */
 export function mergeSecretRegistries(
   local: SecretRecord[],

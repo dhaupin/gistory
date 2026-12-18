@@ -103,7 +103,9 @@ fresh pass for the new token. A registry sync that stops during its first pull
 cannot install a timer after cleanup, and copy-confirmation timers are cleared
 on unmount. A secret created in a desk tab is adopted into the app tab's
 in-memory registry on the storage event, so the app's delete dialog and next
-push see it without a reload. See [One-time secrets](/gistory/one-time-secrets) for the
+push see it without a reload. The desk's own revoke and delete use the same
+confirm dialog, including its busy lock and Escape/overlay cancel rules, and
+failures render in the inline notice instead of a native alert. See [One-time secrets](/gistory/one-time-secrets) for the
 container format, caps, and CLI.
 
 ## Self-hosting

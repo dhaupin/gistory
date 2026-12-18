@@ -12,6 +12,13 @@ Conventions
 
 ## Now
 
+**Secrets desk confirm consistency (2026-12-14, pass 16)**: the desk now uses the shared confirm dialog and one revoked-record helper. No feature cuts.
+[x] **Revoke and Delete use the shared dialog.** `SecretsPage` no longer calls `window.confirm`; both actions open `ConfirmDialog`, so Escape and overlay cancel before any request and the dialog is themed and focus-managed like every other destructive action.
+[x] **A busy desk action is locked.** The dialog's busy prop and internal ref prevent a second confirm, and Escape/overlay cannot dismiss an in-flight revoke or delete. Failures now render in the desk's inline `role="alert"` notice instead of a native alert.
+[x] **Revoked-record updates are one helper.** `markSecretRevoked(id)` re-reads the latest active record before bumping `version`/`updatedAt`, so the desk and source-delete paths cannot resurrect a tombstone or overwrite a newer record.
+[x] **The new suite pins the flow.** `tests/ui/secrets-desk-actions.mjs` covers cancel-before-request, one request on a double click, the busy lock, registry update, and delete removal.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 528/528 across 21 suites, `ui:audit` 152 states / 0 findings.
+
 **Cross-tab secret registry adoption (2026-12-14, pass 15)**: fixed a storage-event path that left a desk-tab secret invisible to the app tab until reload. No feature cuts.
 [x] **A registry write in another tab reaches the app tab.** Browser mode reads the hydrated mem map, so the storage listener used to fire and re-read stale state. `stAdoptStorageValue` adopts the event's `newValue` for the registry and tombstone keys before `onSecretRegistryChange` runs, so the delete dialog and next push see a share created in `/secrets`.
 [x] **The regression runs in a real browser.** `tests/ui/secrets-delete-revoke.mjs` opens a sibling tab in the same context, writes the registry, and asserts the thread delete dialog names the secret and offers the revoke checkbox. Without the adopt step the dialog stays silent.

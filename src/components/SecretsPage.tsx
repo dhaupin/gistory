@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../lib/clipboard'
 import { useDialogFocus } from '../ui/dialog-focus'
+import ConfirmDialog from './ConfirmDialog'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   AlertTriangle,
@@ -72,6 +73,7 @@ import { loadSecretsToken, saveSecretsToken } from '../lib/secrets-session'
 import { setNoIndexPage } from '../lib/page-meta'
 import {
   loadSecretRegistry,
+  markSecretRevoked,
   onSecretRegistryChange,
   removeSecretRecord,
   saveSecretRegistry,
@@ -336,6 +338,8 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
   const [refreshing, setRefreshing] = useState(false)
   const [registrySync, setRegistrySync] = useState<SecretsRegistrySyncStatus>('off')
   const [passwordEdit, setPasswordEdit] = useState<SecretRecord | null>(null)
+  const [deskAction, setDeskAction] = useState<{ kind: 'revoke' | 'delete'; record: SecretRecord } | null>(null)
+  const [deskActionBusy, setDeskActionBusy] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [passwordSaving, setPasswordSaving] = useState(false)
@@ -899,17 +903,24 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
     }
   }
 
-  async function handleRevoke(record: SecretRecord) {
-    if (!window.confirm('Revoke this secret? The payload is deleted and the link stops working.')) return
-    const requestToken = token
+  function askRevoke(record: SecretRecord) {
     setDeskNotice(null)
     setPasswordEdit(null)
+    setDeskAction({ kind: 'revoke', record })
+  }
+
+  function askDelete(record: SecretRecord) {
+    setDeskNotice(null)
+    setPasswordEdit(null)
+    setDeskAction({ kind: 'delete', record })
+  }
+
+  async function handleRevoke(record: SecretRecord) {
+    const requestToken = token
     try {
       await revokeSecret(requestToken, record.id)
       if (!mountedRef.current || requestToken !== tokenRef.current) return
-      commitRecords(
-        upsertSecretRecord({ ...record, status: 'revoked', version: record.version + 1, updatedAt: Date.now() }),
-      )
+      commitRecords(markSecretRevoked(record.id))
       if (createdUrl?.includes(record.id)) setCreatedUrl(null)
       await refreshQuota(requestToken)
     } catch (err) {
@@ -918,15 +929,12 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         expireSession()
         return
       }
-      window.alert(err instanceof Error ? err.message : 'Could not revoke the secret')
+      notifyDesk(err instanceof Error ? err.message : 'Could not revoke the secret', true)
     }
   }
 
   async function handleDelete(record: SecretRecord) {
-    if (!window.confirm('Delete this secret and its record? This cannot be undone.')) return
     const requestToken = token
-    setDeskNotice(null)
-    setPasswordEdit(null)
     try {
       await deleteSecretRecord(requestToken, record.id)
       if (!mountedRef.current || requestToken !== tokenRef.current) return
@@ -939,7 +947,20 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         expireSession()
         return
       }
-      window.alert(err instanceof Error ? err.message : 'Could not delete the record')
+      notifyDesk(err instanceof Error ? err.message : 'Could not delete the record', true)
+    }
+  }
+
+  async function confirmDeskAction() {
+    const action = deskAction
+    if (!action || deskActionBusy) return
+    setDeskActionBusy(true)
+    try {
+      if (action.kind === 'revoke') await handleRevoke(action.record)
+      else await handleDelete(action.record)
+    } finally {
+      setDeskActionBusy(false)
+      setDeskAction(null)
     }
   }
 
@@ -1515,7 +1536,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                         <button
                           type="button"
                           className="btn btn-secondary"
-                          onClick={() => void handleRevoke(record)}
+                          onClick={() => askRevoke(record)}
                         >
                           <X size={15} aria-hidden="true" /> Revoke
                         </button>
@@ -1524,7 +1545,7 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
                     <button
                       type="button"
                       className="btn btn-secondary danger"
-                      onClick={() => void handleDelete(record)}
+                      onClick={() => askDelete(record)}
                     >
                       <Trash2 size={15} aria-hidden="true" /> Delete
                     </button>
@@ -1534,6 +1555,21 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
             </div>
           </section>
         </>
+      )}
+
+      {deskAction && (
+        <ConfirmDialog
+          open
+          title={deskAction.kind === 'revoke' ? 'Revoke secret?' : 'Delete secret?'}
+          message={deskAction.kind === 'revoke'
+            ? `Revoke "${deskAction.record.label || 'this secret'}"? The payload is deleted and the link stops working.`
+            : `Delete "${deskAction.record.label || 'this secret'}" and its record? This cannot be undone.`}
+          confirmLabel={deskAction.kind === 'revoke' ? 'Revoke' : 'Delete'}
+          destructive
+          busy={deskActionBusy}
+          onConfirm={confirmDeskAction}
+          onCancel={() => { if (!deskActionBusy) setDeskAction(null) }}
+        />
       )}
 
       {passwordEditRecord && (

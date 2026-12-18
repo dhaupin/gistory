@@ -5,8 +5,8 @@
 import { revokeSecret, SecretsError } from './secrets'
 import { loadSecretsToken, saveSecretsToken } from './secrets-session'
 import {
+  markSecretRevoked,
   secretRegistrySnapshot,
-  upsertSecretRecord,
   type SecretRecord,
 } from './secrets-registry'
 
@@ -36,20 +36,6 @@ export function activeSecretsForScope(
   })
 }
 
-function markRevoked(record: SecretRecord): void {
-  // Re-read by id: a sync merge may have deleted this record or changed it
-  // while the relay request was in flight. Resurrecting a tombstone here would
-  // undo a delete the user made on another device.
-  const latest = secretRegistrySnapshot().records.find(item => item.id === record.id)
-  if (!latest || latest.status !== 'active') return
-  upsertSecretRecord({
-    ...latest,
-    status: 'revoked',
-    version: latest.version + 1,
-    updatedAt: Date.now(),
-  })
-}
-
 export async function revokeAttachedSecrets(scope: SecretScope): Promise<RevokeSecretsResult> {
   const records = activeSecretsForScope(secretRegistrySnapshot().records, scope)
   const result: RevokeSecretsResult = { revoked: 0, failed: 0, errors: [] }
@@ -63,7 +49,7 @@ export async function revokeAttachedSecrets(scope: SecretScope): Promise<RevokeS
   for (const record of records) {
     try {
       await revokeSecret(token, record.id)
-      markRevoked(record)
+      markSecretRevoked(record.id)
       result.revoked++
     } catch (err) {
       if (err instanceof SecretsError && err.status === 401) {
@@ -73,7 +59,7 @@ export async function revokeAttachedSecrets(scope: SecretScope): Promise<RevokeS
       // A record the relay no longer has is already gone; mark it so the
       // registry stops offering it as active.
       if (err instanceof SecretsError && (err.status === 404 || err.status === 410)) {
-        markRevoked(record)
+        markSecretRevoked(record.id)
         result.revoked++
         continue
       }

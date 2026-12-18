@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed (2026-12-14): secrets desk uses the shared confirm dialog
+
+- **Revoke and Delete no longer use `window.confirm`.** Both desk actions open the same `ConfirmDialog` as the rest of the app, so Escape and overlay cancel before a request, the dialog is themed, and focus is managed consistently.
+- **A busy desk action is locked.** A double click sends one request, and Escape/overlay cannot dismiss the dialog while the relay call is in flight. Failures render in the desk's inline `role="alert"` notice instead of a native alert.
+- **Revoked records update through one helper.** `markSecretRevoked(id)` re-reads the latest active record before bumping `version`/`updatedAt`, so the desk and source-delete paths cannot resurrect a tombstone or overwrite a newer record.
+- **The flow is pinned in a real browser.** `tests/ui/secrets-desk-actions.mjs` covers cancel-before-request, one request on a double click, the busy lock, registry update, and delete removal.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 528/528 across 21 suites, `ui:audit` 152 states / 0 findings.
+
 ### Fixed (2026-12-14): cross-tab secret registry visibility
 
 - **A desk write in another tab reaches the app tab.** Browser mode reads the hydrated in-memory map, but the storage listener used to fire and re-read that stale map, so a secret created in `/secrets` never appeared in the app's delete dialog or next sync push until a reload. `stAdoptStorageValue` now adopts the storage event's value for the registry and tombstone keys before the change listener runs.
 - **The regression is pinned in a real browser.** `tests/ui/secrets-delete-revoke.mjs` opens a sibling tab, writes the registry there, and asserts the thread delete dialog names the secret and offers the revoke checkbox.
-- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 516/516 across 20 suites, `ui:audit` 152 states / 0 findings.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 528/528 across 21 suites, `ui:audit` 152 states / 0 findings.
 
 ### Added (2026-12-14): source-delete secret revoke choice
 
@@ -20,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **An in-flight confirm is locked.** While a revoke is running, Escape and overlay clicks cannot dismiss the dialog and a second click cannot send a second revoke. The browser suite pins the double click, the blocked Escape/overlay, a 500 survivor report, and the 401 stop-before-delete path.
 - **The checkbox branch is audited.** `scripts/ui-audit.mjs` seeds an active secret and opens the sidebar delete confirm as `confirm-delete-secret`, so the new checkbox row is measured for contrast, touch targets, labels, clipping, and duplicate ids.
 - **The desk token helper is shared.** `src/lib/secrets-session.ts` now owns the `gistory_secrets_token` read/write, so the delete path and the desk use one storage key and one fallback.
-- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 516/516 across 20 suites, `ui:audit` 152 states / 0 findings.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 528/528 across 21 suites, `ui:audit` 152 states / 0 findings.
 
 ### Changed (2026-12-14): reveal lease wording, atomic chain create, and attachment shape
 
