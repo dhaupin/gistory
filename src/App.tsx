@@ -57,6 +57,7 @@ import CommandPalette from './components/CommandPalette'
 import VariablesManager from './components/VariablesManager'
 import TrashPage from './components/TrashPage'
 import SecretsPage from './components/SecretsPage'
+import NoticeHost from './components/NoticeHost'
 import { parseSort, toSortParam, type SortState } from './ui/sort'
 
 // Production runs same-origin (Cloudflare Pages Functions at /sync).
@@ -1520,6 +1521,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       >
         {renderPage()}
       </Layout>
+      <NoticeHost />
       {tourOpen && route.path !== '/secrets' && (
         <Onboarding
           hasThreads={threads.length > 0}

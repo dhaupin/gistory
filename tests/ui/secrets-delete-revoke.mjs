@@ -259,23 +259,25 @@ export default async function run({ check, browser, baseUrl }) {
     })
     await deleteMessage(page)
     await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
-    const alertText = new Promise(resolve => {
-      page.once('dialog', async dialog => {
-        const message = dialog.message()
-        await dialog.dismiss()
-        resolve(message)
-      })
-    })
     await clickConfirm(page)
-    const warning = await alertText
+    await page.waitForFunction(
+      () => document.querySelector('.notice-host')?.textContent?.includes('could not be revoked'),
+      { timeout: 10000 },
+    )
+    const warning = await page.$eval('.notice-host', el => el.textContent || '')
 
     check('a failed revoke reports the surviving secret', warning.includes('could not be revoked'), warning)
+    check('a failed revoke uses an alert role',
+      await page.$eval('.notice-host', el => el.getAttribute('role')) === 'alert')
     await waitForDialogClosed(page)
     check('a failed revoke still deletes the source',
       await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 0))
     check('a failed revoke leaves the secret active',
       await registryStatus(page, MESSAGE_SECRET) === 'active')
     check('a failed revoke attempted the relay call', revoked.includes(MESSAGE_SECRET), revoked.join(','))
+    await page.click('.notice-dismiss')
+    await page.waitForFunction(() => !document.querySelector('.notice-host'), { timeout: 5000 })
+    check('the surviving-secret notice can be dismissed', await page.$('.notice-host') === null)
     await page.close()
   }
 
@@ -290,18 +292,17 @@ export default async function run({ check, browser, baseUrl }) {
     })
     await deleteMessage(page)
     await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
-    const alertText = new Promise(resolve => {
-      page.once('dialog', async dialog => {
-        const message = dialog.message()
-        await dialog.dismiss()
-        resolve(message)
-      })
-    })
     await clickConfirm(page)
-    const warning = await alertText
+    await page.waitForFunction(
+      () => document.querySelector('.modal .sync-error')?.textContent?.includes('session expired'),
+      { timeout: 10000 },
+    )
+    const warning = await page.$eval('.modal .sync-error', el => el.textContent || '')
     await settle(page)
 
     check('an expired desk session is named', warning.includes('session expired'), warning)
+    check('an expired session reports inline with an alert role',
+      await page.$eval('.modal .sync-error', el => el.getAttribute('role')) === 'alert')
     check('an expired session keeps the source',
       await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 1))
     check('an expired session keeps the secret active',
@@ -369,6 +370,102 @@ export default async function run({ check, browser, baseUrl }) {
     check('thread revoke updates the local registry',
       await registryStatus(page, THREAD_SECRET) === 'revoked')
     check('the thread is deleted after the revoke',
+      await page.evaluate(() => !(JSON.parse(localStorage.getItem('gistory_threads') || '[]').some(thread => thread.id === 't1'))))
+    await page.close()
+  }
+
+  {
+    // The board's own delete flow is separate from ThreadView's. A partial
+    // revoke must leave the surviving secret visible after the thread goes.
+    const page = await openPage(browser, {
+      url: baseUrl + '#/',
+      seed: seedWith([record(THREAD_SECRET)], { messages: false }),
+    })
+    const revoked = await interceptRevokes(page, {
+      status: 500,
+      body: { error: 'relay unavailable', code: 'test' },
+    })
+    await page.click('button[aria-label="Actions for Refactor the sync layer"]')
+    await settle(page)
+    await clickButtonByText(page, 'Delete')
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    await clickConfirm(page)
+    await page.waitForFunction(
+      () => document.querySelector('.notice-host')?.textContent?.includes('could not be revoked'),
+      { timeout: 10000 },
+    )
+
+    check('the board reports a surviving secret above the page',
+      (await page.$eval('.notice-host', el => el.textContent || '')).includes('could not be revoked'))
+    check('the board failure has an alert role',
+      await page.$eval('.notice-host', el => el.getAttribute('role')) === 'alert')
+    check('the board still deletes the thread after a failed revoke',
+      await page.evaluate(() => !(JSON.parse(localStorage.getItem('gistory_threads') || '[]').some(thread => thread.id === 't1'))))
+    check('the board failure leaves the secret active',
+      await registryStatus(page, THREAD_SECRET) === 'active')
+    check('the board attempted the relay call', revoked.includes(THREAD_SECRET), revoked.join(','))
+    await page.close()
+  }
+
+  {
+    // The sidebar carries a third copy of the same delete flow.
+    const page = await openPage(browser, {
+      url: baseUrl + '#/',
+      seed: seedWith([record(THREAD_SECRET)], { messages: false }),
+    })
+    const revoked = await interceptRevokes(page, {
+      status: 500,
+      body: { error: 'relay unavailable', code: 'test' },
+    })
+    await page.click('.btn-burger')
+    await page.waitForSelector('.sidebar')
+    await settle(page)
+    await page.click('.sidebar button[aria-label="Actions for Refactor the sync layer"]')
+    await settle(page)
+    await clickButtonByText(page, 'Delete')
+    await settle(page)
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    await clickConfirm(page)
+    await page.waitForFunction(
+      () => document.querySelector('.notice-host')?.textContent?.includes('could not be revoked'),
+      { timeout: 10000 },
+    )
+
+    check('the sidebar reports a surviving secret above the page',
+      (await page.$eval('.notice-host', el => el.textContent || '')).includes('could not be revoked'))
+    check('the sidebar still deletes the thread after a failed revoke',
+      await page.evaluate(() => !(JSON.parse(localStorage.getItem('gistory_threads') || '[]').some(thread => thread.id === 't1'))))
+    check('the sidebar attempted the relay call', revoked.includes(THREAD_SECRET), revoked.join(','))
+    await page.close()
+  }
+
+  {
+    // Deleting the open thread unmounts ThreadView. The warning has to live
+    // above the page, or the user never sees that a secret survived.
+    const page = await openPage(browser, {
+      url: baseUrl + '#/t1',
+      seed: seedWith([record(THREAD_SECRET)], { messages: false }),
+    })
+    await interceptRevokes(page, {
+      status: 500,
+      body: { error: 'relay unavailable', code: 'test' },
+    })
+    await page.click('button[aria-label="Thread actions"]')
+    await settle(page)
+    await clickButtonByText(page, 'Delete')
+    await settle(page)
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    await clickConfirm(page)
+    await page.waitForFunction(
+      () => document.querySelector('.notice-host')?.textContent?.includes('could not be revoked'),
+      { timeout: 10000 },
+    )
+
+    check('a thread-delete warning survives leaving the thread view',
+      (await page.$eval('.notice-host', el => el.textContent || '')).includes('could not be revoked'))
+    check('the thread-delete warning has an alert role',
+      await page.$eval('.notice-host', el => el.getAttribute('role')) === 'alert')
+    check('the thread is gone after the warned delete',
       await page.evaluate(() => !(JSON.parse(localStorage.getItem('gistory_threads') || '[]').some(thread => thread.id === 't1'))))
     await page.close()
   }

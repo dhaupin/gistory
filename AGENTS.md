@@ -586,6 +586,10 @@ The same rule covers mutations: create, revoke, delete, password change, and pro
 
 The registry sync has a matching lifecycle trap: its first `pullRegistry()` is awaited before the interval is installed. If the desk unmounts during that pull, cleanup has already run and the new interval would never be cleared. The initial path checks `stopped` again before `setInterval`. `SharePage` and the desk also clear their 1.6s copy-confirmation timers on unmount and re-check `mountedRef` after the clipboard await. `tests/secrets-smoke.ts` pins these guards textually; the real behavior is exercised by `tests/ui/secrets-refresh.mjs` and `tests/ui/share-status.mjs`.
 
+### 16. Post-delete feedback must outlive the surface that raised it
+
+Deleting the open thread unmounts `ThreadView` and navigates away, so a page-local warning state disappears before the user can read it. Post-delete warnings (a secret that survived a failed revoke) go through `notify()` in `src/ui/notice.ts` and render in `NoticeHost`, which is mounted once above the routed page. `ConfirmDialog`'s `error` prop is the different channel: it stays inside the still-open dialog for a retry (a missing handler or an expired desk session). Do not move that inline error to the global notice; do not put a post-delete warning back into component state.
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:

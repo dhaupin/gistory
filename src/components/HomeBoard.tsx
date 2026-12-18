@@ -8,6 +8,7 @@ import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } fro
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
 import { useViewState } from '../ui/view-state'
+import { dismissNotice, notify } from '../ui/notice'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
 import { useSubmitLock } from '../ui/hooks'
 import ActionMenu, { ActionItem } from './ActionMenu'
@@ -83,6 +84,7 @@ export default function HomeBoard({
   const [deleting, setDeleting] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
   const [revokeOnDelete, setRevokeOnDelete] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const deleteSecretCount = deleting?.type === 'thread'
     ? activeSecretsForScope(secrets || [], { threadId: deleting.id }).length
     : 0
@@ -156,12 +158,21 @@ export default function HomeBoard({
     setEditing(null)
   }
 
+  const startDelete = (target: { type: 'thread' | 'project'; id: string; name: string }) => {
+    setRevokeOnDelete(false)
+    setDeleteError('')
+    dismissNotice()
+    setDeleting(target)
+  }
+
   const confirmDelete = async () => {
     if (!deleting || deleteBusy) return
+    setDeleteError('')
+    dismissNotice()
     let warning = ''
     if (deleting.type === 'thread' && revokeOnDelete && deleteSecretCount > 0) {
       if (!onRevokeSecrets) {
-        window.alert('Attached secrets cannot be revoked from this device.')
+        setDeleteError('Attached secrets cannot be revoked from this device.')
         return
       }
       setDeleteBusy(true)
@@ -171,7 +182,7 @@ export default function HomeBoard({
           warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
         }
       } catch (err) {
-        window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+        setDeleteError(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
         setDeleteBusy(false)
         return
       }
@@ -181,7 +192,7 @@ export default function HomeBoard({
     else onDeleteProject?.(deleting.id)
     setDeleting(null)
     setRevokeOnDelete(false)
-    if (warning) window.alert(warning)
+    if (warning) notify(warning)
   }
 
   const threadMenuItems = (thread: Thread): ActionItem[] => {
@@ -200,7 +211,7 @@ export default function HomeBoard({
       items.push({ label: 'Fork', icon: <GitFork size={14} />, onClick: () => onFork(thread.id) })
     }
     items.push(
-      { label: 'Delete', icon: <Trash2 size={14} />, onClick: () => setDeleting({ type: 'thread', id: thread.id, name: thread.name }), variant: 'danger' },
+      { label: 'Delete', icon: <Trash2 size={14} />, onClick: () => startDelete({ type: 'thread', id: thread.id, name: thread.name }), variant: 'danger' },
     )
     return items
   }
@@ -216,7 +227,7 @@ export default function HomeBoard({
     }
     items.push(
       { label: 'Rename', icon: <Edit size={14} />, onClick: () => startRename('project', project.id, project.name) },
-      { label: 'Delete', icon: <Trash2 size={14} />, onClick: () => setDeleting({ type: 'project', id: project.id, name: project.name }), variant: 'danger' },
+      { label: 'Delete', icon: <Trash2 size={14} />, onClick: () => startDelete({ type: 'project', id: project.id, name: project.name }), variant: 'danger' },
     )
     return items
   }
@@ -493,7 +504,7 @@ export default function HomeBoard({
                         items={[
                           { label: 'Restore', icon: <ArchiveRestore size={14} />, onClick: () => onSetStatus(thread.id, 'active') },
                           ...(onDeleteThread
-                            ? [{ label: 'Delete', icon: <Trash2 size={14} />, variant: 'danger' as const, onClick: () => setDeleting({ type: 'thread', id: thread.id, name: thread.name }) }]
+                            ? [{ label: 'Delete', icon: <Trash2 size={14} />, variant: 'danger' as const, onClick: () => startDelete({ type: 'thread', id: thread.id, name: thread.name }) }]
                             : []),
                         ]}
                       />
@@ -520,11 +531,12 @@ export default function HomeBoard({
           option={deleteSecretCount ? {
             label: `Revoke ${deleteSecretCount} attached one-time secret${deleteSecretCount === 1 ? '' : 's'}`,
             checked: revokeOnDelete,
-            onChange: setRevokeOnDelete,
+            onChange: checked => { setRevokeOnDelete(checked); setDeleteError('') },
           } : undefined}
           busy={deleteBusy}
+          error={deleteError}
           onConfirm={confirmDelete}
-          onCancel={() => { setDeleting(null); setRevokeOnDelete(false) }}
+          onCancel={() => { setDeleting(null); setRevokeOnDelete(false); setDeleteError('') }}
         />
       )}
     </div>

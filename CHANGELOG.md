@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): delete and revoke feedback stays visible
+
+- **The last native delete alerts are gone.** Message, bulk-message, and thread deletes in `ThreadView`, `HomeBoard`, and `BurgerMenu` report a missing revoke handler or a thrown revoke inline instead of interrupting with `window.alert`.
+- **A failed revoke is announced in the dialog.** `ConfirmDialog` gained an `error` prop and renders the shared `InlineAlert` with `role="alert"`. An expired secrets session names the reason and leaves the dialog open for a retry; the source is not deleted.
+- **A partial revoke warns above the page.** The source is still deleted, and the surviving secrets are reported by an app-level `NoticeHost` (`src/ui/notice.ts`). Because deleting the open thread unmounts `ThreadView` and navigates away, the warning is mounted above the routed page instead of in local component state, so the user actually sees it.
+- **The warning is dismissible and replaceable.** The notice has an accessible dismiss button, clears when a new delete starts, and every delete surface uses the same channel.
+- No feature was removed. `tests/ui/secrets-delete-revoke.mjs` (49/49) covers the inline dialog errors, the board and sidebar notices, the thread-view unmount case, and dismissal. Full gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 562/562 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 ### Fixed (2026-12-14): snapshot and trash dead ends
 
 - **Export All is single-flight.** A ref lock plus a disabled button with a spinner means a double click or a second click during a slow backup writes one archive, not two. The thread and project exports share the same lock.

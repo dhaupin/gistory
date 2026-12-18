@@ -13,6 +13,7 @@ import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } fro
 import { sortMessages, sortStateFromValue, MESSAGE_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { createdEditedStamp, stampTitle } from '../ui/relative-time'
 import { useViewState } from '../ui/view-state'
+import { dismissNotice, notify } from '../ui/notice'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
 import { useDialogFocus } from '../ui/dialog-focus'
 import ActionMenu, { ActionItem } from './ActionMenu'
@@ -227,6 +228,7 @@ export default function ThreadView({
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'message' | 'thread' | 'draft'; id: string } | null>(null)
   const [revokeOnDelete, setRevokeOnDelete] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   // Tag editing: one inline input at a time, next to the existing chips.
   const [addingTag, setAddingTag] = useState(false)
   const [tagInput, setTagInput] = useState('')
@@ -279,10 +281,12 @@ export default function ThreadView({
 
   const confirmBulkDelete = async () => {
     if (deleteBusy) return
+    setDeleteError('')
+    dismissNotice()
     let warning = ''
     if (revokeOnDelete && selectedSecretCount > 0) {
       if (!onRevokeSecrets) {
-        window.alert('Attached secrets cannot be revoked from this device.')
+        setDeleteError('Attached secrets cannot be revoked from this device.')
         return
       }
       setDeleteBusy(true)
@@ -292,7 +296,7 @@ export default function ThreadView({
           warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
         }
       } catch (err) {
-        window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+        setDeleteError(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
         setDeleteBusy(false)
         return
       }
@@ -302,7 +306,7 @@ export default function ThreadView({
     leaveSelectMode()
     setBulkConfirm(false)
     setRevokeOnDelete(false)
-    if (warning) window.alert(warning)
+    if (warning) notify(warning)
   }
 
   // Sort messages (manual drag order first, then pinned, then the active sort).
@@ -460,19 +464,22 @@ export default function ThreadView({
     setEditingThread(false)
   }
 
-  const handleDeleteThread = () => {
+  const openDeleteConfirm = (target: { type: 'message' | 'thread' | 'draft'; id: string }) => {
     setRevokeOnDelete(false)
-    setDeleteConfirm({ type: 'thread', id: thread.id })
+    setDeleteError('')
+    dismissNotice()
+    setDeleteConfirm(target)
   }
 
-  const handleDeleteMessage = (msgId: string) => {
-    setRevokeOnDelete(false)
-    setDeleteConfirm({ type: 'message', id: msgId })
-  }
+  const handleDeleteThread = () => openDeleteConfirm({ type: 'thread', id: thread.id })
+
+  const handleDeleteMessage = (msgId: string) => openDeleteConfirm({ type: 'message', id: msgId })
 
   const confirmDelete = async () => {
     if (!deleteConfirm || deleteBusy) return
     const target = deleteConfirm
+    setDeleteError('')
+    dismissNotice()
     let warning = ''
     if (revokeOnDelete && target.type !== 'draft') {
       const scope: SecretScope = target.type === 'message'
@@ -480,7 +487,7 @@ export default function ThreadView({
         : { threadId: target.id }
       if (activeSecretsForScope(secrets || [], scope).length > 0) {
         if (!onRevokeSecrets) {
-          window.alert('Attached secrets cannot be revoked from this device.')
+          setDeleteError('Attached secrets cannot be revoked from this device.')
           return
         }
         setDeleteBusy(true)
@@ -490,7 +497,7 @@ export default function ThreadView({
             warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
           }
         } catch (err) {
-          window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+          setDeleteError(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
           setDeleteBusy(false)
           return
         }
@@ -507,7 +514,7 @@ export default function ThreadView({
     }
     setDeleteConfirm(null)
     setRevokeOnDelete(false)
-    if (warning) window.alert(warning)
+    if (warning) notify(warning)
   }
 
   const buildMenuItems = (): ActionItem[] => {
@@ -781,7 +788,7 @@ export default function ThreadView({
               composer counterpart — the composer's destructive is Clear. */}
           <button 
             className="btn btn-ghost btn-small" 
-            onClick={() => { setDeleteConfirm({ type: 'draft', id: thread.id }) }}
+            onClick={() => openDeleteConfirm({ type: 'draft', id: thread.id })}
             aria-label="Clear draft"
             title="Clear draft"
           >
@@ -846,7 +853,13 @@ export default function ThreadView({
           {onDeleteMessages && (
             <button
               className="btn btn-danger btn-small"
-              onClick={() => { if (selected.length) { setRevokeOnDelete(false); setBulkConfirm(true) } }}
+              onClick={() => {
+                if (!selected.length) return
+                setRevokeOnDelete(false)
+                setDeleteError('')
+                dismissNotice()
+                setBulkConfirm(true)
+              }}
               disabled={!selected.length}
             >
               Delete
@@ -1026,11 +1039,12 @@ export default function ThreadView({
           option={selectedSecretCount ? {
             label: `Revoke ${selectedSecretCount} attached one-time secret${selectedSecretCount === 1 ? '' : 's'}`,
             checked: revokeOnDelete,
-            onChange: setRevokeOnDelete,
+            onChange: checked => { setRevokeOnDelete(checked); setDeleteError('') },
           } : undefined}
           busy={deleteBusy}
+          error={deleteError}
           onConfirm={confirmBulkDelete}
-          onCancel={() => { setBulkConfirm(false); setRevokeOnDelete(false) }}
+          onCancel={() => { setBulkConfirm(false); setRevokeOnDelete(false); setDeleteError('') }}
         />
       )}
 
@@ -1051,11 +1065,12 @@ export default function ThreadView({
           option={deleteSecretCount ? {
             label: `Revoke ${deleteSecretCount} attached one-time secret${deleteSecretCount === 1 ? '' : 's'}`,
             checked: revokeOnDelete,
-            onChange: setRevokeOnDelete,
+            onChange: checked => { setRevokeOnDelete(checked); setDeleteError('') },
           } : undefined}
           busy={deleteBusy}
+          error={deleteError}
           onConfirm={confirmDelete}
-          onCancel={() => { setDeleteConfirm(null); setRevokeOnDelete(false) }}
+          onCancel={() => { setDeleteConfirm(null); setRevokeOnDelete(false); setDeleteError('') }}
         />
       )}
 

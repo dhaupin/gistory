@@ -6,6 +6,7 @@ import type { SecretRecord } from '../lib/secrets-registry'
 import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } from '../lib/secrets-revoke'
 import { sortThreads, sortProjects, sortStateFromValue, THREAD_SORT_OPTIONS, type SortState } from '../ui/sort'
 import { useViewState } from '../ui/view-state'
+import { dismissNotice, notify } from '../ui/notice'
 import { SortableProvider, SortableRow, SortableHandle } from '../ui/sortable'
 import { useSubmitLock } from '../ui/hooks'
 import ActionMenu, { ActionItem } from './ActionMenu'
@@ -81,6 +82,7 @@ export default function BurgerMenu({
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'thread' | 'project'; id: string; name: string } | null>(null)
   const [revokeOnDelete, setRevokeOnDelete] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const deleteSecretCount = deleteConfirm?.type === 'thread'
     ? activeSecretsForScope(secrets || [], { threadId: deleteConfirm.id }).length
     : 0
@@ -147,26 +149,31 @@ export default function BurgerMenu({
     setEditingThread(null)
   }
 
+  const startDelete = (target: { type: 'thread' | 'project'; id: string; name: string }) => {
+    setRevokeOnDelete(false)
+    setDeleteError('')
+    dismissNotice()
+    setDeleteConfirm(target)
+  }
+
   const handleDeleteThread = (id: string) => {
     const thread = threads.find(t => t.id === id)
-    if (thread) {
-      setDeleteConfirm({ type: 'thread', id, name: thread.name })
-    }
+    if (thread) startDelete({ type: 'thread', id, name: thread.name })
   }
 
   const handleDeleteProject = (id: string) => {
     const project = projects.find(p => p.id === id)
-    if (project) {
-      setDeleteConfirm({ type: 'project', id, name: project.name })
-    }
+    if (project) startDelete({ type: 'project', id, name: project.name })
   }
 
   const confirmDelete = async () => {
     if (!deleteConfirm || deleteBusy) return
+    setDeleteError('')
+    dismissNotice()
     let warning = ''
     if (deleteConfirm.type === 'thread' && revokeOnDelete && deleteSecretCount > 0) {
       if (!onRevokeSecrets) {
-        window.alert('Attached secrets cannot be revoked from this device.')
+        setDeleteError('Attached secrets cannot be revoked from this device.')
         return
       }
       setDeleteBusy(true)
@@ -176,7 +183,7 @@ export default function BurgerMenu({
           warning = `${result.failed} attached secret${result.failed === 1 ? '' : 's'} could not be revoked. ${result.errors.join(' ')}`
         }
       } catch (err) {
-        window.alert(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
+        setDeleteError(err instanceof Error ? err.message : 'Could not revoke attached secrets.')
         setDeleteBusy(false)
         return
       }
@@ -189,7 +196,7 @@ export default function BurgerMenu({
     }
     setDeleteConfirm(null)
     setRevokeOnDelete(false)
-    if (warning) window.alert(warning)
+    if (warning) notify(warning)
   }
 
   const buildThreadMenuItems = (thread: Thread): ActionItem[] => {
@@ -520,11 +527,12 @@ export default function BurgerMenu({
           option={deleteSecretCount ? {
             label: `Revoke ${deleteSecretCount} attached one-time secret${deleteSecretCount === 1 ? '' : 's'}`,
             checked: revokeOnDelete,
-            onChange: setRevokeOnDelete,
+            onChange: checked => { setRevokeOnDelete(checked); setDeleteError('') },
           } : undefined}
           busy={deleteBusy}
+          error={deleteError}
           onConfirm={confirmDelete}
-          onCancel={() => { setDeleteConfirm(null); setRevokeOnDelete(false) }}
+          onCancel={() => { setDeleteConfirm(null); setRevokeOnDelete(false); setDeleteError('') }}
         />
       )}
     </div>

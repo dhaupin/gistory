@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useInChain } from '../ui/chain-context'
 import { useDialogFocus } from '../ui/dialog-focus'
+import InlineAlert from './InlineAlert'
 
 export interface ConfirmDialogOption {
   label: string
@@ -22,6 +23,8 @@ export interface ConfirmDialogProps {
   option?: ConfirmDialogOption
   /** Disables both actions while an async confirm is in flight. */
   busy?: boolean
+  /** Inline failure from a previous confirm attempt; the dialog stays open. */
+  error?: string
   /**
    * Explicit override for the chain-wide note. By default a destructive
    * dialog shows it whenever the device is in a sync chain — deleting a
@@ -43,6 +46,7 @@ export default function ConfirmDialog({
   destructive = false,
   option,
   busy = false,
+  error,
   chainWide,
   onConfirm,
   onCancel
@@ -106,6 +110,7 @@ export default function ConfirmDialog({
             <span>{option.label}</span>
           </label>
         )}
+        {error && <InlineAlert>{error}</InlineAlert>}
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onCancel} disabled={busy}>
             {cancelLabel}

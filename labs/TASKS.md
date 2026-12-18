@@ -12,6 +12,13 @@ Conventions
 
 ## Now
 
+**Delete and revoke feedback stays visible (2026-12-14, pass 19)**: removed the last native alerts from source deletes and kept failed-revoke warnings alive across navigation. No feature cuts.
+[x] **The last `window.alert` calls are gone.** Message, bulk-message, and thread deletes in `ThreadView`, `HomeBoard`, and `BurgerMenu` report a missing revoke handler or a thrown revoke inline instead of interrupting with a native alert. `ConfirmDialog` gained an `error` prop, so the dialog stays open and the user can retry or uncheck the option.
+[x] **A failed revoke is announced, not just printed.** `InlineAlert` is the shared `role="alert"` row for the dialog error; an expired desk session names the reason and leaves the source undeleted.
+[x] **A partial revoke survives the page that raised it.** Deleting the open thread unmounts `ThreadView`, so the post-delete warning moved to `notify()` in `src/ui/notice.ts` and renders in `NoticeHost` above the routed page. It stays until dismissed or replaced, and the dismiss button has an accessible name. The board and sidebar use the same channel, so all three delete copies behave alike.
+[x] **The new paths are pinned.** `tests/ui/secrets-delete-revoke.mjs` now covers inline dialog errors, the board and sidebar post-delete notices, the thread-view unmount case, and the dismiss button.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 562/562 across 22 suites (suite 49/49), `ui:audit` 152 states / 0 findings.
+
 **Snapshot and trash dead ends (2026-12-14, pass 18)**: made export/import failures legible, stopped duplicate backups, and explained the filtered trash page. No feature cuts.
 [x] **Export All is single-flight.** `exportLockRef` refuses a second call before React can paint the disabled state, the button shows a spinner and disables while a backup runs, and thread/project exports share the lock. A double click writes one archive.
 [x] **Export failures are visible.** `runExport` catches a failed `exportAll`, thread export, or project export and writes `Error: ...` to the Snapshot status line. A selected thread or project that no longer exists is cleared and named instead of leaving a live button that downloads nothing.
