@@ -4,7 +4,7 @@
 //
 // Why a build exists: the run-root config (crashtest.config.js) is loaded
 // by the crashtest CLI inside plain Node, which cannot import gistory's TS
-// sources directly. This bundles the four relay route handlers PLUS the
+// sources directly. This bundles the relay and one-time-secret route handlers PLUS the
 // agent crypto (for building real push bodies behind the pack's vocabulary)
 // into ONE self-contained ESM file with no internal imports to mis-resolve.
 // It is build output, generated before any crashtest run — locally via

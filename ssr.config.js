@@ -62,7 +62,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'How can I verify the security claims?',
-    a: 'Read the public security, audits, and status page at gistory.creadev.org/security. It states what the relay stores and never stores, links the live health probe, and names the commands that exercise each claim. The repo runs typecheck, lint, the Node battery, sync and secrets smoke tests, passkey tests, a crashtest relay pack, a production build, and a dist probe. No third-party security audit is claimed.',
+    a: 'Read the public security, audits, and status page at gistory.creadev.org/security. It states what the relay stores and never stores, links the live health probe, and names the commands that exercise each claim. The repo runs typecheck, lint, the Node battery, sync and secrets smoke tests, passkey tests, the adversarial relay and one-time-secret packs, a production build, and a dist probe. No third-party security audit is claimed.',
   },
   {
     q: 'Can I self-host Gistory?',

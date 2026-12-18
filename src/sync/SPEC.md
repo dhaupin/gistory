@@ -1,106 +1,94 @@
-// 📋 SYNC CHAIN SYSTEM SPEC // Gistory v2 - Client-First Encrypted Sync // ======================================
+# Sync chain protocol (current)
 
-/* ARCHITECTURE OVERVIEW
-  
-  ┌────────────┐     ┌─────────────┐     ┌──────────────┐ │  Device A  │────▶│  CF Worker  │◀────│  Device B   │ │  (agent)  │◀────│  (blind)    │────▶│  (agent)    │ └────────────┘     └─────────────┘     └──────────────┘ │                 │                     │ │  crypt(auth)    │  encrypted blobs   │  crypt(auth) ▼                 ▼                   ▼ ┌─────────────────────────────────────────────────┐ │        CLIENT-SIDE ENCRYPTION ONLY             │ │        Worker NEVER sees plaintext            │ └─────────────────────────────────────────────────┘ */
+This is the implementation map for Gistory's encrypted sync relay. `AGENTS.md` carries the deeper mechanics and the operational history; this file is the protocol-level reference that `labs/prd-sync.md` links to. If this file and the code disagree, the code and its smoke tests are the authority.
 
-/* DATA MODEL ========= */
+## Shape
 
-// Device identity - derived from user's sync key interface DeviceIdentity { id: string           // uuid v4 name: string          // "my macbook", "phone" pubkey: string        // generated from sync key createdAt: number    // timestamp lastSeen: number     // timestamp }
+Every device holds the full library locally (IndexedDB, with a localStorage shadow). Sync is a client-side merge over opaque snapshots:
 
-// Sync chain - links devices together interface SyncChain { id: string           // chain ID devices: string[]    // device IDs in chain createdAt: number version: number      // for conflict resolution }
+```
+device A ── encrypted full state ──▶ Pages Functions ──▶ D1 blob
+                                            │
+device B ◀── blobs newer than watermark ◀──┘
+   decrypt → merge → save locally → push the merged state when content changed
+```
 
-// Encrypted blob - stored in CF Worker interface SyncBlob { key: string          // device ID that authored this chain: string        // sync chain ID seq: number          // sequence number (ordering) nonce: string        // AES-GCM nonce data: string         // encrypted payload (base64) hash: string         // content hash (verification) timestamp: number }
+The relay is blind: it stores ciphertext, assigns per-chain sequence numbers, and serves blobs by sequence. It cannot read prompts, project names, tags, message text, variables, or attachment bytes. A contentless wake can tell a subscribed device that the chain moved; correctness still comes from watermarks and catch-up pulls.
 
-/* WORKER API (BLIND STORAGE) ======================= */
+## Identity and keys
 
-// Routes the worker exposes: const WORKER_ROUTES = { // Handshake: register device, join/create chain POST   '/sync/handshake': (body) => SyncResponse,
-  
-  // Push: upload encrypted blob POST   '/sync/push': (body) => { success: boolean },
-  
-  // Pull: get changes since sequence GET    '/sync/pull?chain={id}&seq={n}': () => SyncBlob[],
-  
-  // List: all chains for device GET    '/sync/chains': () => SyncChain[], }
+```
+passphrase + chainId --PBKDF2(100000, SHA-256)--> AES-GCM 256 key
+```
 
-/* AGENT CLASS (CLIENT-SIDE) ======================== */
+- `chainId` is the PBKDF2 salt and the chain identifier. It is public and travels in the pairing token.
+- The passphrase and derived key never leave the device.
+- `deviceId` is a random client identity. It attributes a blob, filters a device's own pulls, keys throttles, and identifies a wake target. It is not a capability and not a merge tie-break.
+- `writeSecret` is 32 random bytes, base64url. The creating device mints it. The relay stores only `SHA-256(writeSecret)` and compares it in constant time.
+- A pairing token is `GS1-<chainId>.<writeSecret>`. `chainIdFromToken` accepts only that shape; there is no read-only token form.
 
-interface AgentConfig { workerUrl: string syncKey: string      // user's master key (NEVER leaves device) deviceName: string }
+## Relay routes
 
-class SyncAgent { private config: AgentConfig private identity: DeviceIdentity
-  
-  constructor(config: AgentConfig) { this.config = config }
-  
-  // 1. Initialize - derive identity from sync key async init(): Promise<DeviceIdentity> { // PBKDF2(syncKey, deviceName) → device identity // Never transmit syncKey - only derived values }
-  
-  // 2. Handshake - join or create sync chain async handshake(): Promise<SyncResult> { // POST /sync/handshake // Returns: chain info, other devices, last seq }
-  
-  // 3. Push - encrypt + upload async push(data: object): Promise<void> { // encrypt(data, this.identity.key) → blob // POST /sync/push }
-  
-  // 4. Pull - download + decrypt async pull(sinceSeq?: number): Promise<object[]> { // GET /sync/pull?seq={n} // decrypt each blob → merge }
-  
-  // 5. Resolve - handle conflicts private resolve(blobs: SyncBlob[]): object { // Last-write-wins by default // Extendable: CRDT, vector clock } }
+All routes are Pages Functions under `functions/sync/`, backed by D1 through `GISTRY_DB`.
 
-/* CLIENT ENCRYPTION (WEB CRYPTO) ============================ */
+| Route | Request | Response / behavior |
+|---|---|---|
+| `POST /sync/handshake` | `{ chainId, deviceId, deviceName, writeSecret? }` | Creates a chain only when a valid write secret is present; registers the device and returns the roster only for a member. A secretless or wrong-secret call on an existing chain still answers `200` with head/version/`writeAuth`, but joins no row and sees no roster. |
+| `POST /sync/push` | `{ chainId, deviceId, data, writeSecret }` | Write-auth required. Stores one encrypted blob, assigns `seq`, returns `{ seq, serverSeq }`. |
+| `GET /sync/pull` | `?chain=&since=&deviceId=&limit=` | Returns `{ blobs: [{ seq, deviceId, data, createdAt }], serverSeq }`, oldest first, excluding the caller's own rows. A page limit of 500 makes a short page the end marker. |
+| `GET /sync/status` | `?chain=&deviceId=` plus `X-Gistry-Write-Secret` | Returns head, chain version, and the member roster. The roster is empty without the chain write secret. |
+| `POST /sync/attach` | `{ chainId, deviceId, attId, data, writeSecret }` | Payload-external encrypted image bytes. Write-auth required and charged to the per-chain daily byte budget. |
+| `GET /sync/attach` | `?chain=&deviceId=&id=` | Returns encrypted attachment bytes. The client checks the decrypted length against the merged `bytes` claim. |
+| `GET /sync/subscribe` | none | Returns `{ enabled, publicKey }` for the VAPID push configuration. |
+| `POST /sync/subscribe` | `{ chainId, deviceId, writeSecret, endpoint, keys }` | Upserts one wake target. The endpoint must be an allowed push-service host. |
+| `DELETE /sync/subscribe` | `{ chainId, deviceId, writeSecret, endpoint }` | Removes one wake target. |
 
-// All encryption is client-side only! const crypto = window.crypto.subtle
+There is no `/sync/chains`, no client sequence assignment, and no delete-chain route. Real chains are never deleted by the relay.
 
-async function encrypt(data: object, key: CryptoKey): Promise<string> { const iv = crypto.getRandomValues(new Uint8Array(12)) const enc = new TextEncoder()
-  
-  const ciphertext = await crypto.encrypt( { name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(data)) )
-  
-  // Return: nonce + ciphertext (both base64) return btoa(iv) + '.' + btoa(ciphertext) }
+## Sequence and watermarks
 
-async function decrypt(payload: string, key: CryptoKey): Promise<object> { const [iv64, data64] = payload.split('.') const iv = Uint8Array.from(atob(iv64), c => c.charCodeAt(0)) const data = Uint8Array.from(atob(data64), c => c.charCodeAt(0))
-  
-  const decrypted = await crypto.decrypt( { name: 'AES-GCM', iv }, key, data )
-  
-  return JSON.parse(new TextDecoder().decode(decrypted)) }
+`seq` is assigned per chain inside D1 with `INSERT ... SELECT MAX(seq)+1 ... RETURNING seq`, so concurrent pushes cannot share a number. A device stores its watermark under `gistory_seq_<chainId>`; a side-channel consumer such as the secrets desk uses its own `watermarkKey` so it cannot advance the app's watermark past data it did not merge.
 
-async function deriveKey(passphrase: string, salt: string): Promise<CryptoKey> { const keyMaterial = await importKey(passphrase) return crypto.deriveKey( { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, keyMaterial, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'] ) }
+A pull loops until a page is short. The client advances the watermark past its own filtered rows only when the server says the page is complete, and stops before any blob it could not decrypt so a later pull retries that blob instead of skipping it.
 
-/* QR TOKEN FLOW (DEVICE PAIRING) ============================= */
+## Payload and merge
 
-// Generate pairing token for new device function generatePairingToken(): string { // 256-bit random, Base64URL return randomBytes(32).base64Url() }
+A sync payload is the full client state:
 
-// Embed in QR for transfer function tokenToQR(token: string): string { // Returns QR code as data URL }
+- threads, messages keyed by thread, projects;
+- tombstone registries (`id -> deletedAt`) for threads, projects, and messages;
+- synced view state (`rank` and `collapsed`, namespaced by surface);
+- settings and variable pools;
+- the one-time-secret creator registry and its delete tombstones.
 
-// Scan + validate token async function importPairingToken(token: string): Promise<DeviceIdentity> { // Validate checksum // Derive identity from token // Join chain on next sync }
+The merge is pure and lives in `src/sync/merge.ts`, with the total order in `src/sync/order.ts`:
 
-/* CF WORKER CODE ============= */
+1. The higher clock wins, where `clock = max(updatedAt ?? createdAt, deletedAt ?? 0)`.
+2. Equal clocks break on the lexicographically greater canonical-JSON SHA-256 of the record. The hash depends only on the record, so every device reaches the same result without knowing the sender.
+3. A tombstone hides a record unless a later edit resurrects it. A message whose thread is absent from the merged thread list is dropped.
 
-// worker.ts (simplified) export default { async fetch(req) { const url = new URL(req.url)
-    
-    if (url.pathname === '/sync/handshake' && req.method === 'POST') {
-      return handleHandshake(await req.json())
-    }
-    
-    if (url.pathname === '/sync/push' && req.method === 'POST') {
-      return handlePush(await req.json())
-    }
-    
-    if (url.pathname === '/sync/pull') {
-      return handlePull(url.searchParams)
-    }
-    
-    return new Response('Not Found', { status: 404 })
-  } }
+Optional fields stay mergeable so older package versions and newer ones can share a chain. The sender `deviceId` is accepted in older payloads and ignored by the merge.
 
-async function handleHandshake(body) { // Blind: just store device registration // Return: chain data, last sequence }
+## Attachments
 
-async function handlePush(body: SyncBlob) { // Blind: bucket.put(key, encrypted) // Return: success }
+Message image metadata (id, MIME, byte count) rides the normal encrypted payload and merges like any other message field. The bytes do not: they ride `/sync/attach`, encrypted under the same chain key with the same `iv.cipher` envelope. A device PUTs at save time and GETs any referenced id it lacks after a merge. The relay cannot see which messages still reference an attachment, so bytes are bounded by the daily per-chain budget rather than age-pruned.
 
-async function handlePull(params) { // Blind: bucket.list + filter by chain/seq // Return: blobs array }
+## Guards
 
-/* CONFLICT RESOLUTION =================== */
+Every data route is wrapped by `withBreaker` in `functions/_shared/guards.ts`:
 
-type ResolutionStrategy = 'last-write-wins' | 'crdt' | 'vector-clock'
+- fixed-window D1 throttles per scope (`push`, `push-chain`, `push-chain-bytes`, `pull`, `handshake`, `attach`, `attach-chain`, `attach-chain-bytes`, `write-fail`, `flood`);
+- an in-isolate circuit breaker after five consecutive failures;
+- a structural WAF that rejects impossible bodies, prototype keys, control characters, field overflow, and oversized `data`;
+- a body-size cap checked on `Content-Length` before the handler and on the real bytes after parsing;
+- `Cache-Control: no-store` on relay responses.
 
-// Default: last-write-wins by sequence function resolveConflicts(blobs: SyncBlob[]): object[] { return blobs.sort((a, b) => b.seq - a.seq).slice(0, 1) }
+A throttled request answers `429` with `Retry-After` and `retryAfterMs`; an open breaker answers `503` the same way. A refused request does not advance its counter. The client QoS debounces, coalesces, backs off, and never drops a failed push.
 
-/* SECURITY NOTES ============
-  
-  1. syncKey NEVER transmitted
-  2. Worker stores ONLY ciphertext
-  3. Each device has unique derived key
-  4. QR/blobs = bearer token (keep secret!)
-  5. MIT license = auditable */
+## Background wake
+
+After a successful push the relay may fan out a silent VAPID-signed, RFC 8291-encrypted wake to the chain's other subscribed devices. The payload is `{ chainId, n }` and carries no library content. The service worker pulls, decrypts, merges, and nudges an open app page; if a page is open it does not merge in parallel. The wake is pacing, not correctness: watermarks and catch-up pulls guarantee convergence when no wake arrives.
+
+## Visibility
+
+The relay sees chain ids, device ids and names, timestamps, ciphertext sizes, sequence numbers, request metadata, wake targets, and one-time-secret claim metadata. It never sees the passphrase, derived key, plaintext, URL fragment key, unwrapped file key, or one-time-secret password.

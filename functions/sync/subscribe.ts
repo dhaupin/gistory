@@ -235,12 +235,13 @@ export const onRequestDelete = withBreaker(async (db, context) => {
   const authRefusal = await writeAuthRefusal(db, chainId, writeSecret)
   if (authRefusal) return authRefusal
 
-  // The caller must own the row: deleting requires matching BOTH the endpoint
-  // and the deviceId that created it. The write secret proves chain membership;
-  // the device/endpoint pair still bounds the delete to this device's row.
+  // The caller must own the row: deleting requires matching the chain whose
+  // write secret was presented, the endpoint, and the device that created it.
+  // The chain predicate matters because one browser can hold membership in two
+  // chains; a secret for one must not remove the other chain's wake target.
   await db
-    .prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id = ?')
-    .bind(endpoint, deviceId)
+    .prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id = ? AND chain_id = ?')
+    .bind(endpoint, deviceId, chainId)
     .run()
 
   return json({ ok: true })

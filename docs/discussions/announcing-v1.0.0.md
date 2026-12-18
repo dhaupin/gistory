@@ -32,9 +32,13 @@ The React app and the sync relay are parts of the monorepo, not of the package. 
 ```javascript
 import { SyncAgent, mergePayload, SyncQos } from 'gistory-sync'
 
-const agent = new SyncAgent({ name: 'backup node' })
-await agent.sync({ passphrase, pairingToken })
+const agent = new SyncAgent({ passphrase, chainId, writeSecret, deviceName: 'backup node' })
+await agent.init()
+await agent.handshake()
+await agent.push(myState)
 ```
+
+*Correction (2026-12-14): the original post copied a draft constructor sample that never matched the published package. The sample above is the shipped API shape; the engine's behavior described elsewhere in this post is unchanged.*
 
 ## What the stable line promises
 
@@ -46,9 +50,9 @@ The npm release pipeline runs on version tags only, through npm Trusted Publishi
 
 The encryption key derives on your device from your passphrase and the chain id. The passphrase never leaves the device. The relay stores ciphertext it cannot read, sequences it, and hands out diffs; it never holds anything derived from your passphrase, and writing to a chain additionally requires a write secret the relay only ever sees as a hash. Deletes ride as tombstones and merge like edits.
 
-The relay is four small functions over one SQLite table set. It defends itself in-app with throttles, a circuit breaker, and shape checks, and there is a runbook for the whole deployment in the repository. There is deliberately no delete endpoint for real chains: the server cannot tell a quiet device from an abandoned one, so only client-side tombstones and exported JSON backups touch content.
+The relay is a small set of Pages Functions over one SQLite database. It defends itself in-app with throttles, a circuit breaker, and shape checks, and there is a runbook for the whole deployment in the repository. There is deliberately no delete endpoint for real chains: the server cannot tell a quiet device from an abandoned one, so only client-side tombstones and exported JSON backups touch content.
 
-The relay's abuse surface is exercised, not assumed: an in-process adversarial campaign (the crashtest pack surface) runs against the four relay routes on every CI run and fails on a new exploit or a regression of a previously refused case.
+The relay's abuse surface is exercised, not assumed: an in-process adversarial campaign (the crashtest pack surface) runs against the relay routes on every CI run and fails on a new exploit or a regression of a previously refused case.
 
 ## Run it
 

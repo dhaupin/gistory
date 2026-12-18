@@ -39,6 +39,10 @@ The staging-mount snapshot tars retired with the mounts. poststruct and monoforg
 
 `prestruct-og-image.png` — OG card for dhaupin/prestruct#31 (their og:image is SVG, which the big crawlers refuse). Regenerated with `npm run build:og` (`scripts/build-og.mjs`); not a continuance artifact.
 
+## Patch handoffs
+
+`rig-overlay.patch` — the 2026-10-26 monoforge staging overlay (SHA-pinned Actions, the shell-residue gate, and the then-current `freestruct@1.1.0` line). It is a historical handoff for another repo, never applied to gistory; its tool versions are the patch date, not current pins.
+
 ## Full receipts
 
 `labs/stone-ferry-receipt-2026-10-26.md`, `labs/stone-ferry-receipt-gistory-r2-2026-10-26.md`, `labs/ecosystem.md`, `labs/tar-move-plan.md`, `labs/TASKS.md` (Now).

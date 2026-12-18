@@ -71,4 +71,4 @@ Good-faith research is welcome. Do not access, modify, or retain another person'
 - Trust center: <https://gistory.creadev.org/security/>
 - Docs: <https://docs.creadev.org/gistory/security>
 - Machine-readable contact: <https://gistory.creadev.org/.well-known/security.txt>
-- Audit battery: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test`, `npm run sync:smoke`, `npm run secrets:smoke`, `npm run passkey:smoke`, `npm run crashtest:run`, `npm run build`, `npm run probe:dist`.
+- Audit battery: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test`, `npm run sync:smoke`, `npm run secrets:smoke`, `npm run passkey:smoke`, `npm run crashtest:run`, `npm run db:migrate:check`, `npm run db:maintain:check`, `npm run test:ui`, `npm run ui:audit`, `npm run lint:pins`, `npm run lint:packs`, `npm run build`, and `npm run probe:dist`. The browser suites need Chromium once per machine (`npm run ui:browsers`) and a running dev server (`npm run dev`).

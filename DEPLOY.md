@@ -9,7 +9,7 @@ Everything the product needs lives in this repo: the static app (Vite → `dist/
 ```bash
 git clone https://github.com/dhaupin/gistory.git
 cd gistory
-bun install       # or npm install
+npm ci            # reproducible; uses the tracked package-lock.json
 bun run db:migrate:local
 bun run build     # dist/ must exist before Pages serves it
 npx wrangler pages dev dist
@@ -148,7 +148,7 @@ bun run db:maintain:check              # verifies the SQL on in-memory SQLite
 | Table | Purpose |
 |-------|---------|
 | `chains` | chain id, created_at, version, push_hash (write-secret hash) |
-| `devices` | device id → chain, name, last_seen |
+| `devices` | device id → chain, name, last_seen, last_ip |
 | `blobs` | `(chain_id, seq)` → encrypted payload, author device, created_at |
 | `rate_limits` | throttle buckets: key, window_start, count |
 | `push_subscriptions` | wake targets: endpoint, keys, last_seen |

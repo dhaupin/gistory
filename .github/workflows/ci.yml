@@ -78,8 +78,9 @@ jobs:
 
       # The high-value rule subset (unused vars, react-hooks, no-undef) plus the
       # English-only prose gate and the docs consistency gate. Warnings do not
-      # gate: the three react-refresh warnings on view-state.tsx are the
-      # intentional provider+hooks export pattern.
+      # gate: the four intentional react-refresh warnings (three in
+      # view-state.tsx, one in chain-context.tsx) are the provider+hooks
+      # export pattern.
       - name: Lint
         run: bun run lint
 
@@ -100,7 +101,7 @@ jobs:
         run: node scripts/check-action-pins.cjs && node --test test/check-action-pins.test.cjs
 
       # The family prestruct floor: every declaration must sit at or above
-      # ^1.2.0 and the lock must resolve it. Rides `npm run lint` too, but CI
+      # ^1.3.0 and the lock must resolve it. Rides `npm run lint` too, but CI
       # runs the legs explicitly (same shape as the action-pin guard above).
       - name: Prestruct pin guard + its battery (family floor)
         run: node scripts/check-prestruct-pins.cjs && node --test test/check-prestruct-pins.test.cjs
@@ -142,13 +143,14 @@ jobs:
       - name: Maintenance SQL check
         run: bun run db:maintain:check
 
-      # The adversarial campaign (crashtest, from npm) over the four relay
-      # routes: builds the handlers bundle, fires every pack (sync-relay-shapes
-      # plus the library) against the harness in-process, and FAILS on any new
-      # EXPLOITED finding or a regression of a previously REFUSED row. Verdicts
-      # live in labs/crashledger.json, so this also keeps the committed
-      # baseline honest. No account, no network, no sockets.
-      - name: Crashtest campaign (sync-relay-shapes)
+      # The adversarial campaign (crashtest, from npm) over the relay and
+      # one-time-secret routes: builds the handlers bundle, fires every pack
+      # (sync-relay-shapes, secrets-shapes, plus the library) against the
+      # harness in-process, and FAILS on any new EXPLOITED finding or a
+      # regression of a previously REFUSED row. Verdicts live in
+      # labs/crashledger.json, so this also keeps the committed baseline
+      # honest. No account, no network, no sockets.
+      - name: Crashtest campaign (sync-relay-shapes + secrets-shapes)
         run: bun run crashtest:run
 
       # packstruct --deep: manifest + entry ship check, import + default-export
@@ -168,6 +170,9 @@ jobs:
       - name: Prerendered pages exist
         run: |
           test -f dist/index.html
+          test -f dist/why/index.html
+          test -f dist/what/index.html
+          test -f dist/about/index.html
           test -f dist/security/index.html
           test -f dist/terms/index.html
           test -f dist/privacy/index.html
@@ -197,7 +202,7 @@ jobs:
       # (the committed labs/.eyes/ ledger: 0 unexplained drift, all rows
       # explained). Family exit contract; skips are NAMED, never fake
       # passes.
-      # Eyestruct: the npm pin. The devDependencies carry eyestruct@1.4.0
+      # Eyestruct: the npm pin. The devDependencies carry eyestruct@1.5.0
       # EXACT (the packstruct discipline), so the root `npm ci` above lands
       # the tool in node_modules and the legs resolve it there - no
       # checkout, no env knobs.

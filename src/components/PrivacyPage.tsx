@@ -48,7 +48,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Device registrations</strong> - for each paired device, a random
-            device id, a name you choose (or a generated one), and a last-seen time.
+            device id, a name you choose (or a generated one), a last-seen time, and
+            the last IP address the relay saw that device call from (shown in the
+            member-only device list so you can spot an unfamiliar address).
           </li>
           <li>
             <strong>A write-secret digest</strong> - a SHA-256 hash used to authorize
@@ -70,8 +72,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>A short-lived challenge and session record</strong> used to verify
-            each registration or login. Challenges are one-use and expire; sessions are
-            short-lived and stored as a hash.
+            each registration or login. Challenges are one-use and expire; sessions and
+            one-time link codes are short-lived and stored as a hash.
           </li>
         </ul>
 
@@ -94,8 +96,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Entitlement and usage records.</strong> A hashed bearer token,
-            tier, and expiry for the creator session, plus an append-only daily
-            ledger with byte counts. The ledger is pruned after 90 days.
+            tier, and expiry (30 days) for the creator entitlement, plus an
+            append-only daily ledger with byte counts. The ledger is pruned after
+            90 days.
           </li>
         </ul>
 
@@ -166,9 +169,10 @@ export default function PrivacyPage() {
         <p>
           The design goal is that a full compromise of the relay database leaks
           ciphertext and operational metadata (chain and device ids, sizes,
-          timestamps, claim IP/country/user agent), never plaintext. Transport is
-          TLS. Writes require a per-chain secret that the server stores only as a
-          hash, and one-time secret claims require the URL key check. Rate limiting,
+          timestamps, device last-seen/last IP, claim IP/country/user agent), never
+          plaintext. Transport is TLS. Writes require a per-chain secret that the
+          server stores only as a hash, and one-time secret claims require the URL
+          key check. Rate limiting,
           a circuit breaker, and structural request validation protect the
           infrastructure, but the fundamental protection is that the stored content
           is unreadable without a key that exists only on your devices.

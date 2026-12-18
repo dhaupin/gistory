@@ -17,7 +17,7 @@ The full runbook lives in [`DEPLOY.md`](https://github.com/dhaupin/gistory/blob/
 ```bash
 git clone https://github.com/dhaupin/gistory.git
 cd gistory
-bun install
+npm ci
 bun run db:migrate:local
 bun run build
 npx wrangler pages dev dist

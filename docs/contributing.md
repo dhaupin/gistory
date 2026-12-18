@@ -23,11 +23,11 @@ Gistory is developed in the open at [dhaupin/gistory](https://github.com/dhaupin
 | Secrets CLI | `node --test test/secrets-cli.test.cjs` | The real terminal handoff binary and its 0/2/3/4 exit-code contract. |
 | Database | `bun run db:migrate:check` / `bun run db:maintain:check` | Migrations and maintenance SQL self-verify on fixture databases. |
 | UI test rig | `bun run test:ui` / `bun run ui:audit` | Headless browser flows + per-route audits (contrast, targets, overflow). |
-| Crashtest | `bun run crashtest:run` | Red-team pack against the relay (committed ledger is the gate). |
+| Crashtest | `bun run crashtest:run` | Red-team packs against the relay and one-time-secret routes (committed ledger is the gate). |
 | Docs | `npm run lint:docs` | Every page's frontmatter + nav↔permalink + internal links + one h1 + committed layout assets. |
 | Baked tree | `npm run audit:html` | Poststruct's audit of the prerendered pages and the docs source, after `npm run build`. |
 
-CI runs the non-browser relay and build legs on pushes to `main`/`staging` and on pull requests: birth and transport checks, typecheck, the full lint chain, the ship-lane and pin batteries, sync, secrets, and passkey smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The Node battery (`npm test`), `probe:dist`, and the browser suites are local gates; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine).
+CI runs the non-browser relay and build legs on pushes to `main`/`staging` and on pull requests: birth and transport checks, typecheck, the full lint chain, the ship-lane and pin batteries, sync, secrets, and passkey smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The Node battery (`npm test`), `probe:dist`, and the browser suites are local gates; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine) and a running dev server (`bun run dev` in another terminal).
 
 ## Writing docs
 

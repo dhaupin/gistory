@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): wake-target deletion is chain-scoped
+
+- **A wake target can only be deleted by the chain whose write secret was presented.** `DELETE /sync/subscribe` matched the endpoint and device id but not the chain id, so a browser that belongs to two chains could use one chain's secret to remove the other chain's row for a coincident endpoint and device. The statement now matches `chain_id`, `endpoint`, and `device_id`, and the suite pins a cross-chain delete that leaves the row intact.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `sync:smoke` 568/568, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited).
+
+### Docs (2026-12-14): cap enforcement, passkey storage, and audit parity
+
+- **The one-time cap table says who enforces what.** The relay enforces the cost-bearing limits (total payload bytes, active count and storage, daily creates and upload bytes) because it sees ciphertext sizes; the text, image-count, and per-image caps are client-side shape limits inside that budget because the relay cannot inspect the encrypted container. README, Terms, the one-time-secrets guide, and FAQ now state that split instead of implying every row is relay-enforced.
+- **The passkey desk is in the public storage table.** The security page and `docs/security` now list the WebAuthn public key, credential id, sign count, label, account id, one-use challenge value, hashed five-minute sessions and link codes, and hashed 30-day entitlement tokens. The privacy page names the 30-day creator token lifetime. The UI suite pins the new row.
+- **The audit commands match the workflows.** The README verify block now names the database checks, pin and pack linters, browser install and suites, prerender build, and dist probe. `docs/contributing.md` and `SECURITY.md` repeat the dev-server prerequisite. The docs setup page uses the tracked lockfile (`npm ci`).
+- **The CI description is executable.** `docs/ci.md` now lists the gate in the order `ci.yml` runs it, names the aggregate commands, and stops calling a nonexistent `npm run check`. The `Prerendered pages exist` step now asserts `why`, `what`, and `about` as well as the lander, legal pages, security page, sitemap, 404, and `security.txt`.
+- **The UI audit walks the public pages it documents.** `scripts/ui-audit.mjs` covered the app and the security page but omitted `why`, `what`, `about`, `terms`, and `privacy`; all five are now measured states, so the sweep is 43 states × 2 themes × 3 viewports (258 passes) instead of 38 × 6 (228).
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings (docs 20 pages, language 42 files, memstruct 5/5), `npm test` 83/83, `sync:smoke` 568/568, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `sync:barrage` zero 500/503, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited), `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `audit:html` clean, `probe:dist` PASS, `test:ui` 581/581 across 22 suites (security-page 18/18 after the final copy), `ui:audit` 258 passes / 0 findings, birth gate and transport gate PASS, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids.
+
+### Docs (2026-12-14): trust pages answer the battery and the storage table
+
+- **The public trust surface names both adversarial packs.** The security page, `ssr.config.js` FAQ, and `docs/faq.md` no longer describe a singular "crashtest relay pack"; they name the relay and one-time-secret packs the gate actually runs.
+- **The audit claims match the harness.** The security page now says three viewports (desktop, tablet, phone) rather than two, and `SECURITY.md` / `docs/security` list the database, browser, and pin/pack legs alongside the smoke tests. The browser prerequisite (`npm run ui:browsers`) is named where readers will need it.
+- **Device metadata is disclosed consistently.** `devices.last_ip` was stored and shown in Settings but missing from the privacy page's storage list and two security tables. The privacy page, security page, `docs/security`, and the `DEPLOY.md` schema table now name device last-seen and last IP beside the id and name.
+- **The CI comments agree with the guards and the linter.** The prestruct floor comment now says `^1.3.0` (the guard's real floor), and the lint comment / `AGENTS.md` count the four intentional `react-refresh` warnings (three in `view-state.tsx`, one in `chain-context.tsx`).
+- No feature was removed; this pass changes prose and comments only. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings (docs 20 pages, language 42 files, pins 29 refs / 15 workflows, packs 2 / 27 ids, memstruct 5/5), `npm test` 83/83, `build` 7/7 pages / 0 findings, `audit:html` clean, `probe:dist` PASS, `test:ui` 580/580 across 22 suites, `ui:audit` 228 state/theme/viewport passes / 0 findings, birth gate and pin gate PASS.
+
+### Security (2026-12-14): dev-dependency advisory cleared
+
+- **`cross-spawn` moved out of the vulnerable range.** ESLint's transitive `cross-spawn` 7.0.6 matched GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f. `npm audit fix` moved it to 7.1.2, which satisfies ESLint's `^7.0.6` range; no runtime dependency changed and no override was forced.
+- `npm audit` now reports 0 vulnerabilities across the full tree; `npm audit --omit=dev` remains 0.
+- Gates: `lint` 0 errors / 4 intentional react-refresh warnings (docs 20 pages, language 42 files, pins 29 refs / 15 workflows, packs 2 / 27 ids), `npm test` 83/83, birth gate PASS, pin gate PASS.
+
+### Changed (2026-12-14): prestruct 1.7.0 and freestruct 1.6.0
+
+- **The prerender and docs-lane tools moved to the current releases.** `prestruct` is now `^1.7.0` and `freestruct` `^1.6.0` in devDependencies, with the lock resolved to 1.7.0 and 1.6.0. The docs lane receives `freestruct-version: '1.6.0'`; `docs/ci.md` and the playbook name that pin.
+- **Second docs/content pass found two gaps.** Getting Started claimed tags appear in the sidebar; only projects have sidebar groups (both are searchable from the header and palette). The historical `horcrux/rig-overlay.patch` was an unindexed handoff with a dated `freestruct@1.1.0` line; it is now labeled as history, not a current pin.
+- No feature was removed. Gates: `lint` (docs 20 pages, language 42 files, pins 29 refs / 15 workflows, packs 2 / 27 ids), `typecheck`, `npm test` 83/83, `build` with prestruct 1.7.0 7/7 pages / 0 findings, `audit:html` clean, `framework:gate` PASS, `probe:dist` PASS, birth gate and pin gate PASS.
+
+### Docs (2026-12-14): documentation truth audit
+
+- **The live sync spec now matches the relay.** `src/sync/SPEC.md` still described the pre-write-auth sketch (a `/sync/chains` route, client-assigned sequence, a per-device key, a Worker bucket). It now documents the shipped handshake write secret and member-only roster, server-assigned `seq`, pull watermarks, content-hash merge, the payload-external attachment channel, the guards, and the wake path.
+- **Pack docs match the packs.** `packs/README.md` now names 14 sync-relay attacks and 11 secrets-shapes attacks, the three remaining bounded rows, the three membership rows that became refusals, the FakeD1 run root, and the `crashtest.yml` gate.
+- **Tool pins are executable claims.** `.github/workflows/crashtest.yml` now passes `version: 1.4.0` (was `1.3.0`) with its v1.4.0 action pin; the stale eyestruct `1.0.0`/`1.4.0` comments now read `1.5.0`; `docs/ci.md` names the packstruct, crashtest, eyestruct, and poststruct pins CI actually resolves.
+- **Live prose no longer drifts from code.** Vite 6 became Vite 8, two viewports became three, "four relay routes" became the relay routes, the secrets entitlement is described as an opaque hashed bearer (not an HMAC-signed document), the planned `0006_kick_votes` migration no longer collides with the shipped secrets migration, and the v0.9/v1.0 release-post samples use the shipped constructor with a dated correction note.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings (docs 20 pages, language 42 files, pins 29 refs / 15 workflows, packs 2 / 27 ids, memstruct 5/5), `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `audit:html` clean, `framework:gate` PASS, `probe:dist` PASS.
+
+### Fixed (2026-12-14): long tags no longer leave the sidebar gap
+
+- **A long tag no longer widens the page.** Tag chips carried `white-space: nowrap`, so one unbroken tag made the phone document 953px wide; after closing the fixed drawer the extra scroll width read as a blank strip on the right. `.tag` now wraps with `max-width: 100%` and `overflow-wrap: anywhere`, and the tag/project containers carry `min-width: 0`.
+- **A long tag no longer squeezes the thread title.** The home row puts the link and tags in one shrinkable `.thread-main`; on a phone it stacks them, so tags sit below the card and the title keeps a readable width instead of collapsing to one character per line.
+- **Other user text follows the same rule.** Device names, the last-seen address, the Settings rename button, and project-name chips wrap inside their rows. The phone project header gives the title a full line and puts the Thread/actions row underneath.
+- **The public menu stays dismissible.** The burger now paints above the open drawer, so the visible close icon is the same control that opened it. The Settings Trust sentence also keeps its comma attached to the link.
+- No feature was removed. `tests/ui/edge-flows.mjs` K seeds a 96-character tag, checks the page width and title width at 390px, opens and closes the burger, and asserts no horizontal scroll remains. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 580/580 across 22 suites, `ui:audit` 228 state/theme/viewport passes / 0 findings, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings.
+
 ### Fixed (2026-12-14): the fallback board keeps its navigation
 
 - **Thread links work from the unknown-route board.** The `/` route and the unknown-route fallback each built their own `<HomeBoard>`; the fallback passed bare `setCurrentThreadId`, so a thread click changed the selection but not the route, and the thread never opened. Both branches now render one shared board element with the navigating handler.

@@ -197,7 +197,7 @@ function GeneralSettings({
 
       <h3>Trust</h3>
       <p className="setting-desc">
-        Gistory is open source. Read the <a href="/security/">security model, live status, and audit commands</a>,
+        Gistory is open source. Read the <a href="/security/">security model, live status, and audit commands,</a>{' '}
         the <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>,
         or the <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">source</a>.
       </p>

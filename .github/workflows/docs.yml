@@ -48,4 +48,4 @@ jobs:
     uses: dhaupin/freestruct/.github/workflows/docs-lane.yml@733c0fede5cf4aaf3ba7d75629ff3b1ee6ab82a9 # main
     with:
       ruby-version: '3.4'
-      freestruct-version: '1.5.0'
+      freestruct-version: '1.6.0'

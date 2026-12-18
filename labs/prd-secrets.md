@@ -473,7 +473,7 @@ The maintenance `--check` fixture covers an expired secret, a claimed secret ins
 
 ### 10.1 Sync users
 
-A sync chain already has a write secret. The client exchanges it at `/api/secrets/session` for a short-lived entitlement token whose subject is `chain:<id>`. Creation, status, password change, and revoke use that token. No new account is required.
+A sync chain already has a write secret. The client exchanges it at `/api/secrets/session` for a 30-day bearer entitlement token whose subject is `chain:<id>`. Creation, status, password change, and revoke use that token. No new account is required.
 
 For sync users, the creator registry is part of `SyncData` (shipped 2026-12-14):
 
@@ -499,18 +499,18 @@ Consequences:
 
 ### 10.3 Entitlement interface
 
+An entitlement is an opaque bearer token, not a signed document:
+
 ```ts
 interface Entitlement {
-  v: 1
-  sub: string                 // chain:<id> | passkey:<accountId>
+  subject: string             // chain:<id> | passkey:<accountId>
   tier: 'free' | 'pro'
   limits: QuotaLimits
-  exp: number
-  sig: string                 // HMAC by the relay
+  expiresAt: number
 }
 ```
 
-The server verifies the HMAC and treats the embedded limits as advisory only: the server's own policy table is authoritative. A pro token later comes from the billing flow in `prd-tiers.md`; the secrets code only needs to honor the tier.
+The relay mints 32 random bytes, stores only `SHA-256(token)`, and returns the raw token plus the entitlement. The server derives `tier` and `limits` from its own policy table on every read; the client's copy is advisory only. Tokens live for 30 days and are refreshed through enroll or session. Billing may add a signed form later, but this slice does not use one.
 
 ### 10.4 Provisional free-tier limits
 
@@ -555,12 +555,10 @@ Client:
 
 ### 10.6 The quota gap (shared with `prd-tiers.md`)
 
-The current relay has per-request and daily byte budgets, but no total storage or row cap. A malicious client can still accumulate attachments and share payloads over time. This is the major gap the user identified. The tiers PRD will define the unified system; the secrets work depends on at least these pieces:
+Sync attachments still have per-request and daily byte budgets but no total storage or row cap, so a malicious client can accumulate them over time. One-time secrets now enforce active count/bytes plus the daily ledger; what remains is a shared entitlement contract across sync, attachments, and wake targets. The tiers PRD will define that unified system; the remaining pieces are:
 
 - total active attachment bytes and row count per chain;
 - per-message image count and per-image size (client-enforced today);
-- total active secret bytes and count per subject;
-- daily create/bytes counters;
 - sync frequency/QoS budgets;
 - reconciliation and cleanup of any counter ledger.
 
@@ -730,17 +728,17 @@ The list is the creator's audit surface. It is not a public directory.
 
 ### 13.5 Crashtest
 
-Add a `secrets-shapes` pack (or extend the relay pack):
+`packs/public/secrets-shapes` covers the shipped surface:
 
-- id enumeration;
-- claim race;
-- key-check oracle;
-- password brute force with rate limits;
-- oversized body and chunked body;
-- quota bypass;
-- R2 orphan;
-- WAF shapes;
-- header hygiene (`no-store`).
+- visit versus reveal;
+- claim replay and claim races;
+- wrong-key and malformed-claim no-burn paths;
+- revoke followed by key and claim;
+- foreign-creator status and revoke;
+- unauthenticated and oversize creates;
+- sweep without the maintenance token.
+
+The secrets pack also exercises WAF shapes, parser bounds, and guard header hygiene (`no-store`). The committed `labs/crashledger.json` is the gate.
 
 ### 13.6 Privacy and docs
 

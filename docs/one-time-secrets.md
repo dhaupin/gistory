@@ -23,8 +23,10 @@ authenticator for a user gesture and user verification (biometric or device
 PIN); the relay stores the credential's public key and the metadata needed to
 verify it, never the private key. Later visits sign a fresh one-time challenge,
 so a captured assertion cannot be replayed and a known device id cannot
-enroll as you. A session token is a short-lived single-use bearer credential (five minutes);
-treat it like a password. A browser without passkey support can
+enroll as you. A passkey session token is short-lived and single-use (five minutes). The desk
+exchanges it for an opaque 30-day entitlement token; the relay stores only the
+token's SHA-256 hash. Treat the entitlement like a password. A browser without
+passkey support can
 still use one-time secrets through a sync chain, whose write secret already
 proves membership.
 
@@ -75,8 +77,11 @@ GIFs pass through so animation survives.
 
 ## Free and Pro
 
-The caps are enforced by the relay, not by a UI hint. They are honest about the
-cost of the service:
+The relay enforces the cost-bearing limits: total payload bytes, active secret
+count and storage, and daily creates and upload bytes. The text, image-count,
+and per-image caps are client-side limits inside that byte budget; the relay
+cannot inspect the encrypted container. The table is still the contract the app
+applies, and it is honest about the cost of the service:
 
 | | Free | Pro |
 |---|---|---|

@@ -30,9 +30,13 @@ The engine is the exact code the app and its service worker run, as one ESM bund
 ```javascript
 import { SyncAgent, mergePayload, SyncQos } from 'gistory-sync'
 
-const agent = new SyncAgent({ name: 'backup node' })
-await agent.sync({ passphrase, pairingToken })
+const agent = new SyncAgent({ passphrase, chainId, writeSecret, deviceName: 'backup node' })
+await agent.init()
+await agent.handshake()
+await agent.push(myState)
 ```
+
+*Correction (2026-12-14): the original post copied a draft constructor sample that never matched the published package. The sample above is the shipped API shape; the engine's behavior described elsewhere in this post is unchanged.*
 
 The React app and the sync relay stay parts of the monorepo, not the package. They deploy as one Cloudflare Pages project.
 

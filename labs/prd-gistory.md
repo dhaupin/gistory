@@ -14,7 +14,7 @@ gistory carries a product and its reusable engine.
 
 | face | what it is | where |
 |---|---|---|
-| **product** | the prompt keeper app: React 19 + Vite 6 client, Cloudflare Pages Functions relay, D1 store | `src/`, `functions/`, `schema.sql`, `migrations/` |
+| **product** | the prompt keeper app: React 19 + Vite 8 client, Cloudflare Pages Functions relay, D1 store | `src/`, `functions/`, `schema.sql`, `migrations/` |
 | **engine** | the reusable sync library shipped to npm as `gistory-sync` | `src/sync/*` built by `build:lib` |
 
 The **prototype-factory** face retired 2026-11-02 (govstruct PRD 3.1, case study 16.6): gistory built and proved the staging-tree + ferry pattern, all three mounts (eyestruct, poststruct, monoforge) graduated to their own repos, and **railyard** carries the factory from here. The mount registry, the ferry scripts, and the staging trees are gone from this repo.
@@ -100,7 +100,7 @@ Three satellite stores ride inside the same sync payload: `SyncData.view` (arran
 ## 9. Architecture map
 
 ```
-Frontend (React 19 + Vite 6, hash router, hand-rolled CSS themes)
+Frontend (React 19 + Vite 8, hash router, hand-rolled CSS themes)
   src/App.tsx            app state, sync lifecycle, merge wiring
   src/components/*       boards, thread view, settings, trash, palette, public pages
   src/lib/store.ts       loaders/savers (IndexedDB authoritative + localStorage shadow), export/import, drafts
@@ -117,7 +117,7 @@ Relay (Cloudflare Pages Functions -> D1)
   schema.sql (fresh build) + migrations/ (append-only history)
 Ops
   scripts/db-migrate.mjs, db-maintain.mjs, ui-audit.mjs, vapid-keygen.mjs
-  .github/workflows/{ci,migrate,maintenance}.yml
+  .github/workflows/  CI, crashtest, docs, migrate, maintenance, publish, and the ops lanes
 ```
 
 Nothing else runs the product. Pages Functions are same-origin beside `dist/` (`VITE_SYNC_URL` exists only for running the bare Vite dev server against a deployed relay).
@@ -136,8 +136,8 @@ gistory was the family's **prototype factory**: it proved the staging-tree plus 
 | `bun run db:migrate:check` | full migration history builds and verifies on a fresh DB |
 | `bun run lint` | ESLint plus language plus docs plus version-truth gates |
 | `bun run build` | tsc, vite, brand inject, prerender, sw.js bundle (order matters) |
-| `bun run ui:audit` / `test:ui` | headless Chromium: every route x 2 themes x 2 viewports, plus interaction flows |
-| `bun run crashtest:run` | the in-repo crashtest pack against the built tree |
+| `bun run ui:audit` / `test:ui` | headless Chromium: every route x 2 themes x 3 viewports (desktop, tablet, phone), plus interaction flows |
+| `bun run crashtest:run` | the in-repo crashtest packs against the real relay handlers in-process |
 
 CI runs birth/transport, typecheck, lint, the pin and ship-lane batteries, sync/secrets/passkey smoke, the secrets CLI, both DB self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The browser suites are local-only by design. `migrate.yml` applies schema migration with a re-run verify gate plus environment protection; `maintenance.yml` runs the daily D1 prune.
 
@@ -156,7 +156,7 @@ CI runs birth/transport, typecheck, lint, the pin and ship-lane batteries, sync/
 
 - **Two npm names, one product.** The app is private; the engine is `gistory-sync`. The published `gistory` npm package is an unrelated GitHub history tool - never ours.
 - **Engine publish state:** `gistory-sync` @ 1.1.1 is published on npm, built from the monorepo (`build:lib`). The next cut is tag-driven through Trusted Publishing (`publish.yml`), with the `prepublishOnly` gate (typecheck + lint + pins + packs + `build:lib` + `npm test`) and the post-publish verify ladder.
-- **Governed by the suite:** gistory's `packs/` runs under packstruct; its crashtest pack attacks the built tree; poststruct audits the baked output; govstruct's manifest carries gistory as both product and prototype factory, and the factory role is **delegated to railyard** (govstruct 16.6: the real factory takes over).
+- **Governed by the suite:** gistory's `packs/` runs under packstruct; its crashtest packs attack the real relay handlers in-process; poststruct audits the baked output; govstruct's manifest carries gistory as a governed product, and the prototype-factory role is **delegated to railyard** (govstruct 16.6: the real factory takes over).
 
 ## 14. Non-goals
 

@@ -14,9 +14,9 @@ Gistory's trust claim is deliberately narrow: the relay stores ciphertext it can
 
 | Surface | Stored by the relay | Never stored |
 |---|---|---|
-| Prompt sync | AES-GCM ciphertext, chain id, device id/name, sequence numbers, timestamps, write-secret SHA-256 | Passphrase, derived key, plaintext prompts |
+| Prompt sync | AES-GCM ciphertext, chain id, device id/name, device last-seen/last IP, sequence numbers, timestamps, write-secret SHA-256 | Passphrase, derived key, plaintext prompts |
 | One-time secrets | Ciphertext, wrapped file key, SHA-256 key check, status, size, creator subject, timestamps, claim receipt | URL key, unwrapped file key, password, plaintext |
-| Passkey desk | WebAuthn public key, credential id, sign count, label, account id, short-lived challenge/session hashes | Private key, biometric data, email, name |
+| Passkey desk | WebAuthn public key, credential id, sign count, label, account id, a short-lived one-use challenge value, short-lived session and link-code hashes, 30-day entitlement-token hashes | Private key, biometric data, email, name |
 | Relay operations | Standard request metadata while serving Pages, D1, R2, and the edge | Analytics profiles, advertising identifiers, content |
 
 The relay can see that a chain exists, how large its blobs are, when devices check in, and (for a one-time secret) the claim time, IP, country, and user agent. It cannot turn any of that into prompt content.
@@ -30,6 +30,9 @@ npm ci
 npm run typecheck && npm run lint && npm test
 npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke
 npm run crashtest:run
+npm run db:migrate:check && npm run db:maintain:check
+npm run test:ui && npm run ui:audit
+npm run lint:pins && npm run lint:packs
 npm run build && npm run probe:dist
 ```
 

@@ -72,6 +72,13 @@ export default async function run({ check, eq, baseUrl, browser }) {
       (await page.$eval('.legal-body', el => el.textContent || '')).includes('npm run sync:smoke'),
     )
     check(
+      'the storage table discloses passkey metadata and token lifetimes',
+      (await page.$eval('.legal-body', el => el.textContent || '')).includes('WebAuthn public key') &&
+        (await page.$eval('.legal-body', el => el.textContent || '')).includes('one-use challenge value') &&
+        (await page.$eval('.legal-body', el => el.textContent || '')).includes('five-minute link codes') &&
+        (await page.$eval('.legal-body', el => el.textContent || '')).includes('30-day entitlement tokens'),
+    )
+    check(
       'the page links to the privacy page with a trailing slash',
       (await page.$('a[href="/privacy/"]')) !== null,
     )

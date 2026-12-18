@@ -203,7 +203,7 @@ Reads remain forever possible (passphrase-derived), which is the documented prop
 
 ### 9.4 Data model & relay surface
 
-Migration `0006_kick_votes.sql`, plus one column:
+A future migration (the number is assigned when this leaves the docket; `0006` is already the secrets schema), plus one column:
 
 ```sql
 CREATE TABLE kick_votes (

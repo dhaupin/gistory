@@ -158,13 +158,18 @@ function HealthPanel() {
 const STORAGE_ROWS = [
   {
     surface: 'Prompt sync',
-    stored: 'AES-GCM ciphertext blobs, chain id, device id and name, sequence numbers, timestamps, ciphertext sizes, and a SHA-256 write-secret digest.',
+    stored: 'AES-GCM ciphertext blobs, chain id, device id and name, device last-seen and last IP, sequence numbers, timestamps, ciphertext sizes, and a SHA-256 write-secret digest.',
     never: 'Passphrase, derived key, prompt text, or any plaintext.',
   },
   {
     surface: 'One-time secret',
     stored: 'GSEC1 ciphertext, the file key wrapped under the URL key (and password when set), a SHA-256 key check, size/status/version, creator subject, and the claim receipt.',
     never: 'URL key, password, unwrapped file key, or plaintext.',
+  },
+  {
+    surface: 'Passkey desk',
+    stored: 'WebAuthn public key, credential id, sign count, a label you choose, account id, a short-lived one-use challenge value, and SHA-256 hashes of five-minute sessions, five-minute link codes, and 30-day entitlement tokens.',
+    never: 'Private key, biometric data, email, or name.',
   },
   {
     surface: 'This browser',
@@ -192,7 +197,7 @@ const RELAY_ROWS = [
   {
     property: 'Write auth, not an id alone',
     meaning: 'A chain id is public by design (it is the PBKDF2 salt). Writing and joining the device roster need the chain write secret; the server stores only its SHA-256 hash and compares constant-time.',
-    proof: 'functions/_shared/sync.ts and the crashtest relay pack',
+    proof: 'functions/_shared/sync.ts and the crashtest relay + secrets packs',
   },
   {
     property: 'Bounded by construction',
@@ -218,9 +223,9 @@ const AUDITS = [
   ['npm run sync:smoke', 'Real agent crypto, merge, and Pages Functions against in-memory SQLite.'],
   ['npm run secrets:smoke', 'Create/reveal, image privacy, passwords, claim races, revoke/delete, expiry, quotas, and both payload paths.'],
   ['npm run passkey:smoke', 'Synthetic WebAuthn registration and assertion, ES256 and RS256, origin/RP/challenge/session checks, and account links.'],
-  ['npm run crashtest:run', 'The adversarial relay pack and committed baseline; fails on a new exploit or a regression from refused to exploited.'],
+  ['npm run crashtest:run', 'The adversarial relay and one-time-secret packs against a committed baseline; fails on a new exploit or a regression from refused to exploited.'],
   ['npm run db:migrate:check && npm run db:maintain:check', 'Migration and retention SQL against a real SQLite fixture.'],
-  ['npm run test:ui && npm run ui:audit', 'Real browser flows, both themes, desktop and phone, including accessibility and overflow.'],
+  ['npm run test:ui && npm run ui:audit', 'Real browser flows in both themes and all three viewports (desktop, tablet, phone), including accessibility and overflow.'],
   ['npm run build && npm run probe:dist', 'Prerender, sitemap, SEO audit, and the served artifact probe.'],
   ['npm run lint:pins && npm run lint:packs', 'SHA-pinned actions plus the pack manifest and id census over the adversarial suite.'],
 ]
@@ -364,7 +369,7 @@ export default function SecurityPage() {
         <ul>
           <li>This is not a third-party security audit. It is a description of the shipped design and the repository's own battery.</li>
           <li>The browser app is code served by this origin. A malicious operator could serve different JavaScript; the mitigations are open source, a documented build, and self-hosting.</li>
-          <li>Metadata is visible: chain and device ids, timestamps, ciphertext sizes, and one-time-secret claim IP, country, and user agent.</li>
+          <li>Metadata is visible: chain and device ids, device last-seen/last IP, timestamps, ciphertext sizes, and one-time-secret claim IP, country, and user agent.</li>
           <li>A compromised device, browser extension, or unlocked screen sees plaintext. Encryption protects data at rest and in transit, not a compromised endpoint.</li>
           <li>There is no passphrase reset. A lost passphrase means the synced data cannot be decrypted by anyone, including us.</li>
         </ul>

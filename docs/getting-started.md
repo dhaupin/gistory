@@ -31,7 +31,7 @@ expiry, caps, and the terminal handoff.
 
 ## Organize
 
-- **Tags** group loosely related prompts; **projects** group them more formally. Both appear in the sidebar, the header search, and the `Cmd/Ctrl+K` command palette.
+- **Tags** group loosely related prompts; **projects** group them more formally. Projects get their own collapsible sidebar groups, and both are searchable from the header and the `Cmd/Ctrl+K` command palette.
 - **Fork** a prompt to iterate: the original stays put, the variant gets its own identity, and both remember their lineage.
 - **Drag** rows into whatever order makes sense. Pinned rows float to the top until you give a list a manual order; after that, your order wins. Collapse what you are not reading.
 

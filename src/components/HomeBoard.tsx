@@ -367,46 +367,50 @@ export default function HomeBoard({
                   renderRenameForm()
                 ) : (
                   <>
-                    <button className="thread-link" onClick={() => onSelectThread(thread.id)}>
-                      {thread.pinned && <Pin size={12} className="pin-indicator" aria-hidden="true" />}
-                      <span className="thread-name">{thread.name}</span>
-                      <span className="thread-meta">
-                        <span
-                          className="stamp"
-                          title={stampTitle(thread.updatedAt ?? thread.createdAt, timeZone)}
-                        >
-                          {createdEditedStamp(thread.createdAt, thread.updatedAt, timeZone)}
-                        </span>
-                        {thread.projectIds.length > 0 && (
-                          <span className="thread-projects">
-                            {thread.projectIds.map(id => {
-                              const p = projects.find(p => p.id === id)
-                              return p ? <span key={id} className="project-tag">{p.name}</span> : null
-                            })}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                    {/* Draft marker and tag chips sit outside the link
-                        button (no nested interactives): tags filter the board. */}
-                    {thread.metadata?.status === 'draft' && (
-                      <span className="meta-status">draft</span>
-                    )}
-                    {(thread.metadata?.tags?.length ?? 0) > 0 && (
-                      <span className="thread-tags">
-                        {thread.metadata!.tags.map(tag => (
-                          <button
-                            key={tag}
-                            className="tag tag-clickable"
-                            onClick={() => onTagClick?.(tag)}
-                            aria-label={`Filter by tag ${tag}`}
-                            title={`Filter by tag ${tag}`}
+                    {/* Name/meta and tags share one shrinkable column so a long
+                        tag can never squeeze the thread name to one character
+                        per line. Tags stay outside the link button (no nested
+                        interactives): they filter the board. */}
+                    <div className="thread-main">
+                      <button className="thread-link" onClick={() => onSelectThread(thread.id)}>
+                        {thread.pinned && <Pin size={12} className="pin-indicator" aria-hidden="true" />}
+                        <span className="thread-name">{thread.name}</span>
+                        <span className="thread-meta">
+                          <span
+                            className="stamp"
+                            title={stampTitle(thread.updatedAt ?? thread.createdAt, timeZone)}
                           >
-                            {tag}
-                          </button>
-                        ))}
-                      </span>
-                    )}
+                            {createdEditedStamp(thread.createdAt, thread.updatedAt, timeZone)}
+                          </span>
+                          {thread.projectIds.length > 0 && (
+                            <span className="thread-projects">
+                              {thread.projectIds.map(id => {
+                                const p = projects.find(p => p.id === id)
+                                return p ? <span key={id} className="project-tag">{p.name}</span> : null
+                              })}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      {thread.metadata?.status === 'draft' && (
+                        <span className="meta-status">draft</span>
+                      )}
+                      {(thread.metadata?.tags?.length ?? 0) > 0 && (
+                        <span className="thread-tags">
+                          {thread.metadata!.tags.map(tag => (
+                            <button
+                              key={tag}
+                              className="tag tag-clickable"
+                              onClick={() => onTagClick?.(tag)}
+                              aria-label={`Filter by tag ${tag}`}
+                              title={`Filter by tag ${tag}`}
+                            >
+                              {tag}
+                            </button>
+                          ))}
+                        </span>
+                      )}
+                    </div>
                     {(onRenameThread || onDeleteThread || onTogglePin) && (
                       <ActionMenu items={threadMenuItems(thread)} label={`Actions for ${thread.name}`} />
                     )}

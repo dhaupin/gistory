@@ -9,6 +9,7 @@ Canonical surfaces: [app](https://gistory.creadev.org) · [docs](https://docs.cr
 - **Prose flow (#49).** Living prose never hard-wraps at commit time: paragraphs flow, and `scripts/unwrap-prose.cjs` joins hard-wrapped prose without touching frontmatter, fences, indented code, tables, headings, thematic breaks, or HTML blocks. Dated history keeps its era wording.
 - **Pins, never floats (packstruct#69).** Every GitHub Action `uses:` names a 40-hex commit SHA (tag kept in the trailing comment), never `@v4`/`@v1`. `npm run lint:pins` (`scripts/check-action-pins.cjs`) refuses a floating ref, so the rule is mechanical; it rides the `prepublishOnly` gate (after `lint`) and CI. New pins take the family canon SHA the sibling repos already carry.
 - **memstruct owns the merge contract (#69).** gistory binds packstruct's `sync` profile: `src/sync/profile.ts` exports `{ merge(local, remote) }`, the total order lives in `src/sync/order.ts`, and `tests/sync-smoke.ts` §2g runs memstruct's five `audit-merge` cases both ways. The tie-break is the record's canonical-JSON SHA-256, never the sender device id — a device id is not part of the record, so it cannot grade a golden fixture. `memstruct` is a devDependency (the validator), never a runtime dependency; the mirror in `order.ts` ships the same math.
+- **Docs are code claims (2026-12-14).** Live docs (root, `/docs`, `src/sync/SPEC.md`) must describe the shipped code; resolve a tool pin from `package.json` and the lock, never from prose. Release posts and dated labs receipts are historical: mark them, and annotate a correction instead of silently rewriting the record. Tool pins are executable claims too: the crashtest action's `version` must match the action ref and the npm devDependency.
 
 **The walk-exit rule** (the promotion rule, family law 2026-10-28, eyestruct@70dfbea): a manual walk is not done until nothing it found is uncommissioned. A probe that only ever lived in prose is a one-mortem; the walk's exit criterion is that every finding became permanent in the same session (a battery leg, a pack verdict row, or a named docket row) so future walks only see fresh ground. Walks DISCOVER classes; the battery REMEMBERS them.
 
@@ -206,7 +207,7 @@ Deliberately **not** derived from the passphrase. The server stores only SHA-256
 
 `handshake` installs the hash **only when it creates the chain**. Inferring that afterwards would let anyone who knew the chainId take an existing chain over by handshaking with their own secret, so `chainIsNew` is read *before* `ensureChain`. The hash rides the same `INSERT` that creates the row (`ensureChain(db, chainId, pushHash)`), so a transient failure cannot leave a chain that exists without a secret and can never be claimed afterwards.
 
-Pairing tokens are now `GS1-<chainId>.<writeSecret>`. The dot is unambiguous because base64url never contains one. A token without the secret is an older code: that device can read but not write, and the UI says so rather than failing at the first push.
+Pairing tokens are now `GS1-<chainId>.<writeSecret>`. The dot is unambiguous because base64url never contains one. A token without the secret is refused by `chainIdFromToken`; there is no read-only token form. The API still accepts a secretless handshake for a direct read-only caller, but the app never creates one.
 
 **Pre-write-auth chains are gone entirely.** For about two hours in production a chain could be created without a secret and claimed later via `POST /sync/claim` — first-come-wins, which was a real takeover window (a claim could never read anyone's data, only deny future writes). Claim is retired: `handshake` REQUIRES the secret when the call creates the chain, checked BEFORE the chain row exists, so a refused handshake leaves nothing behind and no chain can ever come into existence unsecured. Push refuses a chain whose stored hash is missing (500 — a storage-integrity violation, never a legacy state), and `/sync/claim` answers 404.
 
@@ -543,6 +544,17 @@ board, projects grid, project detail, thread view, drawer, and label at 390px,
 320px, and 1280px. At 360px and below the app header also wraps its
 action row instead of clipping the burger.
 
+The same class hid in tag chips: `.tag` carried `white-space: nowrap`, so one
+long tag widened the phone document to 953px and squeezed the thread title to
+one character per line. `.tag` now has `max-width: 100%`, normal wrapping, and
+`overflow-wrap: anywhere`; `.thread-tags`, `.meta-tags`, and `.thread-projects`
+carry `min-width: 0`; and home rows put the link and tags in `.thread-main`,
+which stacks them on a phone so the tag cannot steal the title's width.
+`.project-tag`, `.device-name`, `.device-last-ip`, and the Settings rename
+button follow the same rule. `edge-flows` K pins the closed-menu gap and the
+minimum title width, and the public burger now sits above its open drawer so
+the same control can close it.
+
 ### 11. Nested dialogs own Tab
 
 `useDialogFocus` (src/ui/dialog-focus.ts) skips its Tab trap while focus is
@@ -593,6 +605,10 @@ Deleting the open thread unmounts `ThreadView` and navigates away, so a page-loc
 ### 17. Deleting the open surface must move the route
 
 The hash is what survives a reload or a shared link, so the route and the selection must move together. `deleteThread` therefore navigates to the next surviving thread (or `/` when none is left) when the deleted id is the current route; setting the selection alone left `#/t2` on screen while `ThreadView` rendered a different thread. `deleteProject` does the same for `/project/<id>`, landing on `/projects` instead of the "Project not found" page. The move uses `navigate(..., { replace: true })`, so Back skips the dead route instead of reopening it. The render branch has the matching invariant: `ThreadView` is chosen only when `route.params.threadId` is set, never from `currentThreadId` alone, or an unknown hash would render whichever thread was selected before it. The home board is a single shared element for the `/` route and the unknown-route fallback; the two copies had already drifted once (the fallback lost the navigation handler), so do not rebuild that prop list per branch. Pinned by `tests/ui/flows.mjs` (open and last thread, history length, `#/not-a-route` falling back to the board, and a thread link from that fallback opening) and `tests/ui/project-detail.mjs` (open project and history length).
+
+### 18. Passkey challenges are stored raw; sessions are hashed
+
+`passkey_challenges.challenge` is the nonce the authenticator signs, kept for its five-minute life and matched in constant time. `passkey_sessions.token_hash`, `passkey_link_codes.token_hash`, and `secret_entitlements.token_hash` are SHA-256 digests. Do not describe the challenge as hashed in public storage copy; the security and privacy pages name it as a short-lived one-use value and reserve "hashed" for the tokens.
 
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
@@ -648,6 +664,7 @@ Rules worth keeping:
 | `src/sync/agent.ts` | Client encryption, push/pull, pairing codes |
 | `src/sync/order.ts` | memstruct total order: clock, canonical JSON, SHA-256 tie-break, `mergeStores` |
 | `src/sync/profile.ts` | packstruct `sync` profile entry — default `{ merge(local, remote) }` |
+| `src/sync/SPEC.md` | Protocol-level reference: routes, keys, watermarks, merge, guards, visibility |
 | `src/sync/merge.ts` | Pure merge logic (LWW + content tie-break + tombstones); carries secrets/secretDeletes |
 | `src/ui/sort.ts` | Sort options + `sortPinnedFirst` (rank → pin → sort) + thread/message/project sorters |
 | `src/sync/view-state.ts` | Synced arrangement: ranks + collapsed flags, merge + rank maths |
@@ -675,7 +692,7 @@ Rules worth keeping:
 | `functions/sync/status.ts` | Chain health checkpoint (throttled; roster shown to members only) |
 | `functions/api/secrets/link.ts` | Atomic legacy `device:` subject fold into an account |
 | `functions/api/passkey/link/code.ts` | One-time cross-device passkey link codes |
-| `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by endpoint+deviceId; writes require the chain write secret |
+| `functions/sync/subscribe.ts` | Wake-target CRUD: GET state, POST upsert-by-endpoint, DELETE by chain+endpoint+deviceId; writes require the chain write secret |
 | `functions/_shared/passkeys.ts` | WebAuthn verification (CBOR/authData/COSE, RP/origin), challenges, sessions, account links, link codes |
 | `functions/api/passkey/*` | Generic registration/login options + verify routes |
 | `src/lib/passkeys.ts` | Browser credential creation/assertion and credential-id storage |
@@ -700,13 +717,13 @@ Rules worth keeping:
 | `tests/secrets-smoke.ts` | Secrets end-to-end: GSEC1, image privacy wiring, claim/password/race, ledger, R2 orphan sweep, quotas, tiers, thread/message context (`bun run secrets:smoke`) |
 | `bin/gistory-sync.mjs` | Terminal handoff: `secrets open <url>` with password, output dir, JSON, base-url; exit codes 0/2/3/4 |
 | `test/secrets-cli.test.cjs` | Real CLI binary against a local relay; async spawn so the in-process server stays reachable |
-| `packs/public/sync-relay-shapes/` | Crashtest pack: 14 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by `packstruct@1.1.0` (EXACT pin — `packstruct lint packs --deep`, the family lane) |
+| `packs/public/sync-relay-shapes/` | Crashtest pack: 14 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by the exact `packstruct` pin (`packstruct lint packs --deep`, the family lane) |
 | `packs/public/secrets-shapes/` | Crashtest pack: 11 one-time-secret attacks (visit-vs-reveal, replay/race, wrong/malformed key check, foreign status/revoke, unauth/oversize create, sweep auth); all REFUSED, no accepted bounds |
 | `docs/one-time-secrets.md` | User guide: reveal-not-visit, GSEC1, free/Pro caps, thread context, CLI exit codes, relay metadata |
-| `crashtest.config.js` | Crashtest run root — native env.d1 FakeD1 plan + the pack's vocabulary, incl. the accepted-risk bounds (a bound gone false is a CI finding) |
+| `crashtest.config.js` | Crashtest run root — native env.d1 FakeD1 plan + both packs' vocabulary, incl. the accepted-risk bounds (a bound gone false is a CI finding) |
 | `crashtest/` | Handlers bundle entry (`handlers-entry.ts` → `handlers.mjs`, built before every run). The hand-built `node:sqlite` D1 fixture was retired on crashtest v1.1.0 — FakeD1 v0.2/v0.3 covers every statement the relay runs; oracles read the same binding via a first-request capture |
 | `labs/crashledger.json` | Committed crashtest baseline — CI fails on a new EXPLOITED or a regression; adopt new bounds by re-running |
-| `scripts/ui-audit.mjs` | Headless UI audit: every route x 2 themes x 2 viewports |
+| `scripts/ui-audit.mjs` | Headless UI audit: every route x 2 themes x 3 viewports (desktop, tablet, phone) |
 | `scripts/ui-browsers.mjs` | Installs the headless browser on demand |
 | `scripts/lib/*.mjs` | Shared launch/fixture/collector helpers for the harness |
 | `tests/ui/*.mjs` | Browser tests (interaction flows, export/import round trip, snapshot metrics) |
@@ -735,14 +752,14 @@ Rules worth keeping:
 - **Charge write budgets after write auth.** `/sync/push` and `/sync/attach` used to consume the per-device and per-chain request buckets before checking the write secret, so a stranger could spend a victim's bucket with a public device id and random chain ids. Both now do chain lookup, write auth, then the request buckets, then the byte budget.
 - **D1 caps a statement at 100 bound parameters.** The status route binds the creator subject plus ids, so the id page is 99, and `fetchSecretStatus` chunks at 99. A 100-id page would have been a 500 on real D1 while passing in-memory SQLite.
 - **Opaque bodies stream.** `readBytes` reads a request body in chunks, cancels at the cap, and returns null; `readJson` decodes the bounded bytes. `withBreaker` still rejects a declared oversized `Content-Length` before the handler runs.
-- **Wake-target writes are write-auth'd.** `POST` and `DELETE /sync/subscribe` require the chain write secret, charged to the same per-chain `write-fail` budget as push/attach. A public chain id alone can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. Pairing tokens always carry a write secret; a device restored without one is cleared and must pair again, so `bg-sync.ts` never reaches the permission prompt with a token that could only read.
+- **Wake-target writes are write-auth'd.** `POST` and `DELETE /sync/subscribe` require the chain write secret, charged to the same per-chain `write-fail` budget as push/attach. A public chain id alone can no longer register an allowed push endpoint, receive silent wake metadata, or fill the 100-target cap. DELETE is scoped to the chain whose secret was presented, so one chain's secret cannot remove another chain's row for the same endpoint/device. Pairing tokens always carry a write secret; a device restored without one is cleared and must pair again, so `bg-sync.ts` never reaches the permission prompt with a token that could only read.
 
 ## Testing Notes
 
 - **Typecheck: `bun run typecheck`.** Three passes, deliberately: `tsc -b` for `src/`, then `tsc -p tsconfig.functions.json` for the Pages Functions, then `tsc -p tsconfig.test.json` for the test suite. `functions/` is **not** in the root `include`. The app has always run `strict: false`, and under `strict: false` `strictNullChecks` is off, which means discriminated unions (`{ ok: true } | { ok: false }`) can no longer be narrowed on their discriminant. `guards.ts` narrows on exactly that, so compiling the server in the root config would demand `as` casts all over it and throw away the very checking this is for. The relay is the sync routes plus the one-time-secret, passkey, and health surfaces, where a type error is a 500 for every user, so it gets the stricter pass instead of the looser one. If you add a guard helper that returns a discriminated union, it will typecheck in `tsconfig.functions.json` and *fail* in the root config — that asymmetry is intended.
 - **TypeScript 5.9's typed arrays.** `Uint8Array` is generic over its backing buffer, so a helper annotated `Uint8Array` widens to `Uint8Array<ArrayBufferLike>`; WebCrypto's `BufferSource` accepts only `ArrayBuffer`-backed views. Copy at the crypto boundary (`new Uint8Array(bytes)`) rather than casting, and keep the code compiling on both 5.6 and 5.9. TypeScript 7 is blocked until `typescript-eslint` peers on it (Dependabot ignores the major).
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
-- **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
+- **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); four `react-refresh` warnings (three in `view-state.tsx`, one in `chain-context.tsx`) are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
 - **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on pushes to `main`/`staging` and on PRs. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
 - Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §8g/§9 also pin the sync teardown and agent-identity guards textually, because `App.tsx` has no unit test. §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
@@ -758,7 +775,7 @@ Rules worth keeping:
 
 The UI scripts are dev-only tooling and are deliberately kept out of the build. `.puppeteerrc.cjs` sets `skipDownload: true`, so `npm install` — which the Cloudflare Pages build also runs — never pulls Chromium. Fetch a browser once per machine with `bun run ui:browsers` (it re-enables the download for its own child process via `PUPPETEER_SKIP_DOWNLOAD=false`).
 
-- `bun run ui:audit` — walks every route in both themes on desktop + mobile and reports console/page errors, horizontal overflow, off-viewport elements, WCAG-AA contrast failures, text under 12px, targets under 32px, controls with no accessible name, unlabeled inputs, clipped text, duplicate ids, and blank/crashed pages. Screenshots go to `.ui-audit/` (gitignored). Exits non-zero on findings so it can gate a change; `--soft` overrides.
+- `bun run ui:audit` — walks every route in both themes on desktop, tablet, and mobile and reports console/page errors, horizontal overflow, off-viewport elements, WCAG-AA contrast failures, text under 12px, targets under 32px, controls with no accessible name, unlabeled inputs, clipped text, duplicate ids, and blank/crashed pages. Screenshots go to `.ui-audit/` (gitignored). Exits non-zero on findings so it can gate a change; `--soft` overrides.
 - `bun run test:ui` — runs every `tests/ui/*.mjs` suite: interaction flows (create/edit/delete/search/rename), board-level rename/delete + confirmation dialogs + textbox guards (`usability.mjs`), live-fire drag ordering + synced collapse (`sortable.mjs`), the export→import round trip through real downloads, and snapshot control metrics.
 - **Each suite gets its own browser context.** Pages sharing a context share localStorage, so a suite that drags rows or collapses a group would otherwise leak state into the next one. `openPage` in `scripts/lib/browser.mjs` creates a fresh context per page and disposes it with the page.
 - Both resolve the preview origin automatically (an explicit URL wins, then `PREVIEW_URL`, then a probe of ports 5173–5180) and warn when more than one dev server is answering.
@@ -786,7 +803,7 @@ If that disagrees with the file on disk, restart the managed preview; a plain `?
 
 The trust surface is linked from the README, DEPLOY, docs index/security page, the app nav/footer, Settings sync setup, the one-time-secrets desk, and the share page. `SECURITY.md` and `public/.well-known/security.txt` carry the private-report path. The terms and privacy pages name the same stored/never-stored boundary and link `/security/`. Keep those crosslinks when changing the page.
 
-`tests/sync-smoke.ts` section 17 pins the endpoint; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable render states plus the private-report link; `scripts/ui-audit.mjs` includes `/security/`; `scripts/dist-probe.mjs` serves `/security/` and `/.well-known/security.txt`; `test/security-policy.test.cjs` pins the policy and required root links; and `test/seo-trailing-slash.test.cjs` requires `/security/` in the sitemap and every internal link. If you add a route to the public nav, update the nav count and labels in `tests/ui/mobile-nav.mjs`.
+`tests/sync-smoke.ts` section 17 pins the endpoint; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable render states plus the private-report link; `scripts/ui-audit.mjs` includes `/security/` and the public pages (`/why/`, `/what/`, `/about/`, `/terms/`, `/privacy/`); `scripts/dist-probe.mjs` serves `/security/` and `/.well-known/security.txt`; `test/security-policy.test.cjs` pins the policy and required root links; and `test/seo-trailing-slash.test.cjs` requires `/security/` in the sitemap and every internal link. If you add a route to the public nav, update the nav count and labels in `tests/ui/mobile-nav.mjs`.
 
 ## Releasing gistory-sync
 

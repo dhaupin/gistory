@@ -1301,6 +1301,13 @@ textarea::placeholder {
   align-items: center;
   gap: 0.5rem;
 }
+.home-board .thread-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 0.5rem;
+}
 .home-board .thread-link,
 .home-board .project-link {
   flex: 1;
@@ -1339,11 +1346,13 @@ textarea::placeholder {
   font-size: 0.875rem;
 }
 .home-board .project-tag {
+  max-width: 100%;
   font-size: 0.75rem;
   padding: 0.125rem 0.375rem;
   background: var(--primary);
   color: var(--primary-fg);
   border-radius: 9999px;
+  overflow-wrap: anywhere;
 }
 
 .home-board h2 {
@@ -1513,6 +1522,8 @@ textarea::placeholder {
 
 .thread-projects {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   gap: 0.25rem;
   flex-wrap: wrap;
 }
@@ -1529,12 +1540,6 @@ textarea::placeholder {
   font-size: 0.75rem;
 }
 
-.meta-tags {
-  display: flex;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-}
-
 /* Device list */
 .devices-list {
   display: flex;
@@ -1546,6 +1551,8 @@ textarea::placeholder {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
   padding: 0.75rem;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1554,12 +1561,15 @@ textarea::placeholder {
 
 .device-info {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-width: 0;
   gap: 0.25rem;
 }
 
 .device-name {
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .device-last-seen {
@@ -1584,6 +1594,7 @@ textarea::placeholder {
 .device-last-ip {
   font-size: 0.75rem;
   color: var(--text-dim);
+  overflow-wrap: anywhere;
 }
 
 /* Device-local select chips in a message row (multi-select mode): swapped in
@@ -1858,10 +1869,20 @@ textarea::placeholder {
 .setting-row {
   display: flex;
   align-items: center;
+  min-width: 0;
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* A device name is user text and can be one unbroken token. Keep the rename
+   button inside the row instead of letting its label widen the page. */
+.setting-row > .btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .settings-content {
@@ -2298,7 +2319,11 @@ textarea::placeholder {
   /* Same floor as .btn-project — every interactive element stays a usable
      touch target no matter how small its label is. */
   min-height: 32px;
-  white-space: nowrap;
+  /* Tags are user text. A long unbroken tag must wrap inside its pill rather
+     than widen the document and leave a blank strip to the right of the page. */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tag-clickable {
@@ -2310,8 +2335,11 @@ textarea::placeholder {
   color: var(--primary);
 }
 
-.thread-tags {
+.thread-tags,
+.meta-tags {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   gap: 0.25rem;
   flex-wrap: wrap;
 }
@@ -2767,6 +2795,21 @@ textarea::placeholder {
   /* A thread row is name + timestamp/tags in one flex line on desktop. At
      390px the meta cluster keeps its width and the name collapses to one
      character per line, so give each half its own row. */
+  .home-board .thread-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  .home-board .thread-main .thread-link {
+    flex: none;
+    width: 100%;
+  }
+
+  .home-board .thread-main .meta-status {
+    align-self: flex-start;
+  }
+
   .home-board .thread-link {
     flex-wrap: wrap;
     align-items: flex-start;
@@ -2862,6 +2905,28 @@ textarea::placeholder {
   }
   .home-board .home-header .header-actions {
     flex-shrink: 0;
+  }
+
+  /* The label and its control get their own lines on a phone; a long device
+     name then wraps instead of crowding the label off-screen. */
+  .setting-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  /* A short project title should stay on one line even when the row actions
+     sit beside it; give the title the full width and put actions underneath. */
+  .page-title-row {
+    flex-wrap: wrap;
+  }
+
+  .page-title-row h2 {
+    flex: 1 1 100%;
+  }
+
+  .page-title-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 
@@ -2969,6 +3034,10 @@ textarea::placeholder {
    carries the navigation, exactly like the rest of the family's site nav. */
 .nav-burger {
   display: none;
+  position: relative;
+  /* The open drawer covers the header; keep the burger visible above it so the
+     same control (now a close icon) can dismiss the menu. */
+  z-index: 102;
   align-items: center;
   justify-content: center;
   width: 36px;

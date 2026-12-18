@@ -5,7 +5,7 @@
 //   bun run ui:audit http://localhost:5173
 //   bun run ui:audit --filter=settings --soft
 //
-// Walks every route in both themes and on desktop + mobile, collects:
+// Walks every route in both themes on desktop, tablet, and mobile, collects:
 //   console/page errors, horizontal overflow, off-viewport elements,
 //   WCAG-AA contrast, text under 12px, touch targets under 32px,
 //   controls without an accessible name, unlabeled inputs,
@@ -137,6 +137,11 @@ const ROUTES = [
   { name: 'settings-bogus-tab', hash: '#/settings/bogus' },
   { name: 'secrets', hash: '/secrets' },
   { name: 'security', hash: '/security/' },
+  { name: 'why', hash: '/why/' },
+  { name: 'what', hash: '/what/' },
+  { name: 'about', hash: '/about/' },
+  { name: 'terms', hash: '/terms/' },
+  { name: 'privacy', hash: '/privacy/' },
   { name: 'share-missing', hash: '/s/abcdefghijklmnop' },
   // The fragment is secret data, not an app route: this must stay on the
   // standalone share page instead of being swallowed by the `#/` app shell.
@@ -206,6 +211,7 @@ const THEMES = [
 ]
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 900 },
+  { name: 'tablet', width: 768, height: 1024 },
   { name: 'mobile', width: 390, height: 844 },
 ]
 

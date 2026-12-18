@@ -352,6 +352,61 @@ export default async function run({ check, eq, baseUrl, browser }) {
     }
   }
 
+  // --- K. A long tag must not widen the page (the sidebar-gap class) --------
+  {
+    // A tag is user text too. Before this was pinned, one unbroken tag made the
+    // phone document ~950px wide; the fixed drawer then sat at that wider
+    // viewport's edge, so closing it left a blank strip on the right.
+    const longTag = 'Supercalifragilisticexpialidocious'.repeat(4)
+    const seed = {
+      gistory_sort: 'createdAt_desc',
+      gistory_projects: [],
+      gistory_threads: [
+        {
+          id: 't-tag',
+          name: 'A thread with a long tag',
+          projectIds: [],
+          createdAt: 1700000000000,
+          metadata: { tags: [longTag] },
+        },
+      ],
+      gistory_messages: { 't-tag': [] },
+      gistory_deleted: { threads: {}, messages: {}, projects: {} },
+    }
+    const page = await openPage(browser, { url: baseUrl + '#/', seed, width: 390, height: 844 })
+    await settle(page, 300)
+    const before = await page.evaluate(() => {
+      const name = document.querySelector('.thread-main .thread-name')
+      return {
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+        nameWidth: name ? name.getBoundingClientRect().width : 0,
+      }
+    })
+    check('K: a long tag stays inside the phone viewport', before.scrollW <= before.clientW + 1, JSON.stringify(before))
+    check('K: a long tag does not squeeze the thread name to a sliver', before.nameWidth > 100, JSON.stringify(before))
+
+    await page.click('.btn-burger')
+    await settle(page, 300)
+    await page.click('[aria-label="Close menu"]')
+    await settle(page, 400)
+    const after = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+      scrollX: window.scrollX,
+    }))
+    check('K: closing the menu leaves no blank strip on the right', after.scrollW <= after.clientW + 1 && after.scrollX === 0, JSON.stringify(after))
+
+    await page.evaluate(() => { window.location.hash = '#/t-tag' })
+    await settle(page, 400)
+    const thread = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }))
+    check('K: a long tag stays inside the thread view', thread.scrollW <= thread.clientW + 1, JSON.stringify(thread))
+    await page.close()
+  }
+
   // --- H. Header: icon-only Projects button + clickable logo -------------------
   {
     const page = await openPage(browser, { url: baseUrl + '#/t1', seed: SEED })

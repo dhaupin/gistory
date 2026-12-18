@@ -3571,6 +3571,14 @@ const wrongOwner = await fetch('https://local.test/sync/subscribe', {
 const stillThere = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
 check('DELETE by a different device does not drop the row', wrongOwner.status === 200 && Number(stillThere?.n) === 1)
 
+const wrongChainDelete = await fetch('https://local.test/sync/subscribe', {
+  method: 'DELETE',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ chainId: CHAIN_B, deviceId: 'subscriber-01', writeSecret: SECRET_B, endpoint: ENDPODE }),
+})
+const afterWrongChain = (await d1.prepare('SELECT COUNT(*) AS n FROM push_subscriptions WHERE endpoint = ?').bind(ENDPODE).first()) as { n: number } | null
+check('DELETE with another chain\'s secret does not drop the row', wrongChainDelete.status === 200 && Number(afterWrongChain?.n) === 1)
+
 const ownerDelete = await fetch('https://local.test/sync/subscribe', {
   method: 'DELETE',
   headers: { 'Content-Type': 'application/json' },

@@ -12,10 +12,9 @@
 # vocabulary — a missing bundle would read as run-root misconfiguration (exit
 # 2), which is the conspicuously loud failure we want, not a green no-op.
 #
-# node-version is 24 (not the action's default 22) because the run root's
-# in-memory D1 fixture uses `node:sqlite` with the full SQL surface gistory's
-# handlers need (INSERT…SELECT RETURNING, ON CONFLICT, CASE), and node:sqlite
-# is out from behind its flag on the 24 line.
+# node-version is 24 (not the action's default 22) to keep the gate on the
+# same modern Node line as the rest of the family. The run root no longer uses
+# node:sqlite: crashtest's FakeD1 speaks the relay's SQL surface directly.
 
 name: Crashtest gate
 
@@ -44,7 +43,7 @@ jobs:
       - name: Run the packs (ledger gate)
         uses: dhaupin/crashtest@7d56caf79af6fb9b5a925e46000530d09e87ab1f # v1.4.0
         with:
-          version: '1.3.0'
+          version: '1.4.0'
           config: crashtest.config.js
           run-tests: 'false'
           node-version: '24'

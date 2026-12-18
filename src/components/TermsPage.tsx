@@ -102,8 +102,10 @@ export default function TermsPage() {
         <h2>5. Availability, tiers, and changes</h2>
         <p>
           The Service is provided as-is and may change, pause, or end at any time.
-          Free and Pro limits are enforced by the relay. This release has no billing
-          integration; Pro access is issued as a code by the operator. One-time secret
+          Free and Pro storage and throughput limits are enforced by the relay; the
+          client enforces text and image shape inside that byte budget. This release
+          has no billing integration; Pro access is issued as a code by the operator.
+          One-time secret
           links can expire or be revoked, and a burned payload cannot be re-opened.
           Because your primary copy lives in your browser and your exports live with
           you, ending the Service does not end your access to your prompt library.

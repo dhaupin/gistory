@@ -95,7 +95,9 @@ the relay origin. Exit codes: `0` success, `2` already revealed/expired/revoked,
 `3` wrong or missing password, `4` unreachable relay.
 
 The free tier is 25 active secrets, 25 creates/day, 12 MiB per payload; Pro
-raises those to 500, 500, and 20 MiB. Caps are enforced by the relay, and the
+raises those to 500, 500, and 20 MiB. The relay enforces the storage and
+throughput limits (payload bytes, active count and storage, daily creates and
+bytes); the client enforces text and image shape inside that budget. The
 [docs](https://docs.creadev.org/gistory/one-time-secrets) list every limit.
 
 ## Security in one breath
@@ -111,6 +113,9 @@ npm ci
 npm run typecheck && npm run lint && npm test
 npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke
 npm run crashtest:run
+npm run db:migrate:check && npm run db:maintain:check
+npm run lint:pins && npm run lint:packs
+npm run test:ui && npm run ui:audit   # start npm run dev; Chromium once: npm run ui:browsers
 npm run build && npm run probe:dist
 ```
 
@@ -120,7 +125,7 @@ CI runs the relay, database, crashtest, and production-build legs on pushes to `
 
 The app, relay, sync engine, service worker, and test battery are open source under MIT at [dhaupin/gistory](https://github.com/dhaupin/gistory). The package is the engine half, not a hosted service: you can inspect the code, run the battery, or deploy the whole product yourself.
 
-The evidence is intentionally ordinary: `sync:smoke` runs real crypto, merge, and Pages Functions on in-memory SQLite; `secrets:smoke` covers create/reveal, passwords, claim races, revoke/delete, expiry, quotas, and both payload stores; `crashtest:run` is the adversarial relay pack with a committed baseline; `ui:audit` checks every route in both themes and both viewports. See the [trust center](https://gistory.creadev.org/security/) for the full map.
+The evidence is intentionally ordinary: `sync:smoke` runs real crypto, merge, and Pages Functions on in-memory SQLite; `secrets:smoke` covers create/reveal, passwords, claim races, revoke/delete, expiry, quotas, and both payload stores; `crashtest:run` runs the adversarial relay and one-time-secret packs against a committed baseline; `ui:audit` checks every route in both themes and all three viewports (desktop, tablet, phone). See the [trust center](https://gistory.creadev.org/security/) for the full map.
 
 ## Self-host
 
@@ -145,7 +150,7 @@ The full documentation lives at **[docs.creadev.org/gistory](https://docs.creade
 
 ## Development
 
-The engine is developed inside the [gistory monorepo](https://github.com/dhaupin/gistory) — the React app, the relay, the red-team suite, and this package all share one tree and one verify battery (typecheck ×3 passes, lint, real-crypto sync, secrets, and passkey smoke tests, a headless browser harness, and a crashtest pack against the relay). [`AGENTS.md`](AGENTS.md) records the deep mechanics; [`DEPLOY.md`](DEPLOY.md) is the full setup and operations runbook; [`SECURITY.md`](SECURITY.md) is the disclosure policy. `DEPLOY.md` and `SECURITY.md` ship in the npm tarball so a self-hoster has the runbook and the report path without cloning.
+The engine is developed inside the [gistory monorepo](https://github.com/dhaupin/gistory) — the React app, the relay, the red-team suite, and this package all share one tree and one verify battery (typecheck ×3 passes, lint, real-crypto sync, secrets, and passkey smoke tests, a headless browser harness, and the crashtest packs against the relay). [`AGENTS.md`](AGENTS.md) records the deep mechanics; [`DEPLOY.md`](DEPLOY.md) is the full setup and operations runbook; [`SECURITY.md`](SECURITY.md) is the disclosure policy. `DEPLOY.md` and `SECURITY.md` ship in the npm tarball so a self-hoster has the runbook and the report path without cloning.
 
 **Releases run on version tags** (npm Trusted Publishing, OIDC — no stored token): bump `version`, update [`CHANGELOG.md`](CHANGELOG.md), then `npm version patch|minor|major && git push --follow-tags`. The workflows gate on typecheck + lint + the lib build, publish, smoke the registry artifact, and attach the tarball to a GitHub release.
 
