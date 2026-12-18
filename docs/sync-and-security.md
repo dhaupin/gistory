@@ -101,7 +101,9 @@ mutation responses are scoped to the token that asked for them, so a late 401
 from an old account cannot expire a newer session; a status request that was in flight when the account changed queues a
 fresh pass for the new token. A registry sync that stops during its first pull
 cannot install a timer after cleanup, and copy-confirmation timers are cleared
-on unmount. See [One-time secrets](/gistory/one-time-secrets) for the
+on unmount. A secret created in a desk tab is adopted into the app tab's
+in-memory registry on the storage event, so the app's delete dialog and next
+push see it without a reload. See [One-time secrets](/gistory/one-time-secrets) for the
 container format, caps, and CLI.
 
 ## Self-hosting

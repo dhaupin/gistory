@@ -12,6 +12,11 @@ Conventions
 
 ## Now
 
+**Cross-tab secret registry adoption (2026-12-14, pass 15)**: fixed a storage-event path that left a desk-tab secret invisible to the app tab until reload. No feature cuts.
+[x] **A registry write in another tab reaches the app tab.** Browser mode reads the hydrated mem map, so the storage listener used to fire and re-read stale state. `stAdoptStorageValue` adopts the event's `newValue` for the registry and tombstone keys before `onSecretRegistryChange` runs, so the delete dialog and next push see a share created in `/secrets`.
+[x] **The regression runs in a real browser.** `tests/ui/secrets-delete-revoke.mjs` opens a sibling tab in the same context, writes the registry, and asserts the thread delete dialog names the secret and offers the revoke checkbox. Without the adopt step the dialog stays silent.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 516/516 across 20 suites, `ui:audit` 152 states / 0 findings.
+
 **Confirm-dialog lock and revoke failure coverage (2026-12-14, pass 13)**: closed the re-entry and failure gaps in the source-delete revoke path. No feature cuts.
 [x] **A busy confirm cannot be dismissed or double-submitted.** `ConfirmDialog` holds an in-flight ref, ignores Escape and overlay clicks while `busy`, and disables both actions; the ref refuses a second click even before the busy state renders.
 [x] **Every revoke outcome is pinned.** `tests/ui/secrets-delete-revoke.mjs` now covers a double click (one request), Escape/overlay during an in-flight revoke, a 500 that still deletes the source and reports survivors, and a 401 that stops before deletion. A 401 also clears `gistory_secrets_token`, so a stale session cannot keep offering a revoke that will always fail.

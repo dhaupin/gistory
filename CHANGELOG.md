@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): cross-tab secret registry visibility
+
+- **A desk write in another tab reaches the app tab.** Browser mode reads the hydrated in-memory map, but the storage listener used to fire and re-read that stale map, so a secret created in `/secrets` never appeared in the app's delete dialog or next sync push until a reload. `stAdoptStorageValue` now adopts the storage event's value for the registry and tombstone keys before the change listener runs.
+- **The regression is pinned in a real browser.** `tests/ui/secrets-delete-revoke.mjs` opens a sibling tab, writes the registry there, and asserts the thread delete dialog names the secret and offers the revoke checkbox.
+- No feature was removed. Gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 516/516 across 20 suites, `ui:audit` 152 states / 0 findings.
+
 ### Added (2026-12-14): source-delete secret revoke choice
 
 - **Deleting a source can now revoke its attached one-time secrets.** Message, bulk-message, and thread delete dialogs offer an unchecked **Revoke attached secrets** choice. Checking it revokes the active secrets in that scope before the source is removed and marks the local registry `revoked`; leaving it unchecked keeps the previous behavior, so the secret stays active and can outlive its source.

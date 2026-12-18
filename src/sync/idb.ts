@@ -304,6 +304,15 @@ export function stGetString(key: string): string | null {
   return localStorage.getItem(key)
 }
 
+/** Adopt a value another tab mirrored to localStorage. The writer mirrors only
+ *  after a successful IndexedDB write, so the storage event's newValue is
+ *  current; this updates the mem map without a second IndexedDB write. */
+export function stAdoptStorageValue(key: string, value: string | null): void {
+  if (mode !== 'browser') return
+  if (value === null) mem.delete(key)
+  else mem.set(key, value)
+}
+
 /**
  * Persist a value. Writes the mem map synchronously, then IndexedDB, then —
  * only after the IndexedDB write succeeded — mirrors to the localStorage

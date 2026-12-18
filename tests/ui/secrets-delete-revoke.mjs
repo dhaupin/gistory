@@ -315,6 +315,34 @@ export default async function run({ check, browser, baseUrl }) {
   }
 
   {
+    // The standalone desk is often open in another tab. Its registry write
+    // must reach this tab's delete dialog without a reload; browser mode reads
+    // the hydrated mem map, so the storage event has to adopt the new value.
+    const page = await openPage(browser, {
+      url: baseUrl + '#/',
+      seed: seedWith([]),
+    })
+    const sibling = await page.browserContext().newPage()
+    await sibling.goto(baseUrl + '/robots.txt')
+    await sibling.evaluate(secret => {
+      localStorage.setItem('gistory_secrets_registry', JSON.stringify([secret]))
+    }, record(THREAD_SECRET))
+    await settle(page, 600)
+    await page.evaluate(() => {
+      document.querySelector('button[aria-label="Actions for Refactor the sync layer"]')?.click()
+    })
+    await settle(page)
+    await clickButtonByText(page, 'Delete')
+
+    const copy = await page.$eval('.modal-message', el => el.textContent || '')
+    check('a secret written by another tab reaches the delete dialog',
+      copy.includes('1 active one-time secret'), copy)
+    check('another tab\'s secret offers the revoke checkbox',
+      await page.$eval('.modal-option input[type="checkbox"]', el => !!el).catch(() => false))
+    await page.close()
+  }
+
+  {
     const page = await openPage(browser, {
       url: baseUrl + '#/',
       seed: seedWith([record(THREAD_SECRET)], { messages: false }),

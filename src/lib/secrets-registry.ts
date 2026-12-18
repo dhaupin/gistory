@@ -5,7 +5,7 @@
 // only ever sees ciphertext. Delete tombstones are kept separately so a
 // delete on one device cannot be undone by a stale record on another.
 
-import { stGetString, stSetString } from '../sync/idb'
+import { stAdoptStorageValue, stGetString, stSetString } from '../sync/idb'
 import { canonicalize, contentHash, pickRecord } from '../sync/order'
 
 const KEY = 'gistory_secrets_registry'
@@ -262,7 +262,12 @@ export function onSecretRegistryChange(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {}
   const onLocal = () => listener()
   const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY || event.key === DELETED_KEY) listener()
+    if (event.key !== KEY && event.key !== DELETED_KEY) return
+    // Browser mode reads the hydrated mem map, not localStorage. Without this
+    // adopt step the listener fires but re-reads stale state, so a secret
+    // created in the desk tab never reaches the app tab until a reload.
+    stAdoptStorageValue(event.key, event.newValue)
+    listener()
   }
   window.addEventListener(CHANGE_EVENT, onLocal)
   window.addEventListener('storage', onStorage)

@@ -37,10 +37,15 @@ export function activeSecretsForScope(
 }
 
 function markRevoked(record: SecretRecord): void {
+  // Re-read by id: a sync merge may have deleted this record or changed it
+  // while the relay request was in flight. Resurrecting a tombstone here would
+  // undo a delete the user made on another device.
+  const latest = secretRegistrySnapshot().records.find(item => item.id === record.id)
+  if (!latest || latest.status !== 'active') return
   upsertSecretRecord({
-    ...record,
+    ...latest,
     status: 'revoked',
-    version: record.version + 1,
+    version: latest.version + 1,
     updatedAt: Date.now(),
   })
 }
