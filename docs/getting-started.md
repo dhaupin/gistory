@@ -8,7 +8,7 @@ nav_order: 2
 
 # Getting started
 
-Gistory boots straight into the board - no signup, no install. This page walks your first ten minutes.
+Open Gistory and you are on the board - no signup, no install. This page walks your first ten minutes.
 
 ## Write your first prompt
 
@@ -33,7 +33,7 @@ expiry, caps, and the terminal handoff.
 
 - **Tags** group loosely related prompts; **projects** group them more formally. Both appear in the sidebar, the header search, and the `Cmd/Ctrl+K` command palette.
 - **Fork** a prompt to iterate: the original stays put, the variant gets its own identity, and both remember their lineage.
-- **Drag** rows into whatever order makes sense; pinned prompts always float to the top. Collapse what you are not reading.
+- **Drag** rows into whatever order makes sense. Pinned rows float to the top until you give a list a manual order; after that, your order wins. Collapse what you are not reading.
 
 ## Sync a second device
 
@@ -46,4 +46,4 @@ Optional: enable background sync so other devices wake and pull while your curre
 
 ## Back up before you trust it
 
-Settings → **Export** writes a JSON archive of your prompt library: threads, projects, messages, variables, and arrangement. Import merges by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive. Keep a periodic export somewhere safe - it is the one file that survives a lost device or a forgotten passphrase.
+Settings → **Snapshot → Export All Data** writes a JSON archive of your prompt library: threads, projects, messages, variables, and arrangement. Import merges by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive. Keep a periodic export somewhere safe - it is the one file that survives a lost device or a forgotten passphrase.

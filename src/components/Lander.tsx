@@ -50,7 +50,7 @@ const FEATURES = [
   {
     icon: <Share2 size={18} />,
     title: 'Share once, then it burns',
-    body: 'Send a prompt or screenshots as a one-time link. The URL key stays in the fragment, the relay never receives it, and the payload is destroyed on Reveal - not on the first visit.',
+    body: 'Send a prompt or screenshots as a one-time link. The URL key stays in the fragment, the relay never receives it, and the payload is destroyed after a valid Reveal - not on the first visit.',
   },
   {
     icon: <FileClock size={18} />,
@@ -184,7 +184,7 @@ export default function Lander() {
           <a href="#features" className="btn btn-secondary">See what it does</a>
         </div>
         <ul className="lander-checks">
-          <li><Check size={13} /> No account required</li>
+          <li><Check size={13} /> No email or profile account</li>
           <li><Check size={13} /> Works offline</li>
           <li><Check size={13} /> Your data stays yours</li>
         </ul>
@@ -240,7 +240,7 @@ export default function Lander() {
             <Lock size={18} />
             <div>
               <h3>Reveal burns it</h3>
-              <p>Opening the link does not consume the secret. A valid Reveal claims it once, returns the payload, and deletes the stored bytes.</p>
+              <p>Opening the link does not consume the secret. A valid Reveal claims it once, returns the payload, and schedules the stored bytes for deletion after a short retry lease.</p>
             </div>
           </div>
           <div className="lander-trust-item">
@@ -271,14 +271,14 @@ export default function Lander() {
             <ShieldCheck size={18} />
             <div>
               <h3>Write access needs a secret</h3>
-              <p>Each chain carries a write secret the server only ever sees hashed, so nobody who knows a chain id can append junk to it.</p>
+              <p>Each chain carries a write secret; the relay stores only a SHA-256 hash of it, so nobody who knows a chain id can append junk to it.</p>
             </div>
           </div>
           <div className="lander-trust-item">
             <Star size={18} />
             <div>
               <h3>Backups are one click</h3>
-              <p>Sync keeps the newest snapshots per chain; a JSON export of your prompt library from Settings is your real archive, and Gistory nudges you when it goes stale.</p>
+              <p>Sync keeps the newest snapshots per chain; a JSON export of your prompt library from Settings → Snapshot is your real archive, and Gistory nudges you when it goes stale.</p>
             </div>
           </div>
         </div>

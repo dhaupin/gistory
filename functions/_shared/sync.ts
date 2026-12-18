@@ -250,11 +250,26 @@ export function isValidCiphertextShape(data: unknown): data is string {
  */
 export const MAX_BODY_BYTES = 6_000_000
 
-export async function ensureChain(db: D1Database, chainId: string): Promise<void> {
-  await db
-    .prepare('INSERT OR IGNORE INTO chains (id, created_at, version) VALUES (?, ?, 1)')
-    .bind(chainId, Date.now())
+/**
+ * Create the chain row if it does not exist. The write-secret hash rides the
+ * same INSERT, so a newly created chain is secured in one statement: a
+ * transient failure cannot leave a row that exists without a secret and can
+ * never be claimed afterwards.
+ *
+ * Returns true only when this call created the row.
+ */
+export async function ensureChain(
+  db: D1Database,
+  chainId: string,
+  pushHash: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      'INSERT OR IGNORE INTO chains (id, created_at, version, push_hash) VALUES (?, ?, 1, ?)',
+    )
+    .bind(chainId, Date.now(), pushHash)
     .run()
+  return affectedRows(row) > 0
 }
 
 /** The stored write-secret hash for a chain, or null when it is not secured yet. */
@@ -274,27 +289,6 @@ export async function chainIsNew(db: D1Database, chainId: string): Promise<boole
     .bind(chainId)
     .first<{ push_hash: string | null }>()
   return row == null
-}
-
-/**
- * Set the chain's write-secret hash. The UPDATE only lands while the hash is
- * still NULL, so if two devices somehow race to create the same chain id the
- * first secret wins and the loser is rejected rather than silently
- * overwriting the existing capability. (Every chain is secured at creation —
- * see handshake — so in practice only that path ever calls this.)
- */
-export async function setChainPushHash(
-  db: D1Database,
-  chainId: string,
-  pushHash: string,
-): Promise<boolean> {
-  const row = await db
-    .prepare('UPDATE chains SET push_hash = ? WHERE id = ? AND push_hash IS NULL')
-    .bind(pushHash, chainId)
-    .run()
-  // D1 reports affected rows via meta; absent that, re-read to be certain.
-  if (row.meta?.changes !== undefined || row.changes !== undefined) return affectedRows(row) > 0
-  return (await getChainPushHash(db, chainId)) === pushHash
 }
 
 export async function chainExists(db: D1Database, chainId: string): Promise<boolean> {

@@ -112,13 +112,14 @@ export function describeDecryptFailures(input: DecryptFailureInput): string {
   const known = (id: string): boolean => devices.some(d => d.id === id)
   const foreign = failingPeers.filter(([id]) => !known(id) && id !== 'unknown')
 
-  // Tampering branch: a writer the device list does not know. This is about
-  // identity, not keys — the pull route lets anyone who knows the chainId
-  // register a device, so this signals junk instead of a passphrase story.
+  // Tampering branch: a writer the device list does not know. Writes require
+  // the chain's write secret, so this is not a public-registration path — it
+  // can be a member writing under an unregistered id or a stale roster. Either
+  // way it signals junk or tampering, not a passphrase story.
   if (foreign.length > 0) {
     const who = foreign.map(([id]) => senderLabel(id, devices)).join(', ')
     const counts = foreign.reduce((sum, [, n]) => sum + n, 0)
-    return `${counts} change(s) from ${who} could not be decrypted. Written outside this chain's shared key. If you don't recognize ${foreign.length === 1 ? 'that device' : 'those devices'}, someone with your chain id may have tampered with the chain; rotate it in Settings (turn sync off, back on, re-pair your devices).`
+    return `${counts} change(s) from ${who} could not be decrypted. Written outside this chain's shared key. If you don't recognize ${foreign.length === 1 ? 'that device' : 'those devices'}, someone with your chain's write secret may have tampered with the chain; rotate it in Settings (turn sync off, back on, re-pair your devices).`
   }
 
   // Nobody else ever decrypted: this device is the mismatched key.

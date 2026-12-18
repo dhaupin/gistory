@@ -14,11 +14,11 @@
 export const FAQ_ITEMS = [
   {
     q: 'Does Gistory need an account?',
-    a: 'No. Gistory runs in your browser with no sign-up. Optional sync uses a passphrase and a pairing code instead of an account.',
+    a: 'No email or profile account. Gistory runs in your browser with no sign-up. Optional sync uses a passphrase and a pairing code instead of an account; the optional one-time-secret desk can enroll a passkey, which stores a public key and credential metadata, never the private key.',
   },
   {
     q: 'Can the server read my prompts?',
-    a: 'No. Prompts are encrypted on your device with AES-GCM before they are uploaded, using a key derived from your passphrase. The relay stores ciphertext it cannot decrypt.',
+    a: 'No. Prompts are encrypted on your device with AES-GCM before they are uploaded, using a key derived from your passphrase and the chain id. The relay stores ciphertext it cannot decrypt.',
   },
   {
     q: 'Does Gistory work offline?',
@@ -26,15 +26,15 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'What happens if I lose my passphrase?',
-    a: 'There is no reset. The passphrase never leaves your devices, so a lost passphrase means the synced data cannot be decrypted by anyone. Keep a local export from Settings as a backup.',
+    a: 'There is no reset. The passphrase never leaves your devices, so a lost passphrase means the synced data cannot be decrypted by anyone. Keep a local export from Settings → Snapshot as a backup.',
   },
   {
     q: 'How do one-time secrets work?',
-    a: 'Write text and attach images, then create a link. The URL key stays in the URL fragment, the payload is encrypted before upload, and the relay stores a wrapped key and ciphertext. A valid Reveal burns the payload; opening the link does not.',
+    a: 'Write text and attach images, then create a link. The URL key stays in the URL fragment, the payload is encrypted before upload, and the relay stores a wrapped key, a SHA-256 key check, ciphertext, and the metadata listed on the security page. A valid Reveal burns the payload; opening the link does not.',
   },
   {
     q: 'Can the relay read a one-time secret?',
-    a: 'No. The relay stores a wrapped file key, a SHA-256 key check, and ciphertext. It never receives the URL key or the password, and it cannot decrypt the content.',
+    a: 'No. The relay stores a wrapped file key, a SHA-256 key check, ciphertext, and claim metadata. It never receives the URL key or the password, and it cannot decrypt the content.',
   },
   {
     q: 'Can I reveal a one-time secret from the terminal?',
@@ -42,7 +42,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'What do one-time secrets cost?',
-    a: 'Free includes 25 active secrets, 25 creates a day, and 12 MiB per secret. Pro raises the caps. This release has no billing integration; a relay operator issues Pro access as a code.',
+    a: 'Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and 150 MiB of uploads a day. Pro raises the caps. This release has no billing integration; a relay operator issues Pro access as a code.',
   },
   {
     q: 'How does variable template filling work?',
@@ -54,11 +54,19 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Can I export my data?',
-    a: 'Yes. A JSON export of the prompt library lives in Settings, and the same screen imports a backup back in - merging by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive.',
+    a: 'Yes. Settings → Snapshot → Export All Data writes a JSON archive of the prompt library, and the same screen imports a backup back in - merging by id rather than duplicating. The one-time-secret creator registry syncs with the chain and is not in that archive.',
   },
   {
     q: 'Is Gistory open source?',
     a: 'Yes - the full app, relay, and sync engine are on GitHub. The sync engine is also published separately as the gistory-sync package on npm.',
+  },
+  {
+    q: 'How can I verify the security claims?',
+    a: 'Read the public security, audits, and status page at gistory.creadev.org/security. It states what the relay stores and never stores, links the live health probe, and names the commands that exercise each claim. The repo runs typecheck, lint, the Node battery, sync and secrets smoke tests, passkey tests, a crashtest relay pack, a production build, and a dist probe. No third-party security audit is claimed.',
+  },
+  {
+    q: 'Can I self-host Gistory?',
+    a: 'Yes. The app, relay, and engine are open source under MIT, and DEPLOY.md is the complete runbook for one Cloudflare Pages project with D1 and optional R2, with Turnstile and VAPID configured in the environment. A fork serves its own security page, health probe, and audit path.',
   },
 ]
 

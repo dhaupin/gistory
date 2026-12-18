@@ -115,7 +115,7 @@ function verdictFor(ctx, attack, { detail } = {}) {
 
 export default {
   name: 'sync-relay-shapes',
-  // One loud arming check up front (instead of thirteen scattered failures
+  // One loud arming check up front (instead of fourteen scattered failures
   // mid-campaign): every vocabulary key the pack refuses to run without.
   // A partially armed run root must read as a configuration error, not as
   // "everything refused".

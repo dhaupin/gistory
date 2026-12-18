@@ -1038,8 +1038,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
         <section className="secrets-card">
           <h2>Connect</h2>
           <p className="secrets-muted">
-            No account. A sync chain uses its write secret; a standalone browser connects with a
-            passkey, so the relay only ever sees a public key.
+            No email or profile account. A sync chain uses its write secret; a standalone browser
+            connects with a passkey, so the relay stores the public key and credential
+            metadata, never the private key. Read the{' '}
+            <a href="/security/">security model and audits</a>.
           </p>
           <label className="secrets-field">
             <span>
@@ -1623,6 +1625,10 @@ export default function SecretsPage({ embedded = false }: { embedded?: boolean }
       {!embedded && (
         <footer className="share-footer">
           <a href="/privacy/">Privacy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/security/">Security</a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms/">Terms</a>
           <span aria-hidden="true">·</span>
           <a href="/">Gistory</a>
         </footer>

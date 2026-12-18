@@ -1763,6 +1763,16 @@ textarea::placeholder {
   margin-top: 0.25rem;
 }
 
+.setting-desc a,
+.secrets-muted a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  display: inline-block;
+  padding-block: 0.4rem;
+  margin-block: -0.4rem;
+}
+
 .setting-row {
   display: flex;
   align-items: center;

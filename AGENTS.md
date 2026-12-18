@@ -1,6 +1,8 @@
 # Gistory - Agent Knowledge
 
-This file documents deep mechanics for anyone working on the codebase.
+This file documents deep mechanics for anyone working on the codebase. The [README](README.md) is the npm landing, [DEPLOY](DEPLOY.md) is the setup/operations runbook, [SECURITY](SECURITY.md) is the disclosure policy, [LEGAL](LEGAL.md) is the plain-language licensing overview, and the public [trust center](https://gistory.creadev.org/security/) is the user-facing proof surface. Keep all five in sync with code.
+
+Canonical surfaces: [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
 
 ## Family Laws
 
@@ -65,7 +67,7 @@ ORDER BY seq ASC LIMIT ?
 
 This means:
 - You push at seq 100
-- You pull → get seq 100's diff (other devices' blobs), NOT your own
+- You pull → get other devices' blobs above your watermark, NOT your own
 - You see their changes, they don't re-see yours
 
 ### Conflict Resolution
@@ -105,12 +107,11 @@ Settings → Enable Sync →
 
 ### Ongoing Sync
 ```
-Manual Refresh → 
-  pull() → decrypt → merge → 
-  push() with updated data
+Manual Refresh →
+  pull() → decrypt → merge → flush the merged snapshot
 
-Auto-sync option: 
-  push(data, autoPull=true) → if serverSeq > lastSeq → pull first → push
+Auto-sync (debounced edit, periodic, focus/online):
+  syncNow() → pull() first → merge → flush the merged snapshot
 ```
 
 ## Key Interfaces
@@ -118,18 +119,18 @@ Auto-sync option:
 ### SyncAgent
 ```typescript
 class SyncAgent {
-  config: { workerUrl, syncKey, deviceName }
-  identity: { id, name, pubkey } | null
-  key: CryptoKey | null
-  chain: { id, devices[], version } | null
-  lastSeq: number
-  
+  config: { baseUrl?, passphrase, chainId, deviceName, writeSecret?, watermarkKey? }
+  // private: key: CryptoKey, deviceId: string, lastSeq: number
+
   async init()
-  async handshake(existingChainId?)
-  async push(data, autoPull=false)
-  async pull(): object[]
-  async checkStatus(): { serverSeq, hasUpdates }
-  getDeviceId(): string
+  async handshake(): Promise<ChainStatus>
+  setDeviceName(name: string)
+  async push(data: object): Promise<number>
+  async pull(): Promise<PullResult>        // decrypted blobs; caller merges
+  async putAttachment(attId, bytes): Promise<boolean>
+  async getAttachment(attId, size): Promise<ArrayBuffer>
+  async status(): Promise<ChainStatus | null>
+  getDeviceId/getChainId/getDeviceName/getLastSeq
 }
 ```
 
@@ -138,9 +139,12 @@ class SyncAgent {
 POST /sync/handshake { chainId, deviceId, deviceName, writeSecret } → { chainId, serverSeq, version, devices[], writeAuth }   // secret REQUIRED when creating
 POST /sync/push      { chainId, deviceId, data, writeSecret }       → { seq, serverSeq }   // seq is server-assigned
 GET  /sync/pull      ?chain=X&since=Y&deviceId=Z       → { blobs[{seq,deviceId,data,createdAt}], serverSeq }
-GET  /sync/status    ?chain=X&deviceId=Z               → { chainId, serverSeq, version, devices[] }
+GET  /sync/status    ?chain=X&deviceId=Z               → { chainId, serverSeq, version, devices[] }   // roster only with X-Gistry-Write-Secret
 POST /sync/attach    { chainId, deviceId, attId, data, writeSecret } → { ok, attId, size }  // encrypted bytes (payload-external channel)
 GET  /sync/attach    ?chain=X&deviceId=Z&id=Y          → { data, size, createdAt }
+GET  /sync/subscribe                                  → { enabled, publicKey }  // wake wiring state
+POST /sync/subscribe { chainId, deviceId, writeSecret, endpoint, keys{p256dh,auth} } → { ok, chainId, deviceId, endpoint }
+DELETE /sync/subscribe { chainId, deviceId, writeSecret, endpoint } → { ok }
 ```
 
 `/sync/attach` is the PAYLOAD-EXTERNAL byte channel for message images (migrations/0005_attachments.sql). Message metadata rides the sync payload and merges by the normal LWW rules; BYTES never do — they ride this route, encrypted with the chain key (same `iv.cipher` AES-GCM envelope as push), write-auth'd by the chain write secret, and byte-budgeted by `attach-chain-bytes` per chain per day, so the echo-loop class that filled D1 twice cannot re-run on pixels. The relay stays blind: it stores ciphertext, and the client refuses to store a decrypt whose length disagrees with the merged `bytes` claim (the size gate). Devices PUT at save time and GET whatever referenced ids they lack after any merge (`replicateMissingAttachments` in src/lib/attachments.ts); an attachment byte row is not pruned by age — the relay cannot see which messages still reference it (that lives in encrypted metadata), and growth is bounded by the daily byte budget instead.
@@ -200,7 +204,7 @@ push { chainId, deviceId, data, writeSecret }  ──▶  compare, then store
 
 Deliberately **not** derived from the passphrase. The server stores only SHA-256, so it never holds anything derived from the user's passphrase and the “blind relay” property survives. The secret is 32 random bytes in base64url (43 chars), compared with `constantTimeEqualHex` so a mismatch leaks nothing about how much of the digest was right.
 
-`handshake` installs the hash **only when it creates the chain**. Inferring that afterwards would let anyone who knew the chainId take an existing chain over by handshaking with their own secret, so `chainIsNew` is read *before* `ensureChain`.
+`handshake` installs the hash **only when it creates the chain**. Inferring that afterwards would let anyone who knew the chainId take an existing chain over by handshaking with their own secret, so `chainIsNew` is read *before* `ensureChain`. The hash rides the same `INSERT` that creates the row (`ensureChain(db, chainId, pushHash)`), so a transient failure cannot leave a chain that exists without a secret and can never be claimed afterwards.
 
 Pairing tokens are now `GS1-<chainId>.<writeSecret>`. The dot is unambiguous because base64url never contains one. A token without the secret is an older code: that device can read but not write, and the UI says so rather than failing at the first push.
 
@@ -210,7 +214,7 @@ Pairing tokens are now `GS1-<chainId>.<writeSecret>`. The dot is unambiguous bec
 
 ### 5. Guards: throttle, breaker, and WAF
 
-Three guards, all in `functions/_shared/guards.ts`, wired into all five data routes. They are a *backstop* — Cloudflare's edge rate limiting still belongs at the edge — but the edge cannot see what the relay can: which chain a caller is hammering, and what a valid write secret looks like.
+Three guards, all in `functions/_shared/guards.ts`, wired into every sync data route. They are a *backstop* — Cloudflare's edge rate limiting still belongs at the edge — but the edge cannot see what the relay can: which chain a caller is hammering, and what a valid write secret looks like.
 
 **Throttle (fixed window, in D1).** `migrations/0003_guards.sql` adds `rate_limits (key, window_start, count)`. One row per `scope:subject` bucket:
 
@@ -270,7 +274,7 @@ Deleting either one is caught by a mutation test. The chunked test sends *valid*
 `SyncQos` (a class in a ref, **not** a hook — it owns a timer that must survive re-renders) replaces the old bare `setTimeout` effect. Two invariants matter, and both are mutation-tested:
 
 1. **`onPush` is never called concurrently.** A change arriving during an in-flight push sets `pending` and arms nothing; when that push settles it pushes the newest state once. Without this, N edits during one slow push become N queued pushes carrying snapshots nobody needs.
-2. **A failed push is never dropped.** `pending` is re-set on failure, so the retry always carries the newest state.
+2. **A retryable failure is never dropped.** `pending` is re-set on a transient or unknown failure, so the retry always carries the newest state. A terminal 4xx (write auth, payload too large) stops the automatic loop because the same bytes cannot succeed; the change stays in local state and the next edit schedules a fresh push.
 
 `syncNow` pushes through `flush()` rather than calling the agent directly, since the periodic refresh can fire while a debounced push is in flight.
 
@@ -613,8 +617,8 @@ Rules worth keeping:
 - **One writer per store, per moment.** If the SW pulled–merged while a page was open, the page's next local save would overwrite the SW's merge with its stale snapshot and bounce the same blobs around the chain — the redirect (`/clients.matchAll`, live app pages + an in-flight gate so two pings cannot race two wake rounds) strikes the double-writer at the root. A live app page is a `#/` hash route or the path-routed `/secrets` entry (`isAppClientUrl`); a share page and the lander are not writers. A frozen background tab drops the immediate pull; its unfreeze visibility handler catches up, so correctness is paced, never lost.
 - **Config that can never work is OFF, not half-on.** `vapidFromEnv` refuses a subject outside RFC 8292 §5.1 (`mailto:`/`https:`) — push services 401 every wake it appears in, reading as "subscribed but never woken".
 - **One quiet notice is Chrome's `userVisibleOnly` requirement, not decoration.** A closed-tab push with no visible notification spends Chrome's silent-push budget (6/day even for a maximally engaged site); once spent, Chrome shows its own generic "site updated in the background" notification. `runWake` therefore calls `showWakeNotice(0)` on the closed-tab path before pulling, which shows one `silent: true` baseline notice if none is visible. The redirect path does the same when no tab for the origin is visible (`hasVisibleClient`): a hidden app tab still owns the wake for the single-writer rule, but it does not satisfy Chrome's visible-tab exemption. Opening an app page calls `clearWakeNotice()`; turning background sync off does the same. Without this baseline, coalescing the opt-in badge only prevents our own notifications and leaves Chrome's generic ones in place.
-- **The badge (optional, step 6) computes its count in the SW, never the wake.** The relay is blind to chain data, so "N new messages" is a snapshot diff in `newMessageCount` and shows only via an opt-in shared pref (`gistory_notify_wake`, read by both page and worker), gated on the closed-tab path (an open page is redirected and needs no popup). `notificationclick` focuses an existing app window first, then opens `APP_URL` (the app root) in a new one — `clients.openWindow` resolves a relative URL against the worker, not the app.
-- **A badge update is coalesced, not refreshed.** Replacing the same `tag: 'gistory'` notification on every wake still reads as a notification stream to Chrome and the user. `src/sw/notify-policy.ts` allows at most one count update per 10 minutes; skipped counts accumulate in `gistory_notify_pending`, and the notice is `silent: true` / `renotify: false`. A baseline show does not start the cooldown, or the count update in that same wake would be refused. The pure policy is tested in `sync:smoke`; the SW checks `getNotifications({ tag: 'gistory' })` before showing.
+- **The badge (optional, step 6) computes its count in the SW, never the wake.** The relay is blind to chain data, so "N new messages" is a snapshot diff in `newMessageCount` and shows only via an opt-in shared pref (`gistory_notify_wake`, read by both page and worker), gated on the no-live-app-page path (a visible page is nudged and needs no popup; a hidden app page owns the wake but keeps only the quiet baseline notice). `notificationclick` focuses an existing app window first, then opens `APP_URL` (the app root) in a new one — `clients.openWindow` resolves a relative URL against the worker, not the app.
+- **A badge update is coalesced, not refreshed.** Replacing the same `tag: 'gistory'` notification on every wake still reads as a notification stream to Chrome and the user. `src/sw/notify-policy.ts` allows at most one count update per 10 minutes; counts refused by the cooldown accumulate in `gistory_notify_pending`, and the notice is `silent: true` / `renotify: false`. A baseline show does not start the cooldown, or the count update in that same wake would be refused. The pure policy is tested in `sync:smoke`; the SW checks `getNotifications({ tag: 'gistory' })` before showing.
 - **Request notification permission inside the click, not after an await.** `enableAndSubscribe` starts `Notification.requestPermission()` before `fetchSyncConfig()` and runs the probe in parallel. Awaiting the probe first can outlive transient user activation, which is the unsolicited-prompt pattern Chrome flags as notification spam.
 - **Wake outcomes are tail-visible.** `pruned`/`failed`/budget-skip always log (`[wake] …`, hostname-only — the endpoint path carries a subscription token); a full round summary logs when `DEBUG_WAKE=1` is on the Pages project. Client-side `gistory_draft_*` rows of deleted threads are swept on boot, on local delete, and after every merge-with-changes (`sweepDrafts`).
 - **Turning sync off is a wake teardown, not just a UI toggle.** `handleDisableSync` calls `unsubscribeBackground(chain, device)` while the chain write secret is still in storage, before it clears the sync keys. Without that, the relay keeps the wake row and the browser keeps its subscription, so a device with no passphrase is still woken and Chrome substitutes its generic notice. The teardown is endpoint-scoped: if a quick disable/re-enable creates a new subscription while the DELETE is in flight, it neither unsubscribes that new endpoint nor erases it from storage.
@@ -648,7 +652,7 @@ Rules worth keeping:
 | `src/components/SharePage.tsx` | Public `/s/<id>#k=...` reveal page (reveal-not-visit, password, curtain) |
 | `src/components/SecretsPage.tsx` | Standalone `/secrets` creator desk (enroll/session, create, list, receipts) |
 | `src/components/SecurityPage.tsx` | Public `/security/` page: trust model, stored/never-stored tables, audit commands, live `/api/health` card |
-| `functions/api/health.ts` | Public relay health probe: one `SELECT 1`, configuration presence only, 503 when D1 is down |
+| `functions/api/health.ts` | Public relay health probe: one `sqlite_master` schema check, configuration presence only, 503 when D1 or the `chains` table is missing |
 | `src/sw/sw.ts` | Service worker SOURCE — wake path (pull/merge/push, BroadcastChannel nudge); bundled to `dist/sw.js` |
 | `src/sw/notify-policy.ts` | Pure wake-notice cadence: required baseline, opt-in count, 10-minute update cooldown, accumulated count |
 | `src/ui/view-state.tsx` | `ViewStateProvider` / `useViewState` — the synced arrangement API |
@@ -688,7 +692,7 @@ Rules worth keeping:
 | `tests/secrets-smoke.ts` | Secrets end-to-end: GSEC1, image privacy wiring, claim/password/race, ledger, R2 orphan sweep, quotas, tiers, thread/message context (`bun run secrets:smoke`) |
 | `bin/gistory-sync.mjs` | Terminal handoff: `secrets open <url>` with password, output dir, JSON, base-url; exit codes 0/2/3/4 |
 | `test/secrets-cli.test.cjs` | Real CLI binary against a local relay; async spawn so the in-process server stays reachable |
-| `packs/public/sync-relay-shapes/` | Crashtest pack: 13 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by `packstruct@1.1.0` (EXACT pin — `packstruct lint packs --deep`, the family lane) |
+| `packs/public/sync-relay-shapes/` | Crashtest pack: 14 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by `packstruct@1.1.0` (EXACT pin — `packstruct lint packs --deep`, the family lane) |
 | `packs/public/secrets-shapes/` | Crashtest pack: 11 one-time-secret attacks (visit-vs-reveal, replay/race, wrong/malformed key check, foreign status/revoke, unauth/oversize create, sweep auth); all REFUSED, no accepted bounds |
 | `docs/one-time-secrets.md` | User guide: reveal-not-visit, GSEC1, free/Pro caps, thread context, CLI exit codes, relay metadata |
 | `crashtest.config.js` | Crashtest run root — native env.d1 FakeD1 plan + the pack's vocabulary, incl. the accepted-risk bounds (a bound gone false is a CI finding) |
@@ -707,8 +711,13 @@ Rules worth keeping:
 | `tsconfig.json` | App build/typecheck config — covers `src/` only |
 | `tsconfig.functions.json` | Strict typecheck for `functions/` (run by `bun run typecheck`) |
 | `wrangler.deploy.example.toml` | Template for the gitignored private config holding the real D1 id |
-| `README.md` | The **npm landing** for `gistory-sync` — pitch, install, quickstart, security one-breath, docs links. Setup content that used to live here was moved to `DEPLOY.md` (it ships in the tarball via `files`) |
-| `DEPLOY.md` | The full setup + operations runbook (was previously split with the README): local dev, first-deploy checklist, bindings/VAPID with rationale, migrations + GitHub Actions path, maintenance tables, edge rate-limit rule + graceful fallback, troubleshooting, config-files table |
+| `README.md` | The **npm landing** for `gistory-sync` — pitch, install, quickstart, trust center, security one-breath, audit commands, docs links. Setup content lives in `DEPLOY.md` |
+| `DEPLOY.md` | The full setup + operations runbook: local dev, first-deploy checklist, trust-surface verification, bindings/VAPID with rationale, migrations + GitHub Actions path, maintenance tables, edge rate-limit rule + graceful fallback, security disclosure, troubleshooting, config-files table. Ships in the npm tarball via `files` |
+| `SECURITY.md` | Vulnerability-disclosure policy: private GitHub advisories, supported versions, scope, safe harbor, no bounty. Ships in the npm tarball via `files` |
+| `LEGAL.md` | Plain-language licensing overview. `LICENSE` (MIT) is operative; the overview covers copyright, the project name, security caveats, and export compliance without adding restrictions |
+| `public/.well-known/security.txt` | Machine-readable security contact (`Contact`, `Expires`, `Canonical`, `Policy`); Vite copies it to the served root |
+| `docs/security.md` | Docs-site security/audit hub; links the public trust center, policy, and self-host path |
+| `labs/README.md` | Labs index: which files are live canon, which are historical receipts, and which are generated |
 | `CHANGELOG.md` | Keep-a-Changelog format; every release bumps `package.json` + appends a section in the SAME commit (the tag release reads the version from package.json, not the changelog) |
 | `scripts/build-og.mjs` | Regenerates the OG cards (`npm run build:og`): `docs/og-image.png`, `public/og-image.png` (ssr.config ogImage), `horcrux/handoff/prestruct-og-image.png` (handoff for dhaupin/prestruct#31 — their og:image is an SVG, which the big crawlers refuse) |
 
@@ -722,11 +731,11 @@ Rules worth keeping:
 
 ## Testing Notes
 
-- **Typecheck: `bun run typecheck`.** Two passes, deliberately: `tsc -b` for `src/`, then `tsc -p tsconfig.functions.json` for the Pages Functions. `functions/` is **not** in the root `include`. The app has always run `strict: false`, and under `strict: false` `strictNullChecks` is off, which means discriminated unions (`{ ok: true } | { ok: false }`) can no longer be narrowed on their discriminant. `guards.ts` narrows on exactly that, so compiling the server in the root config would demand `as` casts all over it and throw away the very checking this is for. The relay is five routes plus two shared modules where a type error is a 500 for every user, so it gets the stricter pass instead of the looser one. If you add a guard helper that returns a discriminated union, it will typecheck in `tsconfig.functions.json` and *fail* in the root config — that asymmetry is intended.
+- **Typecheck: `bun run typecheck`.** Three passes, deliberately: `tsc -b` for `src/`, then `tsc -p tsconfig.functions.json` for the Pages Functions, then `tsc -p tsconfig.test.json` for the test suite. `functions/` is **not** in the root `include`. The app has always run `strict: false`, and under `strict: false` `strictNullChecks` is off, which means discriminated unions (`{ ok: true } | { ok: false }`) can no longer be narrowed on their discriminant. `guards.ts` narrows on exactly that, so compiling the server in the root config would demand `as` casts all over it and throw away the very checking this is for. The relay is the sync routes plus the one-time-secret, passkey, and health surfaces, where a type error is a 500 for every user, so it gets the stricter pass instead of the looser one. If you add a guard helper that returns a discriminated union, it will typecheck in `tsconfig.functions.json` and *fail* in the root config — that asymmetry is intended.
 - **TypeScript 5.9's typed arrays.** `Uint8Array` is generic over its backing buffer, so a helper annotated `Uint8Array` widens to `Uint8Array<ArrayBufferLike>`; WebCrypto's `BufferSource` accepts only `ArrayBuffer`-backed views. Copy at the crypto boundary (`new Uint8Array(bytes)`) rather than casting, and keep the code compiling on both 5.6 and 5.9. TypeScript 7 is blocked until `typescript-eslint` peers on it (Dependabot ignores the major).
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
 - **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); three `react-refresh` warnings on `view-state.tsx` are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on push and PR. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on pushes to `main`/`staging` and on PRs. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
 - Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §8g/§9 also pin the sync teardown and agent-identity guards textually, because `App.tsx` has no unit test. §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
 - Passkey smoke test: `bun run passkey:smoke` (synthetic P-256 credentials, CBOR attestation, DER signatures, and the real passkey/enroll routes on SQLite).
@@ -765,18 +774,20 @@ If that disagrees with the file on disk, restart the managed preview; a plain `?
 
 `/security/` is the public trust surface: the stored-versus-never-stored tables, relay properties, the audit commands, and the fork path are static so they prerender and survive with JavaScript off. Its only live element is a browser-side `GET /api/health`.
 
-`functions/api/health.ts` is deliberately outside the `/sync` guard table. It must answer while D1 is down, so it cannot depend on the throttle table; it runs one `SELECT 1`, names only configuration presence (R2, Turnstile, VAPID), and never reads chain ids, device rows, prompts, or secret values. A missing or failing `GISTRY_DB` answers `503` with the failing check named. The page distinguishes checking, healthy, degraded, and unreachable, and a static fork or Vite preview shows unreachable without breaking the audit content.
+`functions/api/health.ts` is deliberately outside the `/sync` guard table. It must answer while D1 is down, so it cannot depend on the throttle table; it runs one `sqlite_master` probe for the `chains` table, names only configuration presence (R2, Turnstile, VAPID), and never reads chain ids, device rows, prompts, or secret values. A missing or failing `GISTRY_DB`, or a database without the schema, answers `503` with the failing check named. The page distinguishes checking, healthy, degraded, and unreachable, and a static fork or Vite preview shows unreachable without breaking the audit content.
 
-`tests/sync-smoke.ts` section 17 pins the endpoint; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable render states; `scripts/ui-audit.mjs` includes `/security/`; and `test/seo-trailing-slash.test.cjs` requires `/security/` in the sitemap and every internal link. If you add a route to the public nav, update the nav count and labels in `tests/ui/mobile-nav.mjs`.
+The trust surface is linked from the README, DEPLOY, docs index/security page, the app nav/footer, Settings sync setup, the one-time-secrets desk, and the share page. `SECURITY.md` and `public/.well-known/security.txt` carry the private-report path. The terms and privacy pages name the same stored/never-stored boundary and link `/security/`. Keep those crosslinks when changing the page.
+
+`tests/sync-smoke.ts` section 17 pins the endpoint; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable render states plus the private-report link; `scripts/ui-audit.mjs` includes `/security/`; `scripts/dist-probe.mjs` serves `/security/` and `/.well-known/security.txt`; `test/security-policy.test.cjs` pins the policy and required root links; and `test/seo-trailing-slash.test.cjs` requires `/security/` in the sitemap and every internal link. If you add a route to the public nav, update the nav count and labels in `tests/ui/mobile-nav.mjs`.
 
 ## Releasing gistory-sync
 
 The package version is the release: `package.json` version + a `CHANGELOG.md` section (Keep a Changelog) ride in the SAME commit, then `npm version patch|minor|major && git push --follow-tags` fires both tag workflows. Rules worth keeping:
 
 - **The manual bootstrap is one-time and already the model.** npm Trusted Publishing (OIDC) cannot create a brand-new package, so 0.9.0's first `npm publish` runs from a dev machine after the full gate; then the Trusted Publisher entry (repo dhaupin/gistory, workflow publish.yml) takes over. Never publish from `main`.
-- **One workflow, three jobs.** `publish.yml` is the whole ladder. `publish` gates on 0.x refusal + tag==version, then `npm ci` + `npm publish --provenance` (the `prepublishOnly` battery — typecheck + lint + `build:lib` + `release:verify` — rides automatically; a red battery cannot mint a tarball). `release` extracts the GH release body from the changelog's own `[version]` section (`scripts/release-notes.cjs`, refuses an empty section) and cuts the release from the tag (idempotent), then attaches the served tarball (`npm pack gistory-sync@<version>`) so the GH release and npm serve the same bytes. `verify` re-asserts the truth AFTER the cut (`scripts/verify-release.cjs`): the served tarball's sha512 matches the registry integrity, provenance is present, the full pack ladder runs on the served tarball, the release object targets the tag's commit with zero source-tarball drift, and the release asset's sha512 equals the registry integrity. The pack ladder also runs offline on every push (`test/release-verify.test.cjs`, wired into `release:verify`).
+- **One workflow, three jobs.** `publish.yml` is the whole ladder. `publish` gates on 0.x refusal + tag==version, then `npm ci` + `npm publish --provenance` (the `prepublishOnly` battery — typecheck + lint + `lint:pins` + `lint:packs` + `build:lib` + `npm test`, which includes `release:verify` — rides automatically; a red battery cannot mint a tarball). `release` extracts the GH release body from the changelog's own `[version]` section (`scripts/release-notes.cjs`, refuses an empty section) and cuts the release from the tag (idempotent), then attaches the served tarball (`npm pack gistory-sync@<version>`) so the GH release and npm serve the same bytes. `verify` re-asserts the truth AFTER the cut (`scripts/verify-release.cjs`): the served tarball's sha512 matches the registry integrity, provenance is present, the full pack ladder runs on the served tarball, the release object targets the tag's commit with zero source-tarball drift, and the release asset's sha512 equals the registry integrity. The pack ladder also runs offline inside `release:verify` and the local `npm test` spine (`test/release-verify.test.cjs`); it is not a network step.
 - **House rule stays:** synced fields keep old payloads mergeable — optional-field additions must merge so devices on older package versions stay in one chain (see CHANGELOG preamble + `src/index.ts` header).
-- **README is the package landing.** Consumer-facing docs live on the docs site; repo setup lives in `DEPLOY.md`. Anything npm-consumer-visible (exports, engines, security one-breath) belongs in README; anything contribution-visible (battery, runbooks, mechanics) belongs in `AGENTS.md`/`DEPLOY.md`.
+- **README is the package landing.** Consumer-facing docs live on the docs site; repo setup lives in `DEPLOY.md`; disclosure lives in `SECURITY.md`. Anything npm-consumer-visible (exports, engines, security one-breath, audit commands) belongs in README; anything contribution-visible (battery, runbooks, mechanics) belongs in `AGENTS.md`/`DEPLOY.md`. `DEPLOY.md` and `SECURITY.md` ride the tarball so a self-hoster has them without cloning.
 
 ## Future Improvements
 

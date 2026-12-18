@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /why
 layout: default
 title: Why Gistory
-nav_order: 11
+nav_order: 13
 ---
 
 # Why Gistory
@@ -20,6 +20,6 @@ A prompt with placeholders is a template, and a template should fill in. Without
 
 ## Sync should not cost your privacy
 
-The obvious fix, a hosted prompt library, asks you to hand your prompts to someone else's server. Gistory keeps them in your browser instead, and when you want them on more than one device it replicates ciphertext the relay cannot read: no account, no plaintext, no third party holding the text you think in.
+The obvious fix, a hosted prompt library, asks you to hand your prompts to someone else's server. Gistory keeps them in your browser instead, and when you want them on more than one device it replicates ciphertext the relay cannot read: no email account, no plaintext, no third party holding the text you think in.
 
 Next: [what Gistory is](/gistory/what) and [about the project](/gistory/about).

@@ -1,10 +1,10 @@
 ---
-version: '1.1'
+version: '1.1.1'
 permalink: /discussions/announcing-v1.1.1/
 layout: default
 title: Announcing gistory v1.1.1
 comments: false
-nav_order: 20
+nav_order: 21
 ---
 
 # Announcing gistory v1.1.1

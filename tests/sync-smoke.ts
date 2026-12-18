@@ -4124,6 +4124,19 @@ try { await agentAttB.getAttachment('att_smoke_s1', 63) }
 catch (err) { sizeRefused = err instanceof SyncError && String(err.message).includes('do not match') }
 check('ciphertext that disagrees with the synced size claim is named-refused', sizeRefused)
 
+// 3b. A member can store a valid envelope whose payload is not the expected
+//     { v, raw: string } shape. The agent must name that refusal, not throw a
+//     bare TypeError out of base64 decoding.
+const attKey = await deriveKey(PASS, CHAIN_ATT)
+const badEnvelope = await encryptPayload({ v: 1, raw: 42 }, attKey)
+sqlite.query(
+  'INSERT INTO attachments (chain_id, att_id, device_id, data, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+).run(CHAIN_ATT, 'att_bad_shape', agentAttA.getDeviceId(), badEnvelope, badEnvelope.length, Date.now())
+let shapeRefused = false
+try { await agentAttB.getAttachment('att_bad_shape', 0) }
+catch (err) { shapeRefused = err instanceof SyncError && err.status === 422 && String(err.message).includes('unexpected shape') }
+check('an attachment envelope without string bytes is named-refused', shapeRefused)
+
 // 4. The wrong key gets nothing readable: the relay is blind, so only
 //    passphrase+chainId decrypts. The refusal is NAMED, not a stack.
 const agentAttC = new SyncAgent({ passphrase: 'an entirely different phrase', deviceName: 'Att C', chainId: CHAIN_ATT })
@@ -4143,8 +4156,8 @@ check('an unknown attachment id is an honest 404', unknown404)
 // 6. Idempotent re-upload: same id, same bytes, one row (no duplicated garbage).
 await agentAttA.putAttachment('att_smoke_s1', pixels)
 const attCount = sqlite.query(
-  'SELECT COUNT(*) AS c FROM attachments WHERE chain_id = ?',
-).get(CHAIN_ATT) as { c: number }
+  'SELECT COUNT(*) AS c FROM attachments WHERE chain_id = ? AND att_id = ?',
+).get(CHAIN_ATT, 'att_smoke_s1') as { c: number }
 check('a retried PUT replaces in place (idempotent, one row per id)', attCount.c === 1)
 
 // 7. Hostile shapes refused on the wire, before any guard bucket is written:

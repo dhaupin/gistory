@@ -6,13 +6,13 @@
 
 Gistory is free, local-first, and self-hostable. The relay currently has per-request and daily byte budgets, but no complete quota system:
 
-- there is no total active storage cap for attachments or secrets;
+- there is no total active storage cap for sync attachments; secrets have free/pro caps now, but sync and attachments do not share that entitlement yet;
 - there is no total row cap per chain or subject;
 - per-message image count and image size are client-side limits;
 - sync frequency is controlled by client QoS, not by an entitlement;
 - a malicious actor can rotate identities and accumulate data over time.
 
-Secrets (one-time shares) make the gap urgent because they add large, anonymous-adjacent uploads. The first release needs server-enforced free limits. A paid tier can then relax those limits and fund the relay.
+Secrets (one-time shares) made the gap urgent because they add large, anonymous-adjacent uploads. The first secrets slice now enforces free/pro caps and a daily ledger; the remaining work is bringing sync attachments into the same entitlement contract and adding billing.
 
 This is a separate scope from `prd-secrets.md`. The user's instruction is to finish the Secrets features first, then settle tiers.
 

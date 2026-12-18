@@ -1,5 +1,7 @@
 # The struct-family ecosystem (draft stone 2026-10-25)
 
+> **Historical snapshot (2026-10-25).** This maps the struct-family legs at the time the staging mounts were being separated. The current runbook is `DEPLOY.md`; current product canon is `labs/prd-gistory.md`.
+
 Three legs share one spine. Each replaces a class of manual test people have scattered in their repos with a deterministic artifact, an append-only ledger, an explicit adopt path, and a CI gate on drift. This file is the map; individual receipts stay in each repo's own brain.
 
 ## The legs
@@ -38,7 +40,7 @@ Text is the cheaper diff so it gates first - `eye-text-leg` in eyestruct's pack 
 
 - **gistory now owns `.eyes/`**: manifest pin (`local-chrome@154.0.8037.57` + resvg), two committed baselines (home lander dark 77934B, settings dark 55881B), two ledger rows (ratified:false, canon stays CI-cut), gate green. First receipt from the adoption itself: dark and light at the same viewport capture BYTE-IDENTICAL frames - the lander is theme-invariant today, and a future real light theme will trip `diff` against exactly these baselines. The framework gate's EYES-MEM leg is no longer a skip: it fails CI on unexplained drift, family crashledger semantics.
 - **poststruct ships `eyes-reference`** (`packs/public/eyes-reference` + `scripts/run-packs.mjs`, `npm run packs|packs:adopt`): the og:image pixel-reference pack. Every social image a baked page declares must be REAL pixels - file exists, magic bytes parse (PNG/JPEG/SVG), PNG IHDR and JPEG SOF-walk dimensions agree with declared og:image:width/height, size plausible; SVG refs route through the EYES-leg eyestruct raster gate (the interop direction). Remote https refs verify deterministically through an armed LOCAL twin perm; absent twin stays a docketed BOUNDED, never a fake pass. First run on gistory: the production og-image.png verified 1200x630 / 127506B through `public/og-image.png`.
-- **CI**: `.github/workflows/ci.yml` now runs the framework gate right after the prestruct prerender (the baked pages exist by then), next to the crashtest campaign - the full family cascade gates every push. A missing optional resvg in a clean CI checkout is a NAMED capability skip, not red.
+- **CI**: `.github/workflows/ci.yml` now runs the framework gate right after the prestruct prerender (the baked pages exist by then), next to the crashtest campaign - the full family cascade gates every gated push. A missing optional resvg in a clean CI checkout is a NAMED capability skip, not red.
 
 ## The conformance lanes (2026-10-25, later still)
 

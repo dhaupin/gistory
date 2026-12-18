@@ -1,5 +1,7 @@
 # packstruct SPEC v1 → v1.1 — an extension proposal (2026-10-26)
 
+> **Historical proposal (2026-10-26).** This records the case for the additive v1.1 extension. It is not the current packstruct spec; use the pinned package and `npm run lint:packs`.
+
 Drafted by gistory, the ecosystem's integration host, after the Part-2 conformance pass landed in the family. The governing rule is already in the spec preamble ("code first, spec formalizes after; nothing schema-changing is hidden on the engine side"): every row below cites ENGINE receipts — things at least one host loader already does — rather than inventing future requirements. Nothing here moves schemaVersion: this is the additive-first patch the spec's own versioning section promises (section 6), so the frozen v1 field table stays untouched.
 
 Basis: `poststruct-staging/node_modules/packstruct/spec/SPEC.md` (packstruct 1.0.0), the three-fold engine truth the extension work rode out of: crashtest's loader (the reference engine), then poststruct's `scripts/run-packs.mjs` and eyestruct's `scripts/run-packs.cjs`, which went 1/8 → 8/8 honored to reach the same grammar from two very different engines (the receipts live in `labs/ecosystem.md`, "The conformance lanes" section).

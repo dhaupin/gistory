@@ -46,8 +46,8 @@ export default function WhyPage() {
           The obvious fix, a hosted prompt library, asks you to hand your prompts
           to someone else's server. Gistory keeps them in your browser instead, and
           when you want them on more than one device it replicates ciphertext the
-          relay cannot read: no account, no plaintext, no third party holding the
-          text you think in.
+          relay cannot read: no email account, no plaintext, no third party
+          holding the text you think in.
         </p>
 
         <p>

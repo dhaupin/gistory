@@ -154,7 +154,7 @@ export default function HomeBoard({
     const items: ActionItem[] = []
     if (onTogglePin) {
       items.push({
-        label: thread.pinned ? 'Unpin' : 'Pin to top',
+        label: thread.pinned ? 'Unpin' : 'Pin',
         icon: thread.pinned ? <PinOff size={14} /> : <Pin size={14} />,
         onClick: () => onTogglePin(thread.id),
       })
@@ -175,7 +175,7 @@ export default function HomeBoard({
     const items: ActionItem[] = []
     if (onTogglePinProject) {
       items.push({
-        label: project.pinned ? 'Unpin' : 'Pin to top',
+        label: project.pinned ? 'Unpin' : 'Pin',
         icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />,
         onClick: () => onTogglePinProject(project.id),
       })

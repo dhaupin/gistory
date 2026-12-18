@@ -108,7 +108,7 @@ export default function ProjectsBoard({
                 <ActionMenu
                   label={`Actions for ${project.name}`}
                   items={[{
-                    label: project.pinned ? 'Unpin' : 'Pin to top',
+                    label: project.pinned ? 'Unpin' : 'Pin',
                     icon: project.pinned ? <PinOff size={14} /> : <Pin size={14} />,
                     onClick: () => onTogglePin(project.id),
                   }]}

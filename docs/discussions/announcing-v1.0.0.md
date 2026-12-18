@@ -4,7 +4,7 @@ permalink: /discussions/announcing-v1.0.0/
 layout: default
 title: "Announcing gistory v1.0.0"
 comments: false
-nav_order: 22
+nav_order: 23
 ---
 
 # gistory 1.0.0

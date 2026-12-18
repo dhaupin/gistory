@@ -3,7 +3,7 @@ version: '1.0'
 permalink: /playbooks
 layout: default
 title: Playbooks
-nav_order: 9
+nav_order: 10
 ---
 
 # Playbooks
@@ -42,3 +42,15 @@ Receipts:
 - EYES-ART raster-gates every committed renderable (the horcrux stones, `public/favicon.svg`) via the eyestruct npm pin - loads-vs-renders are separate gates, and only the second is sight.
 - EYES-MEM walks `labs/.eyes/`: 0 unexplained drift, every row explained.
 - skips are NAMED, never fake passes; the exit contract is 0 green / 1 failed / 2 setup.
+
+## 4. Verify the public trust surface
+
+    curl -fsS https://gistory.creadev.org/api/health
+    curl -fsS https://gistory.creadev.org/.well-known/security.txt
+    npm run test:ui -- security-page   # if the local preview is up
+
+Receipts:
+
+- `/api/health` is one unauthenticated schema check; it names the relay and D1 checks and returns `503` with the failing check when D1 or the schema is missing. It never returns chain ids, prompts, or secret values.
+- `/security/` is prerendered and works without JavaScript; the live card is the only browser-side element. `tests/ui/security-page.mjs` pins healthy, degraded, and unreachable states, and `scripts/dist-probe.mjs` serves the page and `security.txt`.
+- [`SECURITY.md`](https://github.com/dhaupin/gistory/blob/main/SECURITY.md) is the private report path. No third-party audit is claimed; the page names the battery and its limits.

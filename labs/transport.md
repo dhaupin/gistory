@@ -1,5 +1,7 @@
 # Transport - what survives the lane at which size (house guide, 2026-10-26)
 
+> **Historical house guide (2026-10-26).** The byte-carry ladder and token laws below describe the ferry era. Current release mechanics live in `AGENTS.md` and `DEPLOY.md`.
+
 Every receipt below is one of tonight's commits in dhaupin/gistory, with the blob id that proves the carry was byte-exact. The law it feeds: a carry is only valid if its landed blob hashes equal to the disk bytes it was produced from, checked BEFORE anything dispatches against it. A carry that skips that gate does not exist.
 
 ## The size ladder

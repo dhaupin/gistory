@@ -1,6 +1,6 @@
 # PRD - Gistory Secrets (self-destructing shares)
 
-**Status:** Phases 0–2 shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, synced registry, QR, free/pro entitlement, payload sweep, thread/message attach, richer receipts, terminal CLI, crashtest pack, R2 orphan sweep, and the append-only daily usage ledger. Remaining: billing (Phase 3) and the parked native wrapper. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws).
+**Status:** Phases 0–2 shipped 2026-12-14 — API, GSEC1 client, reveal page, creator desk, synced registry, QR, free/pro entitlement, payload sweep, thread/message attach, richer receipts, terminal CLI, crashtest pack, R2 orphan sweep, and the append-only daily usage ledger. Remaining: billing (Phase 3) and the parked native wrapper. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md` (product canon), `labs/prd-sync.md` (relay/wake), `labs/prd-tiers.md` (entitlements and paid limits), `AGENTS.md` (relay laws). **Trust surface:** the public `/security/` page, `docs/security.md`, and `SECURITY.md` state the stored/never-stored boundary and the private-report path.
 
 ## 1. One-line pitch
 
@@ -80,7 +80,7 @@ A claim lease makes retries safe:
 - the client sends a random `claimId` with the claim;
 - the same `claimId` may re-read the payload for 60 seconds (a dropped response is not a lost secret);
 - a different `claimId` gets `410` immediately;
-- after 60 seconds the payload object is deleted and only the claim metadata remains.
+- after 60 seconds the payload object becomes eligible for deletion by maintenance, and the claim receipt remains.
 
 The reveal page shows "This secret is gone" as soon as the claim succeeds.
 
@@ -142,7 +142,7 @@ A secret can be:
 
 The creator's registry records `threadId`, `messageId` (optional), and a label. The thread view shows an "Open secrets" section and per-message badges. The global Secrets list shows the thread/message context and links back. Clicking a secret in the thread opens the list filtered to that thread; clicking the context in the list navigates to the thread/message.
 
-A secret is a snapshot. Editing the source message does not change it. Deleting the source message or thread does not silently revoke the secret; the delete confirmation offers "Revoke attached secrets" as an explicit choice. A secret can outlive its source, and the registry says so.
+A secret is a snapshot. Editing the source message does not change it. Deleting the source message or thread does not silently revoke the secret; the delete confirmation should offer "Revoke attached secrets" as an explicit choice. That choice is not implemented yet: the secret currently stays active with no prompt (tracked in `labs/TASKS.md`). A secret can outlive its source, and the registry says so.
 
 ## 7. Content model
 
@@ -292,7 +292,7 @@ The key endpoint is a metadata read, not a reveal. It returns no payload and doe
 | Malicious shared content | Text rendered as text; image allowlist; no SVG/HTML; CSP |
 | Recipient screenshots | Best-effort curtain and watermark; not a guarantee |
 | Orphaned R2 object | Maintenance sweep compares D1 and R2; lease cleanup |
-| Metadata leak | Thread/message/label stay client-side; server stores only opaque ids and claim metadata |
+| Metadata leak | Thread/message/label stay client-side; the relay sees opaque ids, ciphertext, the wrapped key, and the operational/claim metadata listed in the security table |
 
 ### 8.5 Limits of deletion
 
@@ -366,7 +366,7 @@ X-Gistry-Password: 0 | 1
 
 The server measures the actual ciphertext length; it never trusts a client-declared size. `withBreaker` checks `Content-Length` before the body is buffered, and the handler checks the real length after reading.
 
-`GET /api/health` is the one public relay probe outside this surface. It reads no secret rows: it runs one `SELECT 1` and reports D1 status plus configuration presence. The public `/security/` page links the one-time-secret stored/never-stored shape to that live probe.
+`GET /api/health` is the one public relay probe outside this surface. It reads no secret rows: it runs one `sqlite_master` schema check and reports D1 status plus configuration presence. The public `/security/` page links the one-time-secret stored/never-stored shape to that live probe.
 
 The password endpoint body is:
 
@@ -806,12 +806,12 @@ No phase ships a release tag by itself; the version cut follows the normal relea
 ## 16. Open questions
 
 1. Final free/pro limits and pricing (`prd-tiers.md`).
-2. Claim metadata retention: 30 days? Should the creator be able to delete a record immediately?
-3. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? The draft prompts and leaves it independent.
+2. Claim metadata retention: resolved — 30 days by maintenance, and the creator can delete a record immediately from the desk.
+3. Does deleting a source message/thread auto-revoke, prompt, or leave the secret independent? Resolved for behavior: it leaves the secret independent. The source-delete revoke prompt is still a follow-up (see `labs/TASKS.md`).
 4. Is "unlimited" TTL available on free, or pro-only? Resolved for the hosted desk: neither. The UI offers finite TTLs only; the relay API retains null for self-hosted/CLI.
-5. Image compression target and max dimensions; is 4 MiB per image enough for the intended screenshots/photos?
-6. R2 in all deployments, or a D1 fallback for text-only self-hosting?
-7. CLI command name and whether it ships in `gistory-sync` or a separate package.
+5. Image compression target and max dimensions; is 4 MiB per image enough for the intended screenshots/photos? Resolved for the shipped client: max side 4096, JPEG/WebP quality 0.92, PNG re-encoded, GIF passed through unchanged, then the plan per-image cap applies.
+6. R2 in all deployments, or a D1 fallback for text-only self-hosting? Resolved: R2 when bound, inline base64 in D1 otherwise.
+7. CLI command name and whether it ships in `gistory-sync` or a separate package. Resolved: `gistory-sync secrets` ships in the package.
 8. Native wrapper: parked (`prd-native.md`); revisit only if the app/site takes off.
 
 ## 17. Glossary

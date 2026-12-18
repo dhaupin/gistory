@@ -1,5 +1,7 @@
 # Tar move: staging mounts → the standalone repos (plan, 2026-10-26)
 
+> **Historical plan (2026-10-26).** The staging mounts have graduated and are gone from this repo. This is the move-day record, not a current runbook.
+
 The staging host trees ride their own changes and tar over into the standalone repos dhaupin owns. That move is manual (a dhaupin-side push with real git machinery) — this file is the receipts laneway for it: the inventory, the injected changes, the sequencing, and what gistory keeps after each repo leaves. Nothing here runs Until the batteries confirm the tar arrives clean on GitHub's side. Until then the mount trees are the single source of truth and gistory's lanes keep riding them.
 
 The pairing at a glance:

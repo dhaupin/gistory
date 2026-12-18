@@ -31,7 +31,7 @@ function messageFor(error: SecretsError): string {
   if (error.status === 404) return 'This secret does not exist.'
   if (error.status === 403) return 'The link key or password is wrong.'
   if (error.status === 429) return 'Too many attempts. Wait a moment and try again.'
-  if (error.status >= 500) return 'The server could not return this secret. Try again shortly.'
+  if (error.status >= 500) return 'The relay could not return this secret. Try again shortly.'
   return error.message || 'Could not reveal this secret.'
 }
 
@@ -54,7 +54,7 @@ function imageObjectUrls(images: SecretImage[]): string[] {
       return URL.createObjectURL(new Blob([part], { type: image.mime }))
     } catch {
       // A refused object URL must not turn a successful reveal into an error:
-      // the secret is already claimed and gone from the relay.
+      // the secret is already claimed and cannot be fetched again.
       return ''
     }
   })
@@ -228,7 +228,8 @@ export default function SharePage() {
       revealedRef.current = true
       setStatus('revealed')
       setNeedsPassword(false)
-      // The URL key is no longer useful: the payload is gone from the relay.
+      // The URL key is no longer useful: the claim consumed the link (the
+      // relay keeps the bytes only for the retry lease).
       // Best effort: a sandboxed frame can refuse replaceState, and that must
       // not turn a successful reveal into an error that hides the content.
       try {
@@ -319,8 +320,8 @@ export default function SharePage() {
               <Lock size={28} aria-hidden="true" />
               <h1>A secret was shared with you</h1>
               <p>
-                Opening it <strong>destroys it on the server</strong>. There is no second chance, so
-                copy what you need after it appears.
+                Opening this page does not use it up. Pressing <strong>Reveal once</strong>
+                destroys it on the relay, so copy what you need after it appears.
               </p>
             </div>
 
@@ -409,7 +410,7 @@ export default function SharePage() {
           >
             <div className="share-destroyed">
               <Check size={16} aria-hidden="true" />
-              <span>Revealed. This secret is now destroyed on the server.</span>
+              <span>Revealed. This secret is now destroyed on the relay.</span>
             </div>
             <p className="share-watermark">
               Secret {parts?.id.slice(0, 8)} · revealed{' '}
@@ -473,6 +474,10 @@ export default function SharePage() {
 
       <footer className="share-footer">
         <a href="/privacy/">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/security/">Security</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms/">Terms</a>
         <span aria-hidden="true">·</span>
         <a href="/">Gistory</a>
       </footer>

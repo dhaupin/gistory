@@ -194,6 +194,13 @@ function GeneralSettings({
         same prompt reads the same wall-clock time on every device. Syncs with
         the rest of your data.
       </p>
+
+      <h3>Trust</h3>
+      <p className="setting-desc">
+        Gistory is open source. Read the <a href="/security/">security model, live status, and audit commands</a>,
+        the <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>,
+        or the <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">source</a>.
+      </p>
     </div>
   )
 }
@@ -295,7 +302,9 @@ function SyncSettings(props: SettingsProps) {
         <div className="sync-setup">
           <p className="setting-desc">
             Sync uses one passphrase plus a pairing code. The passphrase never leaves
-            your devices. The server only stores encrypted data.
+            your devices. The relay stores ciphertext, not your passphrase or
+            readable prompts. Read the{' '}
+            <a href="/security/">security model and audit commands</a>.
           </p>
 
           <div
@@ -536,8 +545,8 @@ function BackgroundSyncRow(props: { chainId: string; deviceId: string }) {
       <div className="bg-sync-text">
         <h3>Background sync</h3>
         <p className="setting-desc">
-          Receive other devices' changes within seconds, even when no tab is open.
-          Uses web push. Chrome requires one quiet notice while no tab is open;
+          Receive other devices' changes within seconds, even when no tab is visible.
+          Uses web push. Chrome requires one quiet notice while no tab is visible;
           it is cleared when you open the app.
         </p>
       </div>

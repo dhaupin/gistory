@@ -21,7 +21,7 @@ export default function WhatPage() {
           Gistory is a browser-based tool for writing, organizing, and reusing text
           prompts. It runs entirely on your device: your library lives in your
           browser, and optional sync moves it between your own devices as
-          ciphertext. No account is required to use any of it.
+          ciphertext. No email or profile account is required to use any of it.
         </p>
 
         <h2>The library</h2>
@@ -59,16 +59,17 @@ export default function WhatPage() {
         <p>
           Text and images can leave the library as a one-time link. The URL key
           stays in the fragment; the relay stores the wrapped file key, a
-          SHA-256 key check, ciphertext, and claim receipt metadata. Reveal burns the payload, and the
-          creator can add a password, set an expiry, or revoke it. The{' '}
+          SHA-256 key check, ciphertext, and claim receipt metadata. Reveal burns
+          the payload after a short retry lease, and the creator can add a password, set an expiry, or
+          revoke it. The{' '}
           <a href="https://docs.creadev.org/gistory/one-time-secrets">guide</a>{' '}
           covers the container, caps, and terminal handoff.
         </p>
 
         <h2>What it is not</h2>
         <p>
-          Not a hosted service that holds your text, and not an analytics product.
-          There are no accounts, no tracking, and no third party in the loop when
+          Not a hosted service that can read your text, and not an analytics product.
+          There is no email account, no tracking, and no third party in the loop when
           you copy a prompt.
         </p>
 

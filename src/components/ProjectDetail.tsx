@@ -137,7 +137,7 @@ export default function ProjectDetail({
               <ActionMenu
                 label={`Actions for ${thread.name}`}
                 items={[{
-                  label: thread.pinned ? 'Unpin' : 'Pin to top',
+                  label: thread.pinned ? 'Unpin' : 'Pin',
                   icon: thread.pinned ? <PinOff size={14} /> : <Pin size={14} />,
                   onClick: () => onTogglePin(thread.id),
                 }]}

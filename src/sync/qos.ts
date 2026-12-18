@@ -19,10 +19,12 @@
 //                that each carry a snapshot nobody needs.
 //
 //   Back off   — on 429/503 the server says how long to wait in `Retry-After`.
-//                Honour it. On any other failure, back off exponentially. The
-//                crucial detail is that a push is **never** dropped on failure:
-//                `SyncQos` keeps the pending flag set, so the retry always
-//                carries the newest state.
+//                Honour it. On any other transient or unknown failure, back off
+//                exponentially and keep the pending flag set, so the retry
+//                always carries the newest state. A terminal 4xx (write auth,
+//                payload too large) stops the automatic loop instead: the same
+//                bytes cannot succeed, but local state still holds the change
+//                and the next edit schedules a fresh push.
 //
 // Pure where it can be: the backoff maths is exported on its own and takes its
 // inputs as arguments, so `sync:smoke` can assert the curve without waiting on
@@ -149,9 +151,10 @@ export interface SyncQosOptions {
  * scheduler's whole job is to survive across renders and a hook that rebuilt on
  * every render would cancel the timer it is meant to own.
  *
- * The invariant that matters, and the one the tests pin: **`onPush` is never
- * called concurrently, and a failed push is always retried.** Everything else is
- * a QoS nicety on top of those two.
+ * The invariants that matter, and the ones the tests pin: **`onPush` is never
+ * called concurrently, and a retryable failure is never dropped.** A terminal
+ * 4xx stops the automatic loop without losing the local change. Everything else
+ * is a QoS nicety on top of those two.
  */
 export class SyncQos {
   private timer: unknown = null

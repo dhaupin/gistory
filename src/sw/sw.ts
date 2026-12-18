@@ -171,8 +171,8 @@ function newMessageCount(before: SyncData, after: SyncData): number {
  * that is gone Chrome shows its own generic notification, which users read as
  * spam. So every closed-tab wake keeps ONE quiet notice visible (`count = 0`
  * means the baseline notice). The opt-in badge only updates that notice with a
- * message count, at most once per cooldown; skipped counts accumulate so the
- * next update is honest. The permission was required at subscribe time, but
+ * message count, at most once per cooldown; counts refused by the cooldown
+ * accumulate so the next update is honest. The permission was required at subscribe time, but
  * check it anyway (it can be revoked from OS settings), and never throw: a
  * broken badge is pacing, not data.
  */

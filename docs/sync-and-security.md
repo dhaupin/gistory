@@ -27,9 +27,9 @@ The sync relay is a small set of Cloudflare Pages Functions over a D1 database, 
 
 Three facts worth knowing:
 
-- **A chain needs a write secret, not only an id.** Reading a chain only ever took the passphrase; *writing* to one needs the random secret minted by whatever device created the chain. It travels in the pairing token (`GS1-…`), and the relay only ever sees its SHA-256 hash.
+- **A chain needs a write secret, not only an id.** Reading ciphertext only ever took the passphrase; *writing* and the device roster need the random secret minted by whatever device created the chain. It travels in the pairing token (`GS1-…`); write requests carry it, and the relay stores only its SHA-256 hash.
 - **Deletes are tombstones.** A deletion carries `deletedAt` timestamps that merge by max across devices; a newer edit can resurrect a deleted item, and a confirmed delete wins place against stale copies.
-- **Conflict resolution is timestamp-based.** Two devices editing the same item resolve by newest edited time. Equal timestamps break on a hash of the record's content, so every device reaches the same answer without knowing which one sent it. Clock skew between your devices shifts which edit wins; it never loses data outright.
+- **Conflict resolution is timestamp-based.** Two devices editing the same item resolve by newest edited time. Equal timestamps break on a hash of the record's content, so every device reaches the same answer without knowing which one sent it. Clock skew between your devices shifts which edit wins; the merge keeps one version, so the losing edit is replaced rather than combined.
 
 ## What the relay defends against
 
@@ -49,38 +49,38 @@ The app is local-first: reads and writes happen on-device, and sync is best-effo
 
 ## Background sync (web push, optional per device)
 
-Where the browser supports it (Android Chrome/Brave; iOS needs an installed PWA, so it stays on catch-up), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on every push on the chain wakes all *other* subscribed devices - even with no tab open - with a **silent** ping. Background sync needs the chain write secret. Pairing tokens always carry one; a device restored without a secret is asked to pair again rather than registering a wake target it could never use.
+Where the browser supports it (Android Chrome/Brave; on iOS, Web Push requires an installed Home Screen web app, so it stays on catch-up unless one is installed), Settings → Sync gains a **Background sync** toggle. With the relay's `VAPID_*` environment configured, turning it on registers the browser's own push subscription with the relay (`POST /sync/subscribe`), and from then on each push on the chain attempts to wake all *other* subscribed devices - even with no visible tab - with a **silent** ping, subject to the per-chain fan budget below. Background sync needs the chain write secret. Pairing tokens always carry one; a device restored without a secret is asked to pair again rather than registering a wake target it could never use.
 
 ```
 A pushes ──▶ relay stores blob ──▶ VAPID-signed aes128gcm wake (RFC 8291,
                                     payload {chainId, n} - opaque, no data)
                                         ──▶ OS wakes /sw.js
 sw: pull → decrypt → merge (shared IndexedDB)
-    → BroadcastChannel-nudge any open tab → push merged state
+    → BroadcastChannel-nudge any open tab → push merged state only if it changed
 ```
 
-Rules that keep it safe and cheap: the wake never touches the push that spawned it (all failures swallowed), a per-chain fan budget skips rather than queues (the catch-up pull is what guarantees convergence), a 404/410 prunes the dead target on sight, and every successful wake stamps `last_seen` - the daily maintenance sweep drops targets nothing has confirmed alive in 30 days, while each app open re-posts the stored target so a well device self-heals from its own subscription. Turning sync off removes this device's wake target before its chain keys are cleared, so a device with no passphrase is not woken, and it cancels the in-flight pull/push for the chain being left.
+Rules that keep it safe and cheap: the wake never touches the push that spawned it (all failures swallowed), a per-chain fan budget (120 wakes/min) skips rather than queues (the catch-up pull is what guarantees convergence), the worker pushes only when the merge changed content (so an unchanged snapshot cannot bounce between closed tabs), a 404/410 prunes the dead target on sight, and every successful wake stamps `last_seen` - the daily maintenance sweep drops targets nothing has confirmed alive in 30 days, while each app open re-posts the stored target so a well device self-heals from its own subscription. Turning sync off removes this device's wake target before its chain keys are cleared, so a device with no passphrase is not woken, and it cancels the in-flight pull/push for the chain being left.
 
 When an app page is open, the worker does not merge in parallel: it nudges that page and stops, so there is one writer per store. The live-app check covers both `#/` routes and the path-routed `/secrets` desk; a share page or the lander is not a sync writer and does not suppress the worker path.
 
-Correctness never depends on the ping: it is pacing, not truth. Watermarks make sync converge regardless; devices that never subscribe (or anyone on iOS) keep the exact same behavior as before.
+Correctness never depends on the ping: it is pacing, not truth. Watermarks make sync converge regardless; devices that never subscribe (including iOS without an installed PWA) keep the exact same behavior as before.
 
-**Optional “N new messages” notice.** The push itself is silent, but Chrome's `userVisibleOnly` enforcement requires a visible notification while no tab is open; without one, Chrome spends a small silent-push budget and then shows its own generic notification. The worker therefore keeps one quiet baseline notice while no app tab is open and clears it when you open the app (or turn background sync off). The opt-in Settings row adds the message count - “Gistory · 3 new messages” - and updates that one notice at most every 10 minutes; counts from skipped wakes accumulate for the next update (nothing moves on the wire; the count is computed in the worker from the snapshot diff, so the relay still never learns anything about content). Tapping it focuses or opens the app. An open tab never shows one - the wake is redirected there instead.
+**Optional “N new messages” notice.** The push itself is silent, but Chrome's `userVisibleOnly` enforcement requires a visible notification while no tab for the origin is visible; without one, Chrome spends a small silent-push budget and then shows its own generic notification. The worker therefore keeps one quiet baseline notice while no tab for the origin is visible and clears it when the app becomes visible (or you turn background sync off). The opt-in Settings row adds the message count - “Gistory · 3 new messages” - and updates that one notice at most every 10 minutes; counts from notice updates skipped by the cooldown accumulate for the next update (nothing moves on the wire; the count is computed in the worker from the snapshot diff, so the relay still never learns anything about content). Tapping it focuses or opens the app. A visible app tab never shows one; a hidden app tab still owns the wake but keeps the quiet notice until it is visible again.
 
 **Observability.** Wake outcomes appear in `npx wrangler pages deployment tail`: every `pruned` / `failed` / budget-`skip` outcome always logs (with the push service hostname only - endpoints carry a subscription token). A wake only ever targets an allowed push-service host: the endpoint's host must match the relay's allow-list (`fcm.googleapis.com`, autopush, `*.push.apple.com`, `*.notify.windows.com`) at subscribe time and again before every fetch, so even an authenticated subscribe cannot aim the relay's egress at an arbitrary host; a round summary logs when a `DEBUG_WAKE=1` variable is added to the Pages project.
 
 ## Audit it yourself
 
-The public [Security, audits, and status](https://gistory.creadev.org/security/) page carries the same trust model in one place, plus a live `/api/health` probe. The claims are not badge-only: every one is backed by a command that runs locally.
+The public [Security, audits, and status](https://gistory.creadev.org/security/) page carries the same trust model in one place, plus a live `/api/health` probe. The docs site has a [Security & audits](/gistory/security) hub, and [`SECURITY.md`](https://github.com/dhaupin/gistory/blob/main/SECURITY.md) is the private disclosure path. The relay properties are not badge-only: each one names the source or test that backs it.
 
 ```bash
 npm ci
 npm run typecheck && npm run lint && npm test
-npm run sync:smoke && npm run secrets:smoke && npm run crashtest:run
+npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke && npm run crashtest:run
 npm run build && npm run probe:dist
 ```
 
-`/api/health` is deliberately public and cheap: one `SELECT 1` against D1, with no chain ids, user rows, or secret values in the response. It reports whether D1 answers and whether R2, Turnstile, and VAPID are configured; a missing or failing D1 answers `503` with the failing check named. A fork serves its own health response from the same route, so the status card reflects that deployment rather than the hosted one.
+`/api/health` is deliberately public and cheap: one `sqlite_master` schema check against D1, with no chain ids, user rows, or secret values in the response. It reports whether D1 and the `chains` table answer and whether R2, Turnstile, and VAPID are configured; a missing or failing D1, or a database without the schema, answers `503` with the failing check named. A fork serves its own health response from the same route, so the status card reflects that deployment rather than the hosted one. The machine-readable contact is `/.well-known/security.txt`.
 
 ## One-time secrets
 

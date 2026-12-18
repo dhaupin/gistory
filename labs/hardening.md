@@ -90,7 +90,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 4031 backend ops across 765 in-process requests from 77 attacks
+- total: 3906 backend ops across 765 in-process requests from 77 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -147,20 +147,20 @@
   - session/logout-invalidates: 0 ops / 0 requests
   - state/enumeration-oracle: 0 ops / 0 requests
   - state/id-collision-alias: 0 ops / 0 requests
-  - sync-relay-shapes/takeover-by-own-secret: 48 ops / 3 requests
-  - sync-relay-shapes/create-race-second-writer: 75 ops / 4 requests
-  - sync-relay-shapes/secret-format-variants: 52 ops / 5 requests
-  - sync-relay-shapes/existence-oracle: 40 ops / 3 requests
-  - sync-relay-shapes/member-rename-nuisance: 35 ops / 2 requests
-  - sync-relay-shapes/spoofed-device-write: 35 ops / 2 requests
-  - sync-relay-shapes/status-nonmember-read: 35 ops / 2 requests
-  - sync-relay-shapes/chain-rows-farm: 529 ops / 25 requests
-  - sync-relay-shapes/phantom-device-rows: 100 ops / 6 requests
-  - sync-relay-shapes/waf-body-shapes: 26 ops / 5 requests
-  - sync-relay-shapes/parser-query-shapes: 71 ops / 5 requests
-  - sync-relay-shapes/watermark-pin: 64 ops / 3 requests
-  - sync-relay-shapes/subscribe-egress-allowlist: 47 ops / 4 requests
-  - sync-relay-shapes/guard-header-hygiene: 369 ops / 21 requests
+  - sync-relay-shapes/takeover-by-own-secret: 45 ops / 3 requests
+  - sync-relay-shapes/create-race-second-writer: 72 ops / 4 requests
+  - sync-relay-shapes/secret-format-variants: 50 ops / 5 requests
+  - sync-relay-shapes/existence-oracle: 37 ops / 3 requests
+  - sync-relay-shapes/member-rename-nuisance: 32 ops / 2 requests
+  - sync-relay-shapes/spoofed-device-write: 33 ops / 2 requests
+  - sync-relay-shapes/status-nonmember-read: 33 ops / 2 requests
+  - sync-relay-shapes/chain-rows-farm: 479 ops / 25 requests
+  - sync-relay-shapes/phantom-device-rows: 93 ops / 6 requests
+  - sync-relay-shapes/waf-body-shapes: 24 ops / 5 requests
+  - sync-relay-shapes/parser-query-shapes: 67 ops / 5 requests
+  - sync-relay-shapes/watermark-pin: 62 ops / 3 requests
+  - sync-relay-shapes/subscribe-egress-allowlist: 45 ops / 4 requests
+  - sync-relay-shapes/guard-header-hygiene: 329 ops / 21 requests
   - taxonomy/abuse-not-5xx: 10 ops / 10 requests
   - taxonomy/errors-stay-impersonal: 10 ops / 10 requests
   - upload/filename-traversal-family: 0 ops / 0 requests

@@ -634,7 +634,15 @@ export class SyncAgent {
     } catch {
       throw new SyncError('Attachment bytes could not be decrypted', 422)
     }
-    const decoded = base642buf(envelope.raw)
+    if (!envelope || typeof envelope.raw !== 'string') {
+      throw new SyncError('Attachment bytes have an unexpected shape', 422)
+    }
+    let decoded: Uint8Array
+    try {
+      decoded = base642buf(envelope.raw)
+    } catch {
+      throw new SyncError('Attachment bytes have an unexpected shape', 422)
+    }
     if (size > 0 && decoded.byteLength !== size) {
       throw new SyncError('Attachment bytes do not match the synced metadata', 422)
     }

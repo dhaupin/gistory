@@ -158,7 +158,7 @@ function HealthPanel() {
 const STORAGE_ROWS = [
   {
     surface: 'Prompt sync',
-    stored: 'AES-GCM ciphertext blobs, chain id, device id and name, sequence numbers, timestamps, payload sizes, and a SHA-256 write-secret digest.',
+    stored: 'AES-GCM ciphertext blobs, chain id, device id and name, sequence numbers, timestamps, ciphertext sizes, and a SHA-256 write-secret digest.',
     never: 'Passphrase, derived key, prompt text, or any plaintext.',
   },
   {
@@ -169,12 +169,17 @@ const STORAGE_ROWS = [
   {
     surface: 'This browser',
     stored: 'Your library in IndexedDB, device identity, sync watermark, local secret registry, the passphrase needed to re-derive the sync key, and the chain write secret, so sync can resume after a reload.',
-    never: 'The relay never receives the local library, passphrase, write secret, or derived key.',
+    never: 'The relay never stores the local library, passphrase, or derived key. Write requests carry the chain write secret, but the relay stores only its SHA-256 digest.',
   },
   {
     surface: 'Cloudflare edge',
     stored: 'TLS termination and standard request metadata (IP address, user agent, path) while serving Pages, D1, and optional R2.',
     never: 'Gistory adds no analytics, profiling cookies, advertising pixels, or font CDNs.',
+  },
+  {
+    surface: 'jsDelivr (lander only)',
+    stored: 'The public lander requests Prism CSS and JavaScript to highlight the sample prompt. jsDelivr receives the standard request metadata for those static assets.',
+    never: 'No prompt, chain, secret, account, or analytics payload. The app shell, sync, and one-time-secret surfaces do not load the CDN.',
   },
 ]
 
@@ -185,7 +190,7 @@ const RELAY_ROWS = [
     proof: 'functions/sync/push.ts, src/sync/agent.ts, and sync:smoke',
   },
   {
-    property: 'Write auth, not just an id',
+    property: 'Write auth, not an id alone',
     meaning: 'A chain id is public by design (it is the PBKDF2 salt). Writing and joining the device roster need the chain write secret; the server stores only its SHA-256 hash and compares constant-time.',
     proof: 'functions/_shared/sync.ts and the crashtest relay pack',
   },
@@ -196,27 +201,28 @@ const RELAY_ROWS = [
   },
   {
     property: 'One-time means one successful reveal',
-    meaning: 'Opening a link does not burn it. A valid reveal claims the payload, deletes the stored bytes, and returns it once; a short lease keeps a dropped connection retryable without making the link reusable.',
+    meaning: 'Opening a link does not burn it. A valid reveal claims the payload, returns it once, and schedules the stored bytes for deletion after a short retry lease; that lease keeps a dropped connection retryable without making the link reusable.',
     proof: 'functions/api/secrets/[id]/claim.ts and secrets:smoke',
   },
   {
     property: 'Local-first, relay-optional',
-    meaning: 'Every device holds the full library. Sync is best-effort on top; offline edits and throttled pushes are queued locally, never lost.',
+    meaning: 'Every device holds the full library. Sync is best-effort on top; offline edits and throttled pushes stay local and retry, so the change is not lost.',
     proof: 'src/sync/agent.ts, src/sync/qos.ts, and sync:smoke',
   },
 ]
 
 const AUDITS = [
   ['npm run typecheck', 'Three deliberate passes: app, strict Pages Functions, strict tests.'],
-  ['npm run lint', 'ESLint, English-only prose, docs consistency, version truth, and action pins.'],
+  ['npm run lint', 'ESLint, English-only prose, docs consistency, version truth, and memstruct conformance.'],
   ['npm test', 'The node:test spine for merge, registry, and release behavior.'],
   ['npm run sync:smoke', 'Real agent crypto, merge, and Pages Functions against in-memory SQLite.'],
   ['npm run secrets:smoke', 'Create/reveal, image privacy, passwords, claim races, revoke/delete, expiry, quotas, and both payload paths.'],
-  ['npm run crashtest:run', 'The adversarial relay pack and committed baseline; fails on a new exploit or a refused-to-exploited regression.'],
+  ['npm run passkey:smoke', 'Synthetic WebAuthn registration and assertion, ES256 and RS256, origin/RP/challenge/session checks, and account links.'],
+  ['npm run crashtest:run', 'The adversarial relay pack and committed baseline; fails on a new exploit or a regression from refused to exploited.'],
   ['npm run db:migrate:check && npm run db:maintain:check', 'Migration and retention SQL against a real SQLite fixture.'],
   ['npm run test:ui && npm run ui:audit', 'Real browser flows, both themes, desktop and phone, including accessibility and overflow.'],
   ['npm run build && npm run probe:dist', 'Prerender, sitemap, SEO audit, and the served artifact probe.'],
-  ['npm run lint:packs', 'The pack manifest and id census over the adversarial suite.'],
+  ['npm run lint:pins && npm run lint:packs', 'SHA-pinned actions plus the pack manifest and id census over the adversarial suite.'],
 ]
 
 export default function SecurityPage() {
@@ -243,8 +249,8 @@ export default function SecurityPage() {
         <ul>
           <li><strong>Prompts are encrypted before upload.</strong> AES-GCM with a key derived on-device from your passphrase and chain id; the passphrase and key never leave your devices.</li>
           <li><strong>The relay is blind by shape, not by policy.</strong> It receives ciphertext and routing metadata. It has no endpoint that decrypts, searches, or reconstructs content.</li>
-          <li><strong>One-time secrets stay one-time.</strong> The URL key rides in the fragment, the file key is stored wrapped, and a valid Reveal burns the payload.</li>
-          <li><strong>Nothing is required to trust the host.</strong> The app, relay, and engine are open source; a fork can run the same audit battery against its own deployment.</li>
+          <li><strong>One-time secrets stay one-time.</strong> The URL key rides in the fragment, the file key is stored wrapped, and a valid Reveal burns the payload after a short retry lease.</li>
+          <li><strong>Trust does not rest on a badge.</strong> The app, relay, and engine are open source; a fork can run the same audit battery against its own deployment.</li>
         </ul>
 
         <h2>What is stored, and what is not</h2>
@@ -302,9 +308,10 @@ export default function SecurityPage() {
 
         <h2>The audit battery</h2>
         <p>
-          Run these from a fresh clone. CI runs the non-browser battery on every
-          push and pull request; the browser suites are local because they need a
-          Chromium download. No command below calls a private service.
+          Run these from a fresh clone. CI runs the relay, database, crashtest, and
+          production-build legs on pushes to `main`/`staging` and on pull requests; `npm test`,
+          `probe:dist`, and the browser suites are local gates (the Node spine
+          also runs before publish). No command below calls a private service.
         </p>
         <div className="security-table-wrap">
           <table className="security-table" aria-label="Audit commands and what they prove">
@@ -329,7 +336,7 @@ export default function SecurityPage() {
         <ol>
           <li><code>git clone https://github.com/dhaupin/gistory.git</code> and <code>npm ci</code>.</li>
           <li><code>npm run typecheck && npm run lint && npm test</code>.</li>
-          <li><code>npm run sync:smoke && npm run secrets:smoke && npm run crashtest:run</code>.</li>
+          <li><code>npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke && npm run crashtest:run</code>.</li>
           <li><code>npm run build && npm run probe:dist</code>.</li>
           <li>Deploy the fork, open <code>/api/health</code>, then reload this page. The status card reads your relay, not ours.</li>
         </ol>
@@ -342,11 +349,22 @@ export default function SecurityPage() {
           <a href="https://docs.creadev.org/gistory/ci" target="_blank" rel="noopener noreferrer">CI battery</a>.
         </p>
 
+        <h2>Report a vulnerability</h2>
+        <p>
+          Do not open a public issue for a security problem. Read{' '}
+          <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>{' '}
+          and report privately through{' '}
+          <a href="https://github.com/dhaupin/gistory/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Security Advisories</a>.
+          The machine-readable contact is <a href="/.well-known/security.txt">/.well-known/security.txt</a>.
+          Good-faith research is welcome; the policy names the scope, the safe-harbor
+          terms, and the fact that there is no bug bounty.
+        </p>
+
         <h2>What this page does not claim</h2>
         <ul>
           <li>This is not a third-party security audit. It is a description of the shipped design and the repository's own battery.</li>
-          <li>The browser app is code served by this origin. A malicious operator could serve different JavaScript; the mitigations are open source, a reproducible build, and self-hosting.</li>
-          <li>Metadata is visible: chain and device ids, timestamps, payload sizes, and one-time-secret claim IP, country, and user agent.</li>
+          <li>The browser app is code served by this origin. A malicious operator could serve different JavaScript; the mitigations are open source, a documented build, and self-hosting.</li>
+          <li>Metadata is visible: chain and device ids, timestamps, ciphertext sizes, and one-time-secret claim IP, country, and user agent.</li>
           <li>A compromised device, browser extension, or unlocked screen sees plaintext. Encryption protects data at rest and in transit, not a compromised endpoint.</li>
           <li>There is no passphrase reset. A lost passphrase means the synced data cannot be decrypted by anyone, including us.</li>
         </ul>

@@ -22,7 +22,6 @@ import {
   clientIp,
   registerDevice,
   serverSeq,
-  setChainPushHash,
 } from '../_shared/sync'
 import { POLICIES, breakerRecord, guardRoute, inspectBody, scopedSubject, withBreaker } from '../_shared/guards'
 
@@ -66,18 +65,19 @@ export const onRequestPost = withBreaker(async (db, context) => {
   // dropped on purpose: first-come-wins claiming was a real takeover window.
   // A chain can now only ever come into existence secured, so the check runs
   // BEFORE the row is created and a refused handshake leaves nothing behind.
-  if (isNew && !isValidWriteSecret(secret)) {
-    return errorResponse('Creating a chain requires a write secret', 400)
-  }
-
-  await ensureChain(db, chainId)
-
   if (isNew) {
-    const installed = await setChainPushHash(db, chainId, await hashWriteSecret(secret))
-    // Two devices can race to create the same id. The UPDATE only lands while
-    // the hash is NULL, so the loser must not proceed with a secret the chain
-    // never accepted (every later push would be a confusing 401).
-    if (!installed) {
+    if (!isValidWriteSecret(secret)) {
+      return errorResponse('Creating a chain requires a write secret', 400)
+    }
+
+    // The secret hash rides the INSERT that creates the row, so the chain is
+    // never observable in an unsecured half-created state. Two devices can race
+    // to create the same id; the loser must not proceed with a secret the chain
+    // never accepted (every later push would be a confusing 401), but a race
+    // where both present the SAME secret is harmless and may proceed.
+    const secretHash = await hashWriteSecret(secret)
+    const created = await ensureChain(db, chainId, secretHash)
+    if (!created && (await getChainPushHash(db, chainId)) !== secretHash) {
       return errorResponse('This chain was just created by another device — use its pairing code', 409)
     }
   }

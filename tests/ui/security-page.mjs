@@ -79,6 +79,20 @@ export default async function run({ check, eq, baseUrl, browser }) {
       'the page links to the source repository',
       (await page.$('a[href="https://github.com/dhaupin/gistory"]')) !== null,
     )
+    check(
+      'the page links the security policy and private report path',
+      (await page.$('a[href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md"]')) !== null &&
+        (await page.$('a[href="https://github.com/dhaupin/gistory/security/advisories/new"]')) !== null,
+    )
+    check(
+      'the page links the machine-readable security contact',
+      (await page.$('a[href="/.well-known/security.txt"]')) !== null,
+    )
+    check(
+      'the page discloses the lander CDN and the no-third-party-audit limit',
+      (await page.$eval('.legal-body', el => el.textContent || '')).includes('jsDelivr') &&
+        (await page.$eval('.legal-body', el => el.textContent || '')).includes('not a third-party security audit'),
+    )
     const overflow = await page.evaluate(() => ({
       scrollW: document.documentElement.scrollWidth,
       clientW: document.documentElement.clientWidth,

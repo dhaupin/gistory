@@ -9,18 +9,22 @@ nav_order: 4
 # One-time secrets
 
 A one-time secret is a link that works once. You write text, attach images, and
-send the link. The recipient opens it, the payload decrypts in their browser,
-and the relay burns the stored bytes. A second open gets a plain “already
-revealed” page.
+send the link. The recipient opens it and presses **Reveal**; the payload
+decrypts in their browser and the relay burns the stored bytes. A second open
+gets a plain “already revealed” page.
 
-## No account, no password to the relay
+The technical boundary is summarized on the public [security, audits, and status](https://gistory.creadev.org/security/) page and the docs [Security & audits](/gistory/security) hub. Report a vulnerability privately through [`SECURITY.md`](https://github.com/dhaupin/gistory/blob/main/SECURITY.md); do not open a public issue.
+
+## No email account, no password to the relay
 
 The creator desk identifies with a passkey, or with your sync chain's write
 secret when sync is enabled. Registering a passkey asks your browser or platform
 authenticator for a user gesture and user verification (biometric or device
-PIN); the relay stores only the credential's public key. Later visits sign a
-fresh one-time challenge, so a leaked session token cannot be replayed and a
-known device id cannot enroll as you. A browser without passkey support can
+PIN); the relay stores the credential's public key and the metadata needed to
+verify it, never the private key. Later visits sign a fresh one-time challenge,
+so a captured assertion cannot be replayed and a known device id cannot
+enroll as you. A session token is a short-lived single-use bearer credential (five minutes);
+treat it like a password. A browser without passkey support can
 still use one-time secrets through a sync chain, whose write secret already
 proves membership.
 
@@ -54,7 +58,7 @@ destroy the secret before the intended person sees it.
 
 If the network dies mid-reveal, the client retries with the same claim id. A
 successful claim can be retried for a short lease, so a flaky connection does
-not turn a received secret into a lost one. After the lease, the bytes are gone.
+not turn a received secret into a lost one. After the lease, the maintenance sweep deletes the stored bytes.
 
 The reveal page shows the expiry time from the relay. If the secret expires
 while the page is open, the form switches to a gone message instead of offering
@@ -141,7 +145,8 @@ fragment key to the relay.
 ## What the relay stores
 
 - `id`, `wrapped_key`, `key_check` (SHA-256), `password_required`, size, status,
-  version, creator subject, timestamps
+  version, creator subject, timestamps, and the claim receipt (claim time, IP,
+  country, user agent)
 - the ciphertext, in R2 when `GISTRY_SECRETS` is bound, otherwise in D1 up to
   `D1_PAYLOAD_MAX_BYTES` (1,000,000 bytes)
 

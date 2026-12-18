@@ -171,10 +171,12 @@ jobs:
           test -f dist/security/index.html
           test -f dist/terms/index.html
           test -f dist/privacy/index.html
+          test -f dist/.well-known/security.txt
+          grep -q '^Contact: https://github.com/dhaupin/gistory/security/advisories/new$' dist/.well-known/security.txt
           test -f dist/sitemap.xml
           test -f dist/404.html
           grep -q 'data-server-rendered="true"' dist/index.html
-          echo "Prerendered pages verified."
+          echo "Prerendered pages and security.txt verified."
 
       # poststruct audits what the prestruct pipeline actually shipped: head,
       # site, links, i18n, a11y-lite, language, feeds, plus the docs

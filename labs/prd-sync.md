@@ -3,7 +3,7 @@
 Status: shipped (rollout steps 1–5 done; live receipts pending) · authored 2026-10-22 · owner: dhaupin Sibling docs: `src/sync/SPEC.md` (relay protocol), `functions/_shared/guards.ts` (policies this design must respect)
 
 > **Shipped as:** 1) IndexedDB migration (`src/sync/idb.ts`) · 2) SW registration
-> (`public/sw.js` → `dist/sw.js` via esbuild) · 3) `/sync/subscribe` + Settings
+> (`src/sw/sw.ts` → `dist/sw.js` via `scripts/build-sw.mjs`) · 3) `/sync/subscribe` + Settings
 > toggle (`src/sync/bg-sync.ts`) · 4) fan-out + SW wake (`e40fc29`) · 5)
 > wake-target sweep + docs (this pass). One deviation from the plan below:
 > repeated-failure counting was never built — a failed wake is treated like a
@@ -40,7 +40,7 @@ Device A pushes blob seq 354 ──▶ relay stores blob (unchanged today)
 ### 2.1 What is deliberately NOT here
 
 - No `manifest.json`, no install prompt, no application icons.
-- **No notification UI beyond the one quiet notice Chrome requires** while no tab is open. Chrome's `userVisibleOnly` enforcement spends a silent-push budget and then shows its own generic notification once it is exhausted, so the worker shows a `silent: true` baseline notice on the closed-tab path and clears it when an app page opens or background sync is turned off. The opt-in "show new-message counts" (shipped step 6) only updates that notice, at most once per 10 minutes, with skipped counts accumulated (`src/sw/notify-policy.ts`). The ping still carries only `{chainId, n}`; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). Nothing except the bearer shows on the wire.
+- **No notification UI beyond the one quiet notice Chrome requires** while no tab for the origin is visible. Chrome's `userVisibleOnly` enforcement spends a silent-push budget and then shows its own generic notification once it is exhausted, so the worker shows a `silent: true` baseline notice on the no-visible-tab path and clears it when the app becomes visible or background sync is turned off. The opt-in "show new-message counts" (shipped step 6) only updates that notice, at most once per 10 minutes, with counts refused by the cooldown accumulated (`src/sw/notify-policy.ts`). The ping still carries only `{chainId, n}`; the message count is computed in the worker from the post-merge snapshot diff (the relay is blind to chain data, so "how many messages was that" could never be derived there). Nothing except the bearer shows on the wire.
 - No third-party push service account. VAPID keys are generated locally (`web-push`-style ECDSA P-256 via Web Crypto, one `bun` script), stored as Cloudflare secrets. FCM/autopush are free, keyless delivery endpoints.
 
 ## 3. Architecture changes
@@ -64,16 +64,18 @@ Plan (`src/sync/idb.ts`, new module):
 - Every consumer of the merged state becomes async. App's bootstrap (`useState(() => ...)` today) becomes a hydration promise; render a loading sweep for the few ms it takes. This is the widest refactor of the PRD and gets its own commit + smoke coverage before anything push-shaped ships on top.
 - The pages and the SW **share** the same IndexedDB; React writes it already in the same places it saves localStorage today. No second copy.
 
-### 3.2 Service worker (`public/sw.js`)
+### 3.2 Service worker (`src/sw/sw.ts`)
 
+- The SOURCE is `src/sw/sw.ts`; `scripts/build-sw.mjs` bundles it to `dist/sw.js`. `public/sw.js` is the dev-time passive placeholder, never the production worker. The wake path imports the real agent, merge, and IndexedDB modules, so it cannot drift into a copied implementation.
 - Registered from `main.tsx` unconditionally (`if ('serviceWorker' in navigator)`), scope `/`. Cache strategy for the shell is **network-first with a bare bones offline fallback** — deliberately NOT an app-shell cache; the ask is push, not offline installability.
-- `push` handler: read the ping (chain id only), load the passphrase/watermark/chainId from IndexedDB, run the existing pull→merge→persist path (importing the compiled agent + merge modules), exit. No `showNotification` call. If anything fails (no passphrase yet, network down), the handler exits quietly; the next open/catch-up pull heals it. **The SW must never throw an unhandled event error** — Chrome would count failures against the subscription's health.
+- `push` handler: read the ping (chain id only). If an app page is open (`#/` routes, including the path-routed `/secrets` desk), BroadcastChannel-nudge it and stop; the page pulls, merges, and renders itself. Otherwise hydrate, pull→decrypt→merge→nudge, and push the merged snapshot **only when content actually changed** (`syncFingerprint` before vs after), because every envelope has a fresh `sentAt`. That guard is the echo-loop fix; without it two closed-tab workers pong full state at each other forever. If anything fails (no passphrase yet, network down), the handler exits quietly; the next open/catch-up pull heals it. **The SW must never throw an unhandled event error** — Chrome would count failures against the subscription's health.
+- Chrome's `userVisibleOnly` requirement means the no-visible-tab path keeps one quiet baseline notice while no tab for the origin is visible and clears it when the app becomes visible; the opt-in count updates that one notice at most every 10 minutes. A visible page is nudged instead and shows no notification; a hidden app page still owns the wake but keeps the quiet notice until it is visible again.
 - `PushEvent` freshness: if a second ping arrives during a sync, ignore it (the merge of everything-since-the-watermark makes extra pings free).
-- Deployment note: `public/` is copied verbatim to `dist/` by vite; the SW is a plain static file at `/sw.js`.
+- Deployment note: Vite copies `public/` verbatim, but `dist/sw.js` is build output from `src/sw/sw.ts`; edit the source, never the bundle.
 
 ### 3.3 Relay: subscription storage + fan-out
 
-**Schema (migrations/0005_push_fanout.sql):**
+**Schema (migrations/0005_push_subscriptions.sql):**
 
 ```sql
 CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -94,7 +96,7 @@ Endpoint as PK (not (chain,device)) is deliberate: it is the bearer key the push
 **Routes:**
 
 - `POST /sync/subscribe` — body `{ chainId, deviceId, writeSecret, endpoint, keys: { p256dh, auth } }`. Validated like every other id field (WAF + regexes). Upsert. **Requires the chain write secret** (same membership capability as handshake/push/attach): the chain id is public, so without it anyone could register an allowed push endpoint, receive silent wake metadata, and fill the 100-target cap. A missing or wrong secret is charged to the per-chain `write-fail` budget. Pairing tokens always carry the write secret; a device restored without one must pair again, so the toggle is never offered a token that could only read. Guarded: `handshake`-scope throttle per device+edge IP. **Egress rule (dhaupin/gistory#55):** `endpoint` must be an https URL on an allowed push-service host (`isAllowedPushEndpoint`: `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`). A bare "https URL" check let a secretless caller aim the relay's wake fan-out at an arbitrary host — an SSRF primitive. The host allow-list is enforced at subscribe time AND re-checked in `wakeOne` before every fetch, so a row written before the rule (or by a bug) is pruned, never dialed.
-- `DELETE /sync/subscribe` (POST `/sync/unsubscribe` for simplicity with our CORS setup) — body `{ chainId, deviceId, writeSecret, endpoint }` for unlinking.
+- `DELETE /sync/subscribe` — body `{ chainId, deviceId, writeSecret, endpoint }` for unlinking.
 - Existing routes unchanged in contract; only `push.ts` gains the fan-out call at the very end, after `appendBlob` succeeds and the throttle buckets have already been charged.
 
 **Fan-out rules (functions/_shared/push-fanout.ts):**
@@ -102,7 +104,7 @@ Endpoint as PK (not (chain,device)) is deliberate: it is the bearer key the push
 1. Only for pushes that SUCCEEDED. A rejected blob fans out to nobody.
 2. Send to every subscription on the chain EXCEPT the sender's device id.
 3. Payload: `{ chainId, n: <blobCount> }` encrypted (aes128gcm / RFC8291 with the pair p256dh+auth — required since FCM rejects 0-byte bodies) with padding (pad roughly to 24 bytes). Content is opaque by design.
-4. Budget: per chain, max 20.. fan per minute (below the existing `pushChain` 600/min budget; a ping storm otherwise mirrors the blob storm we already guard). Use the SAME rate_limits table with a new `fanout` scope. Overages are skipped silently — the in-page catch-up loop is the correctness net; the ping is an optimization, never a guarantee. This asymmetry is the central decision of this design: **push accelerates sync; watermarks guarantee it.**
+4. Budget: per chain, max 120 wakes per minute (below the existing `pushChain` 600/min budget; a ping storm otherwise mirrors the blob storm we already guard). Use the SAME rate_limits table with the `fanout-chain` scope. Overages are skipped silently — the in-page catch-up loop is the correctness net; the ping is an optimization, never a guarantee. This asymmetry is the central decision of this design: **push accelerates sync; watermarks guarantee it.**
 5. Response hygiene: FCM/autopush answer `410 Gone` when a subscription died (device uninstalled, new SW replacing the endpoint, OS revoked). On 404/410 the relay deletes the row. Failed rows (non-2xx or timed out) are LEFT in place on purpose — they cost one skipped slot at the next wake — and are aged out by the daily sweep instead: every successful wake stamps `last_seen` (push-fanout.ts), so a row the sweep finally removes is one that has received no confirmed wake in 30 days. The self-healing half is client-side: every app open re-posts the device's stored target (bg-sync `revalidateWakeTarget`, idempotent upsert), so a swept-but-alive device re-subscribes from its own browser subscription on next open — no permission prompt, no data lost.
 6. Fan-out is capped per chain (subscription table scan, at most 50 rows like `listDevices` does), and each ping is a single fetch — a chain of 8 devices costs 7 fetches at push time. Affordable.
 
@@ -126,7 +128,7 @@ New row, only visible where the capability exists (`'PushManager' in window && '
 Toggle ON flow:
 
 1. `Notification.requestPermission()`, started before the relay config probe so it stays inside the click's transient activation; awaiting the probe first is the unsolicited-prompt pattern Chrome may flag as notification spam. Deny → the row reports it and stays off. A data-only subscription from a denied permission page would technically pass on some browsers, but a denied permission also usually bars the wake itself — treat deny as off.
-2. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` — `userVisibleOnly: true` is REQUIRED by Chrome. It is not merely a capability flag: Chrome enforces it with a small silent-push budget and then shows its own generic notification, which is why the worker keeps one quiet notice on the closed-tab path.
+2. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` — `userVisibleOnly: true` is REQUIRED by Chrome. It is not merely a capability flag: Chrome enforces it with a small silent-push budget and then shows its own generic notification, which is why the worker keeps one quiet notice on the no-visible-tab path.
 3. POST the subscription to the relay under this chain + deviceId.
 4. Store endpoint locally; mark the toggle on.
 
@@ -142,16 +144,16 @@ Each phone needs this once. There is no fleet-wide admin surface — each device
 - **Subscription = bearer credential** for making a device wake and SPEND ITS BATTERY. Mitigations: per-chain fan budget (§3.3.4), 410 pruning, and the fact that knowing an endpoint does not reveal any content any more than knowing the chain id already does.
 - **VAPID keys are server-side only.** The PUBLIC key is fine in the client (it is public); the private JWK never ships to a device, never enters a broadcast body.
 - Stale-subscription GC: weekly maintenance job adds a `push_subscriptions` sweep — rows whose last_seen/failure state is ancient get dropped (same patterns as rate_limits pruning).
-- **Public health probe is not a data surface.** `GET /api/health` runs one `SELECT 1`, returns only route/D1 status and configuration presence (R2, Turnstile, VAPID), and reads no chain ids, device rows, prompts, or secret values. It is deliberately outside the `/sync` guard table because it must answer while D1 is down; edge rate limiting covers it with the same rule as `/sync/*`.
+- **Public health probe is not a data surface.** `GET /api/health` runs one `sqlite_master` schema check, returns only route/D1 status and configuration presence (R2, Turnstile, VAPID), and reads no chain ids, device rows, prompts, or secret values. It is deliberately outside the `/sync` guard table because it must answer while D1 is down; edge rate limiting covers it with the same rule as `/sync/*`.
 
 ## 6. Testing & verification plan
 
 - `tests/sync-smoke.ts`: new section — subscribe write-auth, upsert/move validation, the fanout budget, the 410-cleanup, and CRITICALLY the invariant that a push with fan-out DISABLED (no subscriptions present) is bit-for-bit today's behavior (relay must not break for unsubscribed chains).
-- `bun run db:migrate:check` for 0005; `db:maintain:check` gains the subscriptions rule.
+- `bun run db:migrate:check` for `0005_push_subscriptions.sql`; `db:maintain:check` gains the subscriptions rule.
 - Browser: `tests/ui/` gains a suite walking the toggle on/off on a dev server with a mocked `PushManager` (the harness has no real push service) to validate the UX paths.
 - Live probe (like `sync:live`): two-device chain where device B subscribes with a real endpoint — only possible in an environment where a push service answer is available; otherwise the FCM call is stubbed and the 410 path exercised directly.
 - Manual receipt on a real phone after deploy: message from device A appears on device B with NO tab open, logged in `labs/TASKS.md`.
-- Public trust surface: `tests/sync-smoke.ts` section 17 pins the health response and its no-secret shape; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable states; `scripts/ui-audit.mjs` audits `/security/` in both themes and viewports.
+- Public trust surface: `tests/sync-smoke.ts` section 17 pins the health response and its no-secret shape; `tests/ui/security-page.mjs` pins the healthy, degraded, and unreachable states plus the policy/security.txt links; `scripts/ui-audit.mjs` audits `/security/` in both themes and viewports; `scripts/dist-probe.mjs` serves `/security/` and `/.well-known/security.txt`; `test/security-policy.test.cjs` pins the crosslinks.
 
 ## 7. Rollout order (each step independently shippable)
 
@@ -166,7 +168,7 @@ Each phone needs this once. There is no fleet-wide admin surface — each device
 
 1. **Chrome wake cadence:** Google can throttle delivery under "site has been idle for weeks" heuristics. Accepted — watermark + catch-up make correctness independent of cadence; the ping is pacing, not truth.
 2. **Brave's shields** — Brave has historically proxied push endpoints to its own service under some shield settings, and each build can behave differently. Per-device verification on the fleet's actual Brave builds is required at rollout step 4 (their device names are 2021/2024 Stylus × Brave and Brave Beta). If one build misbehaves, the other devices still deliver and the misbehaving one falls back to catch-up-on-open.
-3. **Silent push on Android is budgeted, not free.** FCM delivers 0-visibility data pushes, but Chrome enforces `userVisibleOnly`: with no visible tab and no visible notification, each wake spends a silent-push budget, and when it runs out Chrome shows its own generic notification. The worker therefore keeps one quiet baseline notice on the closed-tab path; real-device receipts at step 4 should confirm that notice is visible and that Chrome's generic one no longer appears under heavy sync.
+3. **Silent push on Android is budgeted, not free.** FCM delivers 0-visibility data pushes, but Chrome enforces `userVisibleOnly`: with no visible tab and no visible notification, each wake spends a silent-push budget, and when it runs out Chrome shows its own generic notification. The worker therefore keeps one quiet baseline notice on the no-visible-tab path; real-device receipts at step 4 should confirm that notice is visible and that Chrome's generic one no longer appears under heavy sync.
 4. **Multi-tab wake:** a ping can wake the SW while a page is also open — the SW redirects to a live app page (hash `#/` or path `/secrets`) and stops rather than racing the page's QoS scheduler. The merge is LWW-idempotent, watermarks live in the shared IndexedDB and both paths read/write through the same stores, so even a missed redirect costs at most one redundant pull. A `BroadcastChannel` "sync happened" poke to open pages refreshes their UI after a SW merge.
 5. **IndexedDB quota/quota eviction** on Android low-storage: the merged state for this app is small (hundreds of KBs); `navigator.storage` persistence request is added at step 1 to keep Chrome from evicting the one store sync depends on.
 

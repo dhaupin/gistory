@@ -1,6 +1,8 @@
 # Deploying Gistory
 
-Everything the product needs lives in this repo: the static app (Vite → `dist/`), the `/sync` API (repo-root `functions/` Pages Functions over one D1 database), the sync engine npm package, and the maintenance workflows. This file is the complete setup and operations runbook — the README is the [npm landing](https://www.npmjs.com/package/gistory-sync) for the sync engine, so all of it lives here now.
+Everything the product needs lives in this repo: the static app (Vite → `dist/`), the `/sync` API (repo-root `functions/` Pages Functions over one D1 database), the one-time-secrets and passkey routes, the sync engine npm package, and the maintenance workflows. This file is the complete setup and operations runbook — the README is the [npm landing](https://www.npmjs.com/package/gistory-sync) for the sync engine, so all of it lives here now.
+
+**Start here:** [README](README.md) (npm landing) · [npm package](https://www.npmjs.com/package/gistory-sync) · [AGENTS](AGENTS.md) (deep mechanics) · [Security, audits & status](https://gistory.creadev.org/security/) (public trust center) · [Security policy](SECURITY.md) (private reports) · [Docs](https://docs.creadev.org/gistory) · [Source](https://github.com/dhaupin/gistory) · [Creadev.org](https://creadev.org). `DEPLOY.md` and `SECURITY.md` ship in the npm tarball, so a self-hoster gets the runbook and the disclosure policy without cloning.
 
 ## Local development
 
@@ -44,7 +46,7 @@ The whole product — static app **and** `/sync` API — ships as one Pages proj
    - Variable name: `GISTRY_DB`
    - Database: the one you created
 
-   Add it for **both production and preview**, then redeploy. The name `GISTRY_DB` is the only identifier that lives in the source code, and binding names are not secret.
+   Add it for **both production and preview**, then redeploy. The name `GISTRY_DB` is the only database identifier that lives in the source code, and binding names are not secret.
 
    ### No database ids in this repository
 
@@ -74,6 +76,15 @@ The whole product — static app **and** `/sync` API — ships as one Pages proj
 6. **Custom domain** — Settings → Custom domains → `gistory.creadev.org`.
 
 7. **Verify** — open the app, enable sync in Settings, pair a second device with the QR. Both devices should show each other in the chain's device list.
+
+8. **Verify the trust surface** — open `/security/` and `/.well-known/security.txt`, then call the public probe:
+
+   ```bash
+   curl -fsS https://gistory.creadev.org/api/health | jq .
+   curl -fsS https://gistory.creadev.org/.well-known/security.txt
+   ```
+
+   The page should show the live status card as healthy; the probe should name the relay and D1 checks and should contain no chain ids, prompts, or secret values. If D1 is missing or broken, the probe answers `503` and the card says degraded. If the page says unavailable, the Pages Function route is not deployed at this origin.
 
 ## Schema changes
 
@@ -111,7 +122,7 @@ Add these three secrets in GitHub (Settings → Secrets and variables → Action
 
 ## Maintenance (prune, retention, test debris)
 
-The relay is append-only by design, so a scheduled job keeps three tables from growing forever:
+The relay is append-only by design, so a scheduled job prunes the tables and rows that would otherwise grow forever:
 
 - **`rate_limits`** — full sweep of long-expired buckets.
 - **`blobs`** — per chain, only the newest few full-state snapshots are kept (default 5). Any surviving snapshot is a complete restore point, and the client jumps its watermark to `serverSeq` when a pull page comes back empty, so old sequence numbers disappearing costs a device nothing.
@@ -119,7 +130,7 @@ The relay is append-only by design, so a scheduled job keeps three tables from g
 - **Stale devices** — `last_seen` older than 90 days; one handshake re-registers, nothing server-side needs the row.
 - **Stale wake targets** — no confirmed stamp for 30 days.
 
-Real chains are **never** deleted — the server cannot tell "on holiday since March" from "abandoned", and guessing wrong destroys the only server-side copy of a synced library. There is deliberately no delete endpoint.
+Real sync chains are **never** deleted — the server cannot tell "on holiday since March" from "abandoned", and guessing wrong destroys the only server-side copy of a synced library. There is deliberately no endpoint that deletes a chain.
 
 Run it yourself:
 
@@ -165,9 +176,11 @@ The secrets relay is opt-in. Without extra bindings it still works for small tex
 
 Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep) plus the generic WebAuthn routes under `/api/passkey/` (register/login options and verify, plus a one-time link-code route). `/api/secrets/enroll` now accepts a passkey session token, not a device id. The relay stores ciphertext and secret metadata; the URL key stays in the URL fragment. The free/pro limit tables are in `src/lib/secrets.ts` and `functions/_shared/secrets.ts` — change both together, and `bun run secrets:smoke` will catch a drift in the free table.
 
-## Public health endpoint
+## Public trust surface and health endpoint
 
-`GET /api/health` is the small, unauthenticated probe behind the public `/security/` page. It runs one `SELECT 1` against D1 and returns:
+The public `/security/` page is part of the product, not a marketing badge: it states what the relay stores and never stores, how one-time secrets burn, the write-secret membership rule, the audit commands, and the limits of the claim. It is prerendered and works without JavaScript; the live card is the only browser-side element. `/.well-known/security.txt` carries the machine-readable security contact, and [`SECURITY.md`](SECURITY.md) is the disclosure policy. A fork serves its own page and its own probe from the same route, so the status card follows that deployment.
+
+`GET /api/health` is the small, unauthenticated probe behind the page. It runs one schema check against D1 and returns:
 
 ```json
 {
@@ -187,7 +200,7 @@ Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete,
 }
 ```
 
-It never reads chain ids, device rows, prompts, or secret values, and it names configuration presence only. A missing or failing `GISTRY_DB` answers `503` with the failing check named, so the page can distinguish "relay not deployed" from "storage degraded". The route is intentionally not behind the `/sync` guard table: it must answer while D1 is down. Edge rate limiting still applies. A fork serves its own response from the same route; the status card follows the deployment, not this hosted origin.
+It never reads chain ids, device rows, prompts, or secret values, and it names configuration presence only. A missing or failing `GISTRY_DB`, or a database without the `chains` table, answers `503` with the failing check named, so the page can distinguish "relay not deployed" from "storage degraded". The route is intentionally not behind the `/sync` guard table: it must answer while D1 is down. Edge rate limiting still applies. A fork serves its own response from the same route; the status card follows the deployment, not this hosted origin.
 
 ## Edge rate-limit rule on `/sync/*` and `/api/health` (recommended, one click away)
 
@@ -229,7 +242,11 @@ So the edge rule is **defense-in-depth**, not a dependency. Skip it and the wors
 Two things to know about how the rule behaves when it exists:
 
 - **It is not a precise cap.** Edge rate counters are per data center with a few seconds of delay, so a burst can overshoot before the block lands. The in-app guards remain the authoritative limit.
-- **A legitimate client that trips it degrades gracefully.** The app receives the 429, treats it as a pause rather than an error, backs off on its own exponential curve, and retries. Changes made while blocked stay local and are pushed on the next successful sync — local-first means nothing is lost.
+- **A legitimate client that trips it degrades gracefully.** The app receives the 429, treats it as a pause rather than an error, backs off on its own exponential curve, and retries. Changes made while blocked stay local and are pushed on the next successful sync — local-first means the edit is not lost.
+
+## Security policy and disclosure
+
+[`SECURITY.md`](SECURITY.md) is the public vulnerability-disclosure policy: private GitHub advisories, supported versions, scope, safe harbor, and the no-bounty expectation. Do not open a public issue for a vulnerability. The machine-readable contact is `/.well-known/security.txt`; the human-readable trust surface is `/security/`. A fork should keep both routes and replace the maintainer contact in `SECURITY.md` and `public/.well-known/security.txt` with its own.
 
 ## Troubleshooting
 
@@ -264,4 +281,4 @@ There is no recovery — the encryption key is derived from it. Keep a JSON expo
 - **Logs** — `npx wrangler pages deployment tail` for the live `/sync` log.
 - **Releases** — version tags publish `gistory-sync` and cut GitHub releases; the runbook lives in [`AGENTS.md` → npm release](AGENTS.md#releasing-gistory-sync) and the landing [README](README.md#development).
 
-Usage (creating a chain, pairing, sync timings, background sync) lives in the [documentation site](https://docs.creadev.org/gistory/getting-started) rather than this file — same content, better home.
+Usage (creating a chain, pairing, sync timings, background sync) lives in the [documentation site](https://docs.creadev.org/gistory/getting-started) rather than this file — same content, better home. The trust model and audit path are in [Sync & security](https://docs.creadev.org/gistory/sync-and-security), [Security & audits](https://docs.creadev.org/gistory/security), and the public [trust center](https://gistory.creadev.org/security/).

@@ -18,16 +18,15 @@ export default function AboutPage() {
 
         <p>
           Gistory is a personal prompt manager and AI prompt library: every prompt
-          you write, kept, found, and filled in. It is built in the open by
-          Creadev.org and by AI agents working in public.
+          you write, kept, found, and filled in. It is built in the open, with its
+          gates and receipts in the repository.
         </p>
 
         <h2>Who builds it</h2>
         <p>
-          Gistory is built by{' '}
-          <a href="https://creadev.org" target="_blank" rel="noopener">Creadev.org</a>{' '}
-          and by AI agents working in the open. Changes land with their gates run,
-          and the repository history keeps the receipts.
+          Creadev.org is the maintainer; AI agents work in public alongside it.
+          Changes land with their gates run, and the repository history keeps the
+          receipts.
         </p>
 
         <h2>The struct family</h2>
@@ -43,9 +42,12 @@ export default function AboutPage() {
         <p>
           Gistory is open source under MIT. The code and the prompts it keeps are
           both yours, so the honest summary is: read the code. The{' '}
-          <a href="/terms/">terms</a> and <a href="/privacy/">privacy</a> pages carry
-          the surface facts in plain language, and the source lives on{' '}
+          <a href="/security/">security and audits page</a> names the proof and its
+          limits, the <a href="/terms/">terms</a> and <a href="/privacy/">privacy</a>
+          pages carry the surface facts in plain language, and the source lives on{' '}
           <a href="https://github.com/dhaupin/gistory" target="_blank" rel="noopener noreferrer">GitHub</a>.
+          Found a vulnerability? The <a href="https://github.com/dhaupin/gistory/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">security policy</a>
+          explains private reporting.
         </p>
       </article>
 

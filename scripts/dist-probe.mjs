@@ -4,10 +4,10 @@
  * Serves dist/ in-process (mirroring Cloudflare Pages: per-route index.html,
  * 404.html for unmatched paths) and verifies what text checks cannot see:
  *
- *   1. /, /terms, /privacy return their own prerendered pages (200,
+ *   1. /, /security, /terms, /privacy return their own prerendered pages (200,
  *      data-server-rendered, expected titles)
  *   2. an unknown path returns 404.html with status 404, noindex, no JS bundle
- *   3. robots.txt and sitemap.xml are served
+ *   3. robots.txt, sitemap.xml, and /.well-known/security.txt are served
  *   4. the lander HYDRATES: React attaches to the server HTML (the
  *      data-server-rendered attribute is on #root), page interactive
  *   5. the "Open the app" CTA (href="#/") switches to the hash-routed app
@@ -75,7 +75,7 @@ const base = `http://127.0.0.1:${server.address().port}`
 const out = { base, http: {}, browser: {} }
 
 // ── 1–3: HTTP shape ─────────────────────────────────────────────────────────
-for (const p of ['/', '/terms', '/privacy', '/definitely-not-a-page', '/robots.txt', '/sitemap.xml']) {
+for (const p of ['/', '/security', '/terms', '/privacy', '/definitely-not-a-page', '/robots.txt', '/sitemap.xml', '/.well-known/security.txt']) {
   const res = await fetch(base + p)
   const body = await res.text()
   out.http[p] = {
@@ -138,6 +138,9 @@ await p2.close()
 
 out.browser.errors = errs
 out.assetMisses = assetMisses
+out.securityTxt = await fetch(base + '/.well-known/security.txt')
+  .then(async (res) => ({ status: res.status, body: await res.text() }))
+  .catch((err) => ({ status: 0, body: String(err) }))
 await browser.close()
 server.close()
 
@@ -146,6 +149,7 @@ console.log(JSON.stringify(out, null, 2))
 const hydrateErr = p2errs.some((e) => e.includes('#418') || e.includes('Minified React error'))
 const fail =
   out.http['/'].status !== 200 || !out.http['/'].dss ||
+  out.http['/security'].status !== 200 || !out.http['/security'].dss ||
   out.http['/terms'].status !== 200 || !out.http['/terms'].dss ||
   out.http['/privacy'].status !== 200 || !out.http['/privacy'].dss ||
   out.http['/definitely-not-a-page'].status !== 404 ||
@@ -154,6 +158,9 @@ const fail =
   !out.http['/definitely-not-a-page'].cta ||
   out.http['/robots.txt'].status !== 200 ||
   out.http['/sitemap.xml'].status !== 200 ||
+  out.http['/.well-known/security.txt'].status !== 200 ||
+  out.securityTxt.status !== 200 ||
+  !out.securityTxt.body.includes('Contact: https://github.com/dhaupin/gistory/security/advisories/new') ||
   out.browser.lander.rootChildren < 1 ||
   out.browser.lander.ctaFound !== true ||
   out.browser.ctaSwitch.clicked !== true ||

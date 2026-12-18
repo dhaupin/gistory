@@ -21,7 +21,9 @@
     "prompt-manager",
     "cloudflare-pages",
     "aes-gcm",
-    "multi-device"
+    "multi-device",
+    "security",
+    "open-source"
   ],
   "main": "dist/lib/index.mjs",
   "types": "dist/lib/index.d.ts",
@@ -38,7 +40,9 @@
     "packs/",
     "LICENSE",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "DEPLOY.md",
+    "SECURITY.md"
   ],
   "engines": {
     "node": ">=18"
@@ -111,7 +115,7 @@
     "db:maintain:local": "node scripts/db-maintain.mjs --local",
     "db:maintain:remote": "node scripts/db-maintain.mjs --remote",
     "db:maintain:check": "node scripts/db-maintain.mjs --check",
-    "prepublishOnly": "npm run typecheck && npm run lint && npm run lint:pins && npm run build:lib && npm test",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm run lint:pins && npm run lint:packs && npm run build:lib && npm test",
     "test": "node --test test/*.test.cjs",
     "release:verify": "node --test test/release-verify.test.cjs",
     "preview": "vite preview",

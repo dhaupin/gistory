@@ -449,7 +449,7 @@ export default function ThreadView({
     const items: ActionItem[] = []
     if (onTogglePin) {
       items.push({
-        label: thread.pinned ? 'Unpin' : 'Pin to top',
+        label: thread.pinned ? 'Unpin' : 'Pin',
         icon: thread.pinned ? <PinOff size={14} /> : <Pin size={14} />,
         onClick: () => onTogglePin(thread.id),
       })
