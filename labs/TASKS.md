@@ -12,6 +12,11 @@ Conventions
 
 ## Now
 
+**The fallback board keeps its navigation (2026-12-14, pass 23)**: found while pinning pass 22. No feature cuts.
+[x] **One HomeBoard prop list.** The `/` route and the unknown-route fallback each built their own `<HomeBoard>`; the fallback passed bare `setCurrentThreadId`, so after pass 22 it rendered a board whose thread links changed the selection without changing the route, and the thread never opened. Both branches now render one shared `homeBoard` element with the navigating handler.
+[x] **The path is pinned.** `tests/ui/flows.mjs` opens `#/not-a-route`, clicks the first thread link, and asserts the hash moves to `#/t…` and the thread view renders.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 576/576 across 22 suites (flows 45/45), `ui:audit` 152 states / 0 findings.
+
 **Unknown hashes fall back to the board (2026-12-14, pass 22)**: closed the other half of the route/selection split found in pass 20. No feature cuts.
 [x] **ThreadView renders only on a thread route.** `renderPage` keyed the thread view off `currentThreadId`, so an unknown hash (or a stale link) rendered whatever thread was selected before it, at the wrong URL. The branch now requires `route.params.threadId`; an unknown path falls through to the board.
 [x] **The fallback is pinned.** `tests/ui/flows.mjs` navigates to `#/not-a-route` after opening a thread and asserts the board renders with no thread title.

@@ -252,6 +252,17 @@ export default async function run({ check, baseUrl, browser }) {
     thread: !!document.querySelector('.thread-title'),
   }))
   check('an unknown hash falls back to the board', unknownRoute.board && !unknownRoute.thread, JSON.stringify(unknownRoute))
+  await page.click('.thread-link')
+  await settle(page, 500)
+  const openedFromUnknown = await page.evaluate(() => ({
+    hash: window.location.hash,
+    thread: !!document.querySelector('.thread-title'),
+  }))
+  check(
+    'selecting a thread from an unknown route opens it',
+    openedFromUnknown.thread && /^#\/t/.test(openedFromUnknown.hash),
+    JSON.stringify(openedFromUnknown),
+  )
   await page.evaluate(() => { window.location.hash = '#/' })
   await settle(page, 400)
 

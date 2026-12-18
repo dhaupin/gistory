@@ -1309,6 +1309,35 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   const getThreadsInProject = (pid: string) =>
     threads.filter(t => t.projectIds.includes(pid) && t.metadata?.status !== 'archived')
 
+  // Both the home route and the unknown-route fallback render this board.
+  // Keep one prop list: duplicating it is how the fallback lost its navigation.
+  const homeBoard = (
+    <HomeBoard
+      threads={threads}
+      projects={projects}
+      searchQuery={searchQuery}
+      sort={sort}
+      onSortChange={setSort}
+      onSelectThread={id => { setCurrentThreadId(id); navigate('/' + id) }}
+      onProjectClick={id => navigate(`/project/${id}`)}
+      onCreateThread={createThread}
+      onCreateProject={createProject}
+      onRenameThread={renameThread}
+      onDeleteThread={deleteThread}
+      onRenameProject={renameProject}
+      onDeleteProject={deleteProject}
+      onTogglePin={togglePinThread}
+      onTogglePinProject={togglePinProject}
+      onUnpinAll={unpinAll}
+      onFork={forkThread}
+      onTagClick={tag => setSearchQuery(tag)}
+      onSetStatus={setThreadStatus}
+      secrets={secrets}
+      onRevokeSecrets={revokeAttachedSecrets}
+      timeZone={settings.timeZone}
+    />
+  )
+
   const renderPage = () => {
     const path = route.path
     
@@ -1370,32 +1399,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     
     // Home page - threads list + projects
     if (path === '/') {
-      return (
-        <HomeBoard
-          threads={threads}
-          projects={projects}
-          searchQuery={searchQuery}
-          sort={sort}
-          onSortChange={setSort}
-          onSelectThread={id => { setCurrentThreadId(id); navigate('/' + id) }}
-          onProjectClick={id => navigate(`/project/${id}`)}
-          onCreateThread={createThread}
-          onCreateProject={createProject}
-          onRenameThread={renameThread}
-          onDeleteThread={deleteThread}
-          onRenameProject={renameProject}
-          onDeleteProject={deleteProject}
-          onTogglePin={togglePinThread}
-          onTogglePinProject={togglePinProject}
-          onUnpinAll={unpinAll}
-          onFork={forkThread}
-          onTagClick={tag => setSearchQuery(tag)}
-          onSetStatus={setThreadStatus}
-          secrets={secrets}
-          onRevokeSecrets={revokeAttachedSecrets}
-          timeZone={settings.timeZone}
-        />
-      )
+      return homeBoard
     }
     
     // Recently-deleted log
@@ -1450,32 +1454,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     return (
       threads.length === 0 ? (
         <EmptyState onCreate={createThread} />
-      ) : (
-        <HomeBoard
-          threads={threads}
-          projects={projects}
-          searchQuery={searchQuery}
-          sort={sort}
-          onSortChange={setSort}
-          onSelectThread={setCurrentThreadId}
-          onProjectClick={id => navigate(`/project/${id}`)}
-          onCreateThread={createThread}
-          onCreateProject={createProject}
-          onRenameThread={renameThread}
-          onDeleteThread={deleteThread}
-          onRenameProject={renameProject}
-          onDeleteProject={deleteProject}
-          onTogglePin={togglePinThread}
-          onTogglePinProject={togglePinProject}
-          onUnpinAll={unpinAll}
-          onFork={forkThread}
-          onTagClick={tag => setSearchQuery(tag)}
-          onSetStatus={setThreadStatus}
-          secrets={secrets}
-          onRevokeSecrets={revokeAttachedSecrets}
-          timeZone={settings.timeZone}
-        />
-      )
+      ) : homeBoard
     )
   }
 
