@@ -200,6 +200,7 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(page, 300)
   const threadDialog = await page.$eval('#confirm-dialog-title', (el) => el.textContent.trim())
   check('confirm dialog is titled for threads', threadDialog === 'Delete thread?', threadDialog)
+  const historyBeforeDelete = await page.evaluate(() => history.length)
   await clickButtonByText(page, 'Delete')
   await settle(page, 600)
   store = await readStore(page)
@@ -212,6 +213,11 @@ export default async function run({ check, baseUrl, browser }) {
   }))
   check('deleting the open thread leaves the dead route', afterDelete.hash === '#/t1', JSON.stringify(afterDelete))
   check('the surviving route renders the matching thread', afterDelete.title === 'Refactor the sync layer', JSON.stringify(afterDelete))
+  check(
+    'the dead route is replaced, not added to history',
+    (await page.evaluate(() => history.length)) === historyBeforeDelete,
+    `${historyBeforeDelete} -> ${await page.evaluate(() => history.length)}`,
+  )
 
   // --- 8. Create a project from the board ----------------------------------
   await page.evaluate(() => {
@@ -247,6 +253,7 @@ export default async function run({ check, baseUrl, browser }) {
   await settle(solo, 250)
   await clickButtonByText(solo, 'Delete')
   await settle(solo, 250)
+  const soloHistory = await solo.evaluate(() => history.length)
   await clickButtonByText(solo, 'Delete')
   await settle(solo, 600)
   const soloState = await solo.evaluate(() => ({
@@ -258,6 +265,11 @@ export default async function run({ check, baseUrl, browser }) {
   check('deleting the last thread returns to the board', soloState.hash === '#/', JSON.stringify(soloState))
   check('the board replaces the deleted thread view', soloState.board && !soloState.title, JSON.stringify(soloState))
   check('the empty board explains how to start', soloState.text.includes('No threads yet'), soloState.text.slice(0, 120))
+  check(
+    'the last-thread route is replaced in history',
+    (await solo.evaluate(() => history.length)) === soloHistory,
+    `${soloHistory} -> ${await solo.evaluate(() => history.length)}`,
+  )
   await solo.close()
 
   check('no console errors during any flow', errors.length === 0, errors.join(' | ').slice(0, 300))

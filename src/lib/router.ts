@@ -55,16 +55,25 @@ export function buildRoute(path: string, params: Record<string, string> = {}) {
   return `#${path}${query ? '?' + query : ''}`
 }
 
-export function navigate(path: string, params: Record<string, string> = {}) {
+export function navigate(
+  path: string,
+  params: Record<string, string> = {},
+  options: { replace?: boolean } = {},
+) {
   const target = buildRoute(path, params)
   // The desk is also reachable at the path alias /secrets. Leaving it through
   // the hash would strand the app at /secrets#/settings, so use a clean path
   // navigation instead.
   if (typeof window !== 'undefined' && /^\/secrets\/?$/.test(window.location.pathname)) {
-    window.location.assign('/' + target)
+    const url = '/' + target
+    if (options.replace) window.location.replace(url)
+    else window.location.assign(url)
     return
   }
-  window.location.hash = target
+  // A destructive action replaces the dead route instead of stacking it: Back
+  // must not return to the page that no longer exists.
+  if (options.replace) window.location.replace(target)
+  else window.location.hash = target
 }
 
 type RouteHandler = (route: { path: string; params: Record<string, string> }) => void
@@ -82,4 +91,5 @@ export function initRouter() {
   }
   window.addEventListener('hashchange', handle)
   handle()
+  return () => window.removeEventListener('hashchange', handle)
 }

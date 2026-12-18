@@ -79,6 +79,7 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await deleting.$eval('#confirm-dialog-title', el => el.textContent.trim()),
     'Delete project?',
   )
+  const projectHistory = await deleting.evaluate(() => history.length)
   await clickButtonByText(deleting, 'Delete')
   await settle(deleting, 600)
   const afterProjectDelete = await deleting.evaluate(() => ({
@@ -97,6 +98,11 @@ export default async function run({ check, eq, baseUrl, browser }) {
     afterProjectDelete.threads.length > 0
       && afterProjectDelete.threads.every(thread => !thread.projectIds.includes('p1')),
     JSON.stringify(afterProjectDelete.threads),
+  )
+  check(
+    'the deleted project route is replaced in history',
+    (await deleting.evaluate(() => history.length)) === projectHistory,
+    `${projectHistory} -> ${await deleting.evaluate(() => history.length)}`,
   )
   await deleting.close()
 }

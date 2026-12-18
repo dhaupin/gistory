@@ -12,6 +12,12 @@ Conventions
 
 ## Now
 
+**Destructive navigation replaces the dead route (2026-12-14, pass 21)**: finished the pass-20 delete path so Back cannot return to a page that no longer exists. No feature cuts.
+[x] **Delete navigation replaces, it does not stack.** `navigate` gained an optional `replace` mode; `deleteThread` and `deleteProject` use it. Back after a delete now returns to the page before the deleted thread or project, not to its dead hash.
+[x] **The router listener has an owner.** `initRouter` returns its `hashchange` cleanup and `App` calls it on unmount, so a remount cannot leave duplicate listeners behind.
+[x] **History is pinned.** `tests/ui/flows.mjs` checks that deleting an open thread and the last thread leave `history.length` unchanged; `tests/ui/project-detail.mjs` does the same for the open project.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 574/574 across 22 suites (flows 43/43, project-detail 14/14), `ui:audit` 152 states / 0 findings.
+
 **Deleting the open page lands somewhere valid (2026-12-14, pass 20)**: fixed two dead-route deletes found while checking the pass-19 navigation path. No feature cuts.
 [x] **Deleting the open thread moves the route.** `deleteThread` used to set `currentThreadId` to the next thread while leaving the hash on the deleted id, so `ThreadView` rendered one thread at another thread's URL and a reload or shared link went nowhere. It now navigates to the next surviving thread, or `/` when none is left, whenever the deleted id is the current route. Deleting a non-open row from a board still stays put.
 [x] **Deleting the open project lands on the grid.** `deleteProject` navigated nowhere, so the detail page fell through to "Project not found" after the confirm. It now returns to `#/projects` only when the deleted project is the open route; board and sidebar deletes are unchanged. Threads survive and lose the project link as before.

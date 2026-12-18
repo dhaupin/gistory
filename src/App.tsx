@@ -943,12 +943,15 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
   // Router. The callback is an external event (hashchange), so writing the
   // selection here is not a render-time or effect-time cascade.
   useEffect(() => {
-    initRouter()
+    const stopRouter = initRouter()
     const unsub = onRouteChange(r => {
       setRoute(r)
       if (r.params.threadId) setCurrentThreadId(r.params.threadId)
     })
-    return () => unsub()
+    return () => {
+      unsub()
+      stopRouter()
+    }
   }, [])
 
   // Persist. Safe to run unconditionally because state is hydrated from storage
@@ -1174,7 +1177,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     if (wasOpen || currentThreadId === id) {
       const next = threads.find(t => t.id !== id)
       setCurrentThreadId(next?.id || '')
-      if (wasOpen) navigate(next ? `/${next.id}` : '/')
+      if (wasOpen) navigate(next ? `/${next.id}` : '/', {}, { replace: true })
     }
   }, [currentThreadId, threads, tombstone, forgetView, route.path])
 
@@ -1293,7 +1296,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
     })))
     // Deleting the project you are looking at must not leave "Project not
     // found" on screen; the grid is the surviving surface.
-    if (route.path === `/project/${id}`) navigate('/projects')
+    if (route.path === `/project/${id}`) navigate('/projects', {}, { replace: true })
   }, [tombstone, forgetView, route.path])
 
   const openSecrets = useCallback((threadId: string, messageId?: string) => {

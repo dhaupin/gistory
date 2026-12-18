@@ -592,7 +592,7 @@ Deleting the open thread unmounts `ThreadView` and navigates away, so a page-loc
 
 ### 17. Deleting the open surface must move the route
 
-`renderPage` picks the thread view from `currentThreadId`, but the hash is what survives a reload or a shared link. `deleteThread` therefore navigates to the next surviving thread (or `/` when none is left) when the deleted id is the current route; setting the selection alone left `#/t2` on screen while `ThreadView` rendered a different thread. `deleteProject` does the same for `/project/<id>`, landing on `/projects` instead of the "Project not found" page. Pinned by `tests/ui/flows.mjs` (open and last thread) and `tests/ui/project-detail.mjs` (open project).
+`renderPage` picks the thread view from `currentThreadId`, but the hash is what survives a reload or a shared link. `deleteThread` therefore navigates to the next surviving thread (or `/` when none is left) when the deleted id is the current route; setting the selection alone left `#/t2` on screen while `ThreadView` rendered a different thread. `deleteProject` does the same for `/project/<id>`, landing on `/projects` instead of the "Project not found" page. The move uses `navigate(..., { replace: true })`, so Back skips the dead route instead of reopening it. Pinned by `tests/ui/flows.mjs` (open and last thread, plus history length) and `tests/ui/project-detail.mjs` (open project and history length).
 
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
