@@ -94,7 +94,9 @@ The relay records the claim time, IP, country, and user agent so the creator
 gets a receipt. Deleting a message, a selection, or a thread does not silently
 revoke an attached secret: the confirmation offers an unchecked **Revoke
 attached secrets** choice, and only checking it revokes the active secrets in
-that scope before the source is removed. On the desk, status, quota, and
+that scope before the source is removed. An expired desk session stops before the
+delete and clears the stored token, so a stale session cannot keep offering a
+revoke that will always fail. On the desk, status, quota, and
 mutation responses are scoped to the token that asked for them, so a late 401
 from an old account cannot expire a newer session; a status request that was in flight when the account changed queues a
 fresh pass for the new token. A registry sync that stops during its first pull

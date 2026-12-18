@@ -12,6 +12,15 @@ Conventions
 
 ## Now
 
+**Confirm-dialog lock and revoke failure coverage (2026-12-14, pass 13)**: closed the re-entry and failure gaps in the source-delete revoke path. No feature cuts.
+[x] **A busy confirm cannot be dismissed or double-submitted.** `ConfirmDialog` holds an in-flight ref, ignores Escape and overlay clicks while `busy`, and disables both actions; the ref refuses a second click even before the busy state renders.
+[x] **Every revoke outcome is pinned.** `tests/ui/secrets-delete-revoke.mjs` now covers a double click (one request), Escape/overlay during an in-flight revoke, a 500 that still deletes the source and reports survivors, and a 401 that stops before deletion. A 401 also clears `gistory_secrets_token`, so a stale session cannot keep offering a revoke that will always fail.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 514/514 across 20 suites, `ui:audit` 152 states / 0 findings.
+
+**Revoke checkbox in the UI audit (2026-12-14, pass 14)**: made the new dialog branch a measured state instead of an untested one. No feature cuts.
+[x] **The audit opens the secret-bearing confirm.** `scripts/ui-audit.mjs` seeds one active secret on `t1` and adds `confirm-delete-secret` through the sidebar delete action, so contrast, touch targets, accessible names, labels, clipping, and duplicate ids are checked on the checkbox row in both themes and viewports. Result: 152 states / 0 findings.
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 514/514 across 20 suites, `ui:audit` 152 states / 0 findings.
+
 **Source-delete secret revoke (2026-12-14, pass 12)**: closed the secrets PRD's last source-delete follow-up across every delete entry point. No feature cuts.
 [x] **Deleting a source can revoke its attached secrets.** `ConfirmDialog` gained an optional checkbox, and `activeSecretsForScope` + `revokeAttachedSecrets` (`src/lib/secrets-revoke.ts`) drive an unchecked **Revoke attached secrets** choice in message, bulk-message, and thread delete dialogs. Checking it revokes the active records in scope before the source is removed and marks the local registry `revoked`; leaving it unchecked preserves the old behavior.
 [x] **The scope matches the source.** A message delete targets that message, a bulk delete targets only the selected messages, and a thread delete targets every active secret attached to the thread (including message-backed ones). The choice is wired through `ThreadView`, `HomeBoard`, and `BurgerMenu`; project deletion offers no choice because projects hold no secrets.

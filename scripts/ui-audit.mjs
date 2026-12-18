@@ -94,6 +94,27 @@ const ARRANGED_SEED = (() => {
   return seed
 })()
 
+// The delete confirmation offers a revoke checkbox only when the thread has an
+// active secret, so the default seed never reaches that branch.
+const SECRET_DELETE_SEED = {
+  ...SEED,
+  gistory_secrets_registry: [{
+    id: 'secretAUDIT',
+    urlKey: 'a'.repeat(43),
+    fileKey: 'b'.repeat(43),
+    label: 'Audit secret',
+    createdAt: Date.now(),
+    expiresAt: null,
+    passwordRequired: false,
+    version: 1,
+    size: 0,
+    status: 'active',
+    updatedAt: Date.now(),
+    threadId: 't1',
+    threadName: 'Refactor the sync layer',
+  }],
+}
+
 // Each entry is one rendered state. `click` matches a <button> by exact text;
 // `clickSelector` matches by CSS. `seed` overrides the default fixture.
 const ROUTES = [
@@ -130,6 +151,16 @@ const ROUTES = [
   {
     name: 'confirm-delete',
     hash: '#/',
+    steps: [
+      { clickSelector: '.btn-burger' },
+      { clickSelector: '.sidebar .action-menu-trigger' },
+      { click: 'Delete' },
+    ],
+  },
+  {
+    name: 'confirm-delete-secret',
+    hash: '#/',
+    seed: SECRET_DELETE_SEED,
     steps: [
       { clickSelector: '.btn-burger' },
       { clickSelector: '.sidebar .action-menu-trigger' },

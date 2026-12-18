@@ -1,5 +1,5 @@
 // ConfirmDialog - modal confirmation dialog
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useInChain } from '../ui/chain-context'
 import { useDialogFocus } from '../ui/dialog-focus'
@@ -30,7 +30,7 @@ export interface ConfirmDialogProps {
    * dialog cannot know, because it was not told which action this is).
    */
   chainWide?: boolean
-  onConfirm: () => void
+  onConfirm: () => void | Promise<void>
   onCancel: () => void
 }
 
@@ -50,20 +50,31 @@ export default function ConfirmDialog({
   const inChain = useInChain()
   const showChainNote = destructive && (chainWide ?? inChain)
   const dialogRef = useDialogFocus<HTMLDivElement>(open)
+  // A double click can land before `busy` renders, so hold the lock in a ref.
+  const confirmLock = useRef(false)
+  const handleConfirm = async () => {
+    if (confirmLock.current) return
+    confirmLock.current = true
+    try {
+      await onConfirm()
+    } finally {
+      confirmLock.current = false
+    }
+  }
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape' && !busy) onCancel()
     }
     if (open) {
       document.addEventListener('keydown', handleEsc)
       return () => document.removeEventListener('keydown', handleEsc)
     }
-  }, [open, onCancel])
+  }, [open, onCancel, busy])
 
   if (!open) return null
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div className="modal-overlay" onClick={() => { if (!busy) onCancel() }}>
       <div
         ref={dialogRef}
         className="modal"
@@ -101,7 +112,7 @@ export default function ConfirmDialog({
           </button>
           <button 
             className={`btn ${destructive ? 'btn-danger' : 'btn-primary'}`} 
-            onClick={onConfirm}
+            onClick={handleConfirm}
             disabled={busy}
           >
             {confirmLabel}

@@ -48,17 +48,19 @@ function seedWith(records, { messages = true, messageList } = {}) {
   }
 }
 
-async function interceptRevokes(page) {
+async function interceptRevokes(page, { status = 200, body = { ok: true }, gate, onRequest } = {}) {
   const revoked = []
   await page.setRequestInterception(true)
-  page.on('request', request => {
+  page.on('request', async request => {
     const url = new URL(request.url())
     if (url.pathname.startsWith('/api/secrets/') && url.pathname.endsWith('/revoke')) {
       revoked.push(decodeURIComponent(url.pathname.split('/').at(-2)))
-      void request.respond({
-        status: 200,
+      if (onRequest) onRequest()
+      if (gate) await gate
+      await request.respond({
+        status,
         contentType: 'application/json',
-        body: JSON.stringify({ ok: true }),
+        body: JSON.stringify(body),
       })
       return
     }
@@ -85,7 +87,7 @@ async function deleteMessage(page) {
   await settle(page)
 }
 
-async function confirmDelete(page) {
+async function clickConfirm(page) {
   const clicked = await page.evaluate(() => {
     const button = document.querySelector('.modal-actions .btn-danger')
     if (!button) return false
@@ -93,9 +95,17 @@ async function confirmDelete(page) {
     return true
   })
   if (!clicked) throw new Error('no delete button in the confirm dialog')
+}
+
+async function waitForDialogClosed(page) {
   // The home board may also show the first-run tour, so wait for this dialog's
   // own checkbox rather than for every modal to be gone.
   await page.waitForFunction(() => !document.querySelector('.modal-option'), { timeout: 10000 })
+}
+
+async function confirmDelete(page) {
+  await clickConfirm(page)
+  await waitForDialogClosed(page)
 }
 
 export const name = 'secrets-delete-revoke'
@@ -190,6 +200,117 @@ export default async function run({ check, browser, baseUrl }) {
       revoked.filter(id => id === MESSAGE_SECRET).length === 1, revoked.join(','))
     check('bulk delete removes every selected message',
       await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 0))
+    await page.close()
+  }
+
+  {
+    const page = await openPage(browser, {
+      url: baseUrl + '#/t1',
+      seed: seedWith([record(MESSAGE_SECRET, { messageId: 'm1' })]),
+    })
+    let releaseGate
+    const gate = new Promise(resolve => { releaseGate = resolve })
+    let markRequest
+    const requestSeen = new Promise(resolve => { markRequest = resolve })
+    const revoked = await interceptRevokes(page, { gate, onRequest: markRequest })
+    await deleteMessage(page)
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    await page.evaluate(() => {
+      const button = document.querySelector('.modal-actions .btn-danger')
+      button?.click()
+      button?.click()
+    })
+    await requestSeen
+    await page.waitForFunction(
+      () => document.querySelector('.modal')?.getAttribute('aria-busy') === 'true',
+      { timeout: 10000 },
+    )
+    check('a double click sends one revoke request', revoked.length === 1, revoked.join(','))
+    await page.keyboard.press('Escape')
+    await settle(page)
+    check('Escape cannot dismiss the confirm while a revoke is in flight',
+      await page.$('.modal-option') !== null)
+    await page.evaluate(() => document.querySelector('.modal-overlay')?.click())
+    await settle(page)
+    check('an overlay click cannot dismiss the confirm while a revoke is in flight',
+      await page.$('.modal-option') !== null)
+
+    releaseGate()
+    await waitForDialogClosed(page)
+    await page.waitForFunction(secretId => {
+      const registry = JSON.parse(localStorage.getItem('gistory_secrets_registry') || '[]')
+      return registry.find(record => record.id === secretId)?.status === 'revoked'
+    }, { timeout: 10000 }, MESSAGE_SECRET)
+
+    check('the blocked revoke still completes', revoked.includes(MESSAGE_SECRET), revoked.join(','))
+    check('the message is deleted after the delayed revoke',
+      await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 0))
+    await page.close()
+  }
+
+  {
+    const page = await openPage(browser, {
+      url: baseUrl + '#/t1',
+      seed: seedWith([record(MESSAGE_SECRET, { messageId: 'm1' })]),
+    })
+    const revoked = await interceptRevokes(page, {
+      status: 500,
+      body: { error: 'relay unavailable', code: 'test' },
+    })
+    await deleteMessage(page)
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    const alertText = new Promise(resolve => {
+      page.once('dialog', async dialog => {
+        const message = dialog.message()
+        await dialog.dismiss()
+        resolve(message)
+      })
+    })
+    await clickConfirm(page)
+    const warning = await alertText
+
+    check('a failed revoke reports the surviving secret', warning.includes('could not be revoked'), warning)
+    await waitForDialogClosed(page)
+    check('a failed revoke still deletes the source',
+      await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 0))
+    check('a failed revoke leaves the secret active',
+      await registryStatus(page, MESSAGE_SECRET) === 'active')
+    check('a failed revoke attempted the relay call', revoked.includes(MESSAGE_SECRET), revoked.join(','))
+    await page.close()
+  }
+
+  {
+    const page = await openPage(browser, {
+      url: baseUrl + '#/t1',
+      seed: seedWith([record(MESSAGE_SECRET, { messageId: 'm1' })]),
+    })
+    const revoked = await interceptRevokes(page, {
+      status: 401,
+      body: { error: 'session expired', code: 'unauthorized' },
+    })
+    await deleteMessage(page)
+    await page.$eval('.modal-option input[type="checkbox"]', el => el.click())
+    const alertText = new Promise(resolve => {
+      page.once('dialog', async dialog => {
+        const message = dialog.message()
+        await dialog.dismiss()
+        resolve(message)
+      })
+    })
+    await clickConfirm(page)
+    const warning = await alertText
+    await settle(page)
+
+    check('an expired desk session is named', warning.includes('session expired'), warning)
+    check('an expired session keeps the source',
+      await page.evaluate(() => (JSON.parse(localStorage.getItem('gistory_messages') || '{}').t1 || []).length === 1))
+    check('an expired session keeps the secret active',
+      await registryStatus(page, MESSAGE_SECRET) === 'active')
+    check('an expired session clears the stored desk token',
+      await page.evaluate(() => localStorage.getItem('gistory_secrets_token') === null))
+    check('an expired session leaves the confirm open for a retry',
+      await page.$('.modal-option') !== null)
+    check('an expired session attempted the relay call', revoked.includes(MESSAGE_SECRET), revoked.join(','))
     await page.close()
   }
 

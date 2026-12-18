@@ -3,7 +3,7 @@
 // Selection is pure; the network calls reuse the desk's revoke route.
 
 import { revokeSecret, SecretsError } from './secrets'
-import { loadSecretsToken } from './secrets-session'
+import { loadSecretsToken, saveSecretsToken } from './secrets-session'
 import {
   secretRegistrySnapshot,
   upsertSecretRecord,
@@ -62,6 +62,7 @@ export async function revokeAttachedSecrets(scope: SecretScope): Promise<RevokeS
       result.revoked++
     } catch (err) {
       if (err instanceof SecretsError && err.status === 401) {
+        saveSecretsToken(null)
         throw new Error('Your secrets session expired. Reconnect in the secrets desk and try again.', { cause: err })
       }
       // A record the relay no longer has is already gone; mark it so the
