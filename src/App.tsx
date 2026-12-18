@@ -1167,10 +1167,16 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       delete next[id]
       return next
     })
-    if (currentThreadId === id) {
-      setCurrentThreadId(threads.find(t => t.id !== id)?.id || '')
+    // The route, not the selection, decides what the page shows. Deleting the
+    // open thread used to leave the hash on the dead id while ThreadView
+    // rendered the next selection, so a reload or a shared link went nowhere.
+    const wasOpen = route.path === `/${id}`
+    if (wasOpen || currentThreadId === id) {
+      const next = threads.find(t => t.id !== id)
+      setCurrentThreadId(next?.id || '')
+      if (wasOpen) navigate(next ? `/${next.id}` : '/')
     }
-  }, [currentThreadId, threads, tombstone, forgetView])
+  }, [currentThreadId, threads, tombstone, forgetView, route.path])
 
   /** New message; attachments are BUILT METADATA (bytes already device-local
    *  via buildAttachment) — the metadata rides the sync payload, never bytes. */
@@ -1285,7 +1291,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       projectIds: t.projectIds.filter(pid => pid !== id),
       updatedAt: t.projectIds.includes(id) ? Date.now() : t.updatedAt
     })))
-  }, [tombstone, forgetView])
+    // Deleting the project you are looking at must not leave "Project not
+    // found" on screen; the grid is the surviving surface.
+    if (route.path === `/project/${id}`) navigate('/projects')
+  }, [tombstone, forgetView, route.path])
 
   const openSecrets = useCallback((threadId: string, messageId?: string) => {
     navigate('/secrets', { thread: threadId, message: messageId || '' })

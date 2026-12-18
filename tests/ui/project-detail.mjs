@@ -67,4 +67,36 @@ export default async function run({ check, eq, baseUrl, browser }) {
     await archived.$eval('.meta-status.archived', el => el.textContent.trim()),
     'archived',
   )
+
+  const deleting = await openPage(browser, { url: baseUrl + '#/project/p1' })
+  await settle(deleting, 400)
+  await deleting.click('.page-title-actions .action-menu-trigger')
+  await settle(deleting, 250)
+  await clickButtonByText(deleting, 'Delete')
+  await settle(deleting, 250)
+  eq(
+    'project delete asks for confirmation',
+    await deleting.$eval('#confirm-dialog-title', el => el.textContent.trim()),
+    'Delete project?',
+  )
+  await clickButtonByText(deleting, 'Delete')
+  await settle(deleting, 600)
+  const afterProjectDelete = await deleting.evaluate(() => ({
+    hash: window.location.hash,
+    projects: JSON.parse(localStorage.getItem('gistory_projects') || '[]'),
+    threads: JSON.parse(localStorage.getItem('gistory_threads') || '[]'),
+  }))
+  eq('deleting the open project lands on the projects grid', afterProjectDelete.hash, '#/projects')
+  check(
+    'the deleted project is gone',
+    !afterProjectDelete.projects.some(project => project.id === 'p1'),
+    JSON.stringify(afterProjectDelete.projects),
+  )
+  check(
+    'threads survive project deletion without the dead link',
+    afterProjectDelete.threads.length > 0
+      && afterProjectDelete.threads.every(thread => !thread.projectIds.includes('p1')),
+    JSON.stringify(afterProjectDelete.threads),
+  )
+  await deleting.close()
 }

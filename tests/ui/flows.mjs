@@ -206,6 +206,12 @@ export default async function run({ check, baseUrl, browser }) {
   check('thread removed', !store.threads.some((t) => t.id === 't2'))
   check('thread delete recorded a tombstone', !!store.deleted.threads?.t2, JSON.stringify(store.deleted.threads))
   check('app did not crash after deleting the open thread', (await page.$('.app')) !== null)
+  const afterDelete = await page.evaluate(() => ({
+    hash: window.location.hash,
+    title: document.querySelector('.thread-title')?.textContent?.trim() || '',
+  }))
+  check('deleting the open thread leaves the dead route', afterDelete.hash === '#/t1', JSON.stringify(afterDelete))
+  check('the surviving route renders the matching thread', afterDelete.title === 'Refactor the sync layer', JSON.stringify(afterDelete))
 
   // --- 8. Create a project from the board ----------------------------------
   await page.evaluate(() => {
@@ -230,6 +236,29 @@ export default async function run({ check, baseUrl, browser }) {
   await page.select('.home-header .sort-select', 'name_asc')
   await settle(page, 400)
   check('sort preference persisted', (await page.evaluate(() => localStorage.getItem('gistory_sort'))) === 'name_asc')
+
+  // --- 10. Deleting the only thread returns to the empty board -------------
+  const solo = await openPage(browser, {
+    url: baseUrl + '#/t1',
+    seed: { ...SEED, gistory_threads: [SEED.gistory_threads[0]], gistory_messages: { t1: [] } },
+  })
+  await settle(solo, 400)
+  await clickSelector(solo, '.thread-title-row .action-menu-trigger')
+  await settle(solo, 250)
+  await clickButtonByText(solo, 'Delete')
+  await settle(solo, 250)
+  await clickButtonByText(solo, 'Delete')
+  await settle(solo, 600)
+  const soloState = await solo.evaluate(() => ({
+    hash: window.location.hash,
+    board: !!document.querySelector('.home-header'),
+    title: !!document.querySelector('.thread-title'),
+    text: document.body.textContent || '',
+  }))
+  check('deleting the last thread returns to the board', soloState.hash === '#/', JSON.stringify(soloState))
+  check('the board replaces the deleted thread view', soloState.board && !soloState.title, JSON.stringify(soloState))
+  check('the empty board explains how to start', soloState.text.includes('No threads yet'), soloState.text.slice(0, 120))
+  await solo.close()
 
   check('no console errors during any flow', errors.length === 0, errors.join(' | ').slice(0, 300))
 

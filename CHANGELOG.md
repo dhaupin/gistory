@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed (2026-12-14): deleting the open page lands somewhere valid
+
+- **Deleting the open thread moves the route.** `deleteThread` changed the selection to the next thread but left the hash on the deleted id, so `ThreadView` rendered one thread at another thread's URL and a reload or shared link went nowhere. The route now moves to the next surviving thread, or `/` when none is left; deleting a row from a board still stays on the board.
+- **Deleting the open project returns to the grid.** The detail page used to fall through to "Project not found" after its confirm. It now navigates to `#/projects` only when the deleted project is the open route, and board/sidebar deletes are unchanged. Threads survive and lose the project link as before.
+- No feature was removed. `tests/ui/flows.mjs` (41/41) covers the open-thread and last-thread deletes; `tests/ui/project-detail.mjs` (13/13) covers the open-project delete. Full gates: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `lint:docs` 20 pages, `lint:language` 42 files, `lint:pins` 29 refs / 15 workflows, `lint:packs` 2 packs / 27 ids, `npm test` 83/83, `sync:smoke` 567/567, `secrets:smoke` 180/180, `passkey:smoke` 41/41, `crashtest:run` 77 / 0 exploited, `db:migrate:check` (12 migrations), `db:maintain:check` green, `build` 7/7 pages / 0 findings, `probe:dist` PASS, `test:ui` 571/571 across 22 suites, `ui:audit` 152 states / 0 findings.
+
 ### Fixed (2026-12-14): delete and revoke feedback stays visible
 
 - **The last native delete alerts are gone.** Message, bulk-message, and thread deletes in `ThreadView`, `HomeBoard`, and `BurgerMenu` report a missing revoke handler or a thrown revoke inline instead of interrupting with `window.alert`.

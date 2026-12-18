@@ -590,6 +590,10 @@ The registry sync has a matching lifecycle trap: its first `pullRegistry()` is a
 
 Deleting the open thread unmounts `ThreadView` and navigates away, so a page-local warning state disappears before the user can read it. Post-delete warnings (a secret that survived a failed revoke) go through `notify()` in `src/ui/notice.ts` and render in `NoticeHost`, which is mounted once above the routed page. `ConfirmDialog`'s `error` prop is the different channel: it stays inside the still-open dialog for a retry (a missing handler or an expired desk session). Do not move that inline error to the global notice; do not put a post-delete warning back into component state.
 
+### 17. Deleting the open surface must move the route
+
+`renderPage` picks the thread view from `currentThreadId`, but the hash is what survives a reload or a shared link. `deleteThread` therefore navigates to the next surviving thread (or `/` when none is left) when the deleted id is the current route; setting the selection alone left `#/t2` on screen while `ThreadView` rendered a different thread. `deleteProject` does the same for `/project/<id>`, landing on `/projects` instead of the "Project not found" page. Pinned by `tests/ui/flows.mjs` (open and last thread) and `tests/ui/project-detail.mjs` (open project).
+
 ## Background Sync (Web Push — rollback steps 1–5 shipped, labs/prd-sync.md)
 
 A successful push wakes the chain's OTHER subscribed devices via a silent VAPID-signed `aes128gcm` ping (RFC 8291; payload `{chainId, n}` — opaque by design). The pipeline:

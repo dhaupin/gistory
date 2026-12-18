@@ -12,6 +12,12 @@ Conventions
 
 ## Now
 
+**Deleting the open page lands somewhere valid (2026-12-14, pass 20)**: fixed two dead-route deletes found while checking the pass-19 navigation path. No feature cuts.
+[x] **Deleting the open thread moves the route.** `deleteThread` used to set `currentThreadId` to the next thread while leaving the hash on the deleted id, so `ThreadView` rendered one thread at another thread's URL and a reload or shared link went nowhere. It now navigates to the next surviving thread, or `/` when none is left, whenever the deleted id is the current route. Deleting a non-open row from a board still stays put.
+[x] **Deleting the open project lands on the grid.** `deleteProject` navigated nowhere, so the detail page fell through to "Project not found" after the confirm. It now returns to `#/projects` only when the deleted project is the open route; board and sidebar deletes are unchanged. Threads survive and lose the project link as before.
+[x] **Both ends are pinned.** `tests/ui/flows.mjs` deletes an open thread (asserts `#/t1` and the matching title) and the only thread (asserts `#/` and the empty board). `tests/ui/project-detail.mjs` deletes the open project (asserts `#/projects`, the project gone, and the surviving threads unassigned).
+Proof: `typecheck` (all three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `test:ui` 571/571 across 22 suites (flows 41/41, project-detail 13/13), `ui:audit` 152 states / 0 findings.
+
 **Delete and revoke feedback stays visible (2026-12-14, pass 19)**: removed the last native alerts from source deletes and kept failed-revoke warnings alive across navigation. No feature cuts.
 [x] **The last `window.alert` calls are gone.** Message, bulk-message, and thread deletes in `ThreadView`, `HomeBoard`, and `BurgerMenu` report a missing revoke handler or a thrown revoke inline instead of interrupting with a native alert. `ConfirmDialog` gained an `error` prop, so the dialog stays open and the user can retry or uncheck the option.
 [x] **A failed revoke is announced, not just printed.** `InlineAlert` is the shared `role="alert"` row for the dialog error; an expired desk session names the reason and leaves the source undeleted.
