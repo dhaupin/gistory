@@ -48,6 +48,19 @@ export * from './lib/variables'
 export * from './lib/models'
 export * from './lib/secrets'
 export {
+  FREE_PLAN_LIMITS,
+  PRO_PLAN_LIMITS,
+  PLAN_DEFINITIONS,
+  PLAN_OFFERS,
+  planLimitsForTier,
+  type BillingPlanLimits,
+  type BillingTier,
+  type PlanDefinition,
+  type PlanInterval,
+  type PlanOffer,
+  type SecretPlanLimits,
+} from './lib/billing-plans'
+export {
   canonicalSecretRegistry,
   emptySecretRegistry,
   loadSecretDeletes,

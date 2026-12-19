@@ -177,6 +177,9 @@ export const POLICIES = {
   secretPassword: { limit: 20, windowMs: 60_000 },
   secretStatus: { limit: 120, windowMs: 60_000 },
   secretRevoke: { limit: 30, windowMs: 60_000 },
+  billingStatus: { limit: 120, windowMs: 60_000 },
+  billingCheckout: { limit: 10, windowMs: 60_000 },
+  billingPortal: { limit: 10, windowMs: 60_000 },
 } as const satisfies Record<string, RatePolicy>
 
 // Fixed windows need eviction or the table grows without bound. One bucket row
@@ -983,8 +986,11 @@ export function withBreaker(
       // it is: reset the consecutive-failure budget, otherwise four failures
       // spread across a healthy day would make the next one open the breaker.
       // 4xx is deliberately neutral — a validation refusal may never have
-      // reached D1, so it is neither evidence of health nor of failure.
-      if (response.status >= 500) breakerRecord('failure')
+      // reached D1, so it is neither evidence of health nor of failure. 501 is
+      // neutral for the same reason: it is a deliberate "this deployment does
+      // not offer that capability", not a storage failure. Counting it would
+      // let a manual-billing checkout open the breaker for every other route.
+      if (response.status >= 500 && response.status !== 501) breakerRecord('failure')
       else if (response.status < 400) breakerRecord('success')
       return response
     } catch {

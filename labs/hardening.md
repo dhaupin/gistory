@@ -90,7 +90,7 @@
 - sync-relay-shapes/watermark-pin: poison ciphertext (wrong-for-the-chain passphrase) relayed through a valid write secret (200) - owner: gistory relay (dhaupin), bound: the relay cannot validate ciphertext (it is blind by design), so a valid-secret blobs hold the victim watermark — the client-side consequence is a watermark that holds before the poison blob and RETRIES on the next sync, never skips; pinned behaviorally in tests/sync-smoke.ts
 
 ## Cost economics
-- total: 3906 backend ops across 765 in-process requests from 77 attacks
+- total: 3947 backend ops across 765 in-process requests from 77 attacks
   - auth/identity-spoof-headers: 0 ops / 0 requests
   - auth/secret-watermark: 0 ops / 0 requests
   - auth/privilege-escalation: 0 ops / 0 requests
@@ -124,20 +124,20 @@
   - memory/identity-merge-collision: 0 ops / 0 requests
   - memory/resolution-order-stability: 0 ops / 0 requests
   - memory/delete-is-loud: 0 ops / 0 requests
-  - proto-hygiene/head-get-parity: 144 ops / 42 requests
-  - proto-hygiene/request-shape-flood: 1296 ops / 378 requests
+  - proto-hygiene/head-get-parity: 146 ops / 42 requests
+  - proto-hygiene/request-shape-flood: 1314 ops / 378 requests
   - race/double-submit-idempotency: 0 ops / 0 requests
   - race/concurrent-write-lost-update: 0 ops / 0 requests
   - recursion/deep-nest-stack-overflow: 1 ops / 1 requests
   - recursion/redos-catastrophic-pattern: 0 ops / 0 requests
-  - secrets-shapes/visit-does-not-burn: 89 ops / 4 requests
-  - secrets-shapes/claim-replay: 86 ops / 4 requests
-  - secrets-shapes/claim-race: 91 ops / 4 requests
-  - secrets-shapes/wrong-key-check-does-not-burn: 86 ops / 4 requests
-  - secrets-shapes/malformed-claim-does-not-burn: 84 ops / 4 requests
-  - secrets-shapes/revoke-then-key-and-claim: 101 ops / 5 requests
-  - secrets-shapes/foreign-creator-status: 134 ops / 4 requests
-  - secrets-shapes/foreign-creator-revoke: 143 ops / 5 requests
+  - secrets-shapes/visit-does-not-burn: 91 ops / 4 requests
+  - secrets-shapes/claim-replay: 88 ops / 4 requests
+  - secrets-shapes/claim-race: 93 ops / 4 requests
+  - secrets-shapes/wrong-key-check-does-not-burn: 88 ops / 4 requests
+  - secrets-shapes/malformed-claim-does-not-burn: 86 ops / 4 requests
+  - secrets-shapes/revoke-then-key-and-claim: 104 ops / 5 requests
+  - secrets-shapes/foreign-creator-status: 138 ops / 4 requests
+  - secrets-shapes/foreign-creator-revoke: 147 ops / 5 requests
   - secrets-shapes/unauthenticated-create: 1 ops / 1 requests
   - secrets-shapes/oversize-declared-body: 1 ops / 1 requests
   - secrets-shapes/sweep-needs-maintenance-token: 1 ops / 1 requests

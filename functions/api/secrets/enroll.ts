@@ -8,6 +8,7 @@
 
 import { errorResponse, json, preflight, readJson } from '../../_shared/sync'
 import { issueEntitlement, tierFromProCode } from '../../_shared/secrets'
+import { grantManualPlan } from '../../../srv/billing/store'
 import {
   POLICIES,
   guardRoute,
@@ -45,7 +46,9 @@ export const onRequestPost = withBreaker(
     if (!passkey) return errorResponse('Unknown passkey', 401)
 
     const accountId = passkey.account_id || credentialId
-    const issued = await issueEntitlement(db, passkeySubject(accountId), tier.tier)
+    const subject = passkeySubject(accountId)
+    if (tier.tier === 'pro') await grantManualPlan(db, subject, 'pro')
+    const issued = await issueEntitlement(db, subject, tier.tier)
     return json({
       token: issued.token,
       subject: issued.entitlement.subject,

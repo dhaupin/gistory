@@ -101,8 +101,10 @@ the daily budget would mean nothing. Those counters live in an append-only
 ledger and are pruned after 90 days.
 
 A Pro code is configured on the relay (`GISTRY_PRO_CODE`, comma-separated for
-several codes). There is no billing integration in this slice: the code path is
-the manual upgrade, and the UI says so rather than pretending a checkout exists.
+several codes). The default deployment is manual: the code path is the upgrade,
+and the UI says so rather than pretending a checkout exists. A relay operator
+can enable the Stripe adapter (`GISTRY_BILLING=stripe`) without changing the
+client, but the hosted pricing and billing pages are not part of this slice.
 
 The desk lives inside the app shell: open it from the sidebar's **Secrets** entry, or from `/secrets` directly. The recipient link `/s/<id>` stays a standalone page so its fragment key never enters the app router.
 

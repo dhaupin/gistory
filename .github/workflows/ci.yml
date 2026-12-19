@@ -118,6 +118,12 @@ jobs:
       - name: Secrets smoke test
         run: bun run secrets:smoke
 
+      # Provider-neutral billing: plan resolution, entitlement upgrades without
+      # reissue, Stripe signature/normalization, adapter modes, and the billing
+      # routes against real SQLite.
+      - name: Billing smoke test
+        run: bun run billing:smoke
+
       # Passkey registration/assertion against real routes and SQLite. The
       # synthetic authenticator builds the same CBOR/authData/signature shapes
       # a browser returns, so the WebCrypto verification path is exercised.

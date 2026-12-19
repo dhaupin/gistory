@@ -104,7 +104,7 @@ export default function TermsPage() {
           The Service is provided as-is and may change, pause, or end at any time.
           Free and Pro storage and throughput limits are enforced by the relay; the
           client enforces text and image shape inside that byte budget. This release
-          has no billing integration; Pro access is issued as a code by the operator.
+          ships no hosted checkout by default; Pro access is issued as a code by the operator. A self-hosted operator may enable a Stripe adapter.
           One-time secret
           links can expire or be revoked, and a burned payload cannot be re-opened.
           Because your primary copy lives in your browser and your exports live with

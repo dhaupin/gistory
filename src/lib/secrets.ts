@@ -4,43 +4,21 @@
 
 import { SYNC_BASE } from '../sync/identity'
 
+import {
+  FREE_PLAN_LIMITS,
+  PRO_PLAN_LIMITS,
+  limitsForTier as planSecretLimitsForTier,
+  type SecretPlanLimits,
+} from './billing-plans'
+
 export type SecretTier = 'free' | 'pro'
+export type SecretLimits = SecretPlanLimits
 
-export interface SecretLimits {
-  textBytes: number
-  images: number
-  imageBytes: number
-  totalBytes: number
-  activeSecrets: number
-  activeBytes: number
-  createsPerDay: number
-  bytesPerDay: number
-}
-
-export const FREE_SECRET_LIMITS: SecretLimits = {
-  textBytes: 256 * 1024,
-  images: 6,
-  imageBytes: 4 * 1024 * 1024,
-  totalBytes: 12 * 1024 * 1024,
-  activeSecrets: 25,
-  activeBytes: 100 * 1024 * 1024,
-  createsPerDay: 25,
-  bytesPerDay: 150 * 1024 * 1024,
-}
-
-export const PRO_SECRET_LIMITS: SecretLimits = {
-  textBytes: 2 * 1024 * 1024,
-  images: 24,
-  imageBytes: 10 * 1024 * 1024,
-  totalBytes: 20 * 1024 * 1024, // below the relay's 24 MB request-body ceiling
-  activeSecrets: 500,
-  activeBytes: 5 * 1024 * 1024 * 1024,
-  createsPerDay: 500,
-  bytesPerDay: 1024 * 1024 * 1024,
-}
+export const FREE_SECRET_LIMITS: SecretLimits = FREE_PLAN_LIMITS.secrets
+export const PRO_SECRET_LIMITS: SecretLimits = PRO_PLAN_LIMITS.secrets
 
 export function limitsForTier(tier: SecretTier): SecretLimits {
-  return tier === 'pro' ? PRO_SECRET_LIMITS : FREE_SECRET_LIMITS
+  return planSecretLimitsForTier(tier)
 }
 
 export interface SecretImage {

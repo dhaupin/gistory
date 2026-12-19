@@ -42,7 +42,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'What do one-time secrets cost?',
-    a: 'Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and 150 MiB of uploads a day. Pro raises the caps. This release has no billing integration; a relay operator issues Pro access as a code.',
+    a: 'Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and 150 MiB of uploads a day. Pro raises the caps. This release ships no hosted checkout; the default relay operator issues Pro access as a code. A Stripe adapter exists for operators who enable it.',
   },
   {
     q: 'How does variable template filling work?',

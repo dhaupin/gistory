@@ -2235,6 +2235,25 @@ check(
 )
 resetBreaker()
 
+// A 501 is a capability refusal ("this deployment does not offer checkout"),
+// not storage failure. Repeating it must never open the breaker for every
+// other route on the isolate.
+{
+  const unavailable = withBreaker(async () => new Response('{}', { status: 501 }))
+  for (let i = 0; i < BREAKER_POLICY.failures + 1; i++) {
+    await unavailable({
+      request: new Request('https://local.test/unavailable', { method: 'POST' }),
+      env: { GISTRY_DB: d1 },
+    })
+  }
+  check(
+    'a 501 capability refusal never opens the breaker',
+    breakerPeek().retryAfterMs === 0 && breakerPeek().budget === BREAKER_POLICY.failures,
+    String(breakerPeek().budget),
+  )
+}
+resetBreaker()
+
 // Per-route body caps: /sync/attach carries a 4MB image as ~7.5MB of
 // base64-in-ciphertext, so it cannot use the 6MB push default.
 {
@@ -4100,6 +4119,9 @@ section('15. Attachment byte channel — /sync/attach')
 // Functions, and the store is the same in-memory SQLite the sync tests use.
 import { onRequestPost as attachPost } from '../functions/sync/attach'
 import { onRequestGet as attachGet } from '../functions/sync/attach'
+import { hashWriteSecret } from '../functions/_shared/sync'
+import { grantManualPlan } from '../srv/billing/store'
+import { FREE_PLAN_LIMITS } from '../srv/billing/plans'
 
 routes['POST /sync/attach'] = attachPost
 routes['GET /sync/attach'] = attachGet
@@ -4208,6 +4230,41 @@ check('attach byte budget mirrors push-chain-bytes (96MB/day per chain)',
   && POLICIES.attachChainBytes.windowMs === 24 * 60 * 60 * 1000)
 check('attach device + chain guards are per-minute exercise shapes (120/600)',
   POLICIES.attach.limit === 120 && POLICIES.attachChain.limit === 600)
+
+// 9b. Standing storage is a plan property. A Free chain already at its byte
+//     cap is refused with a named quota error; the same chain on Pro accepts
+//     the same upload. The daily budget below is separate churn control.
+const CHAIN_ATT_CAP = 'chain-attach-cap-0001'
+const CAP_SECRET = newWriteSecret()
+await d1
+  .prepare('INSERT INTO chains (id, created_at, version, push_hash) VALUES (?, ?, ?, ?)')
+  .bind(CHAIN_ATT_CAP, Date.now(), 1, await hashWriteSecret(CAP_SECRET))
+  .run()
+sqlite.query(
+  'INSERT INTO attachments (chain_id, att_id, device_id, data, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+).run(CHAIN_ATT_CAP, 'att_cap_existing', 'att-cap-device', 'x', FREE_PLAN_LIMITS.attachments.bytes, Date.now())
+const capBody = {
+  chainId: CHAIN_ATT_CAP,
+  deviceId: 'att-cap-device',
+  writeSecret: CAP_SECRET,
+  attId: 'att_cap_new',
+  data: 'AAAA.BBBB',
+}
+const freeCapRes = await fetch('https://local.test/sync/attach', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(capBody),
+})
+const freeCapBody = (await freeCapRes.json()) as { code?: string }
+check('a Free chain at its attachment byte cap is named-refused (403)',
+  freeCapRes.status === 403 && freeCapBody.code === 'attachment_bytes')
+await grantManualPlan(d1 as unknown as Parameters<typeof grantManualPlan>[0], `chain:${CHAIN_ATT_CAP}`, 'pro')
+const proCapRes = await fetch('https://local.test/sync/attach', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(capBody),
+})
+check('the same chain on Pro accepts the same upload', proCapRes.status === 200)
 
 // 10. The replication helper round-trips on the REAL routes: device-local
 //     store seam kept empty, then the merge-side pass restores B's pixels

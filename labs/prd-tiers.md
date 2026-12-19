@@ -1,6 +1,6 @@
 # PRD - Gistory Tiers and Quotas (draft docket)
 
-**Status:** first slice shipped 2026-12-14 — hashed entitlement tokens, free/pro limit tables, quota endpoint, manual pro code, and an append-only daily usage ledger (a reveal/delete frees active storage but does not refund the day). Billing, usage bars in Settings, and the shared sync/attachment entitlement remain. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
+**Status:** first slice shipped 2026-12-14 — hashed entitlement tokens, free/pro limit tables, quota endpoint, manual pro code, and an append-only daily usage ledger (a reveal/delete frees active storage but does not refund the day). A provider-neutral billing contract now sits behind `srv/billing` (`labs/prd-billing.md`): plan grants resolve current tier, manual/none/Stripe adapters share one event shape, and attachment storage uses the same plan. Pricing/billing UI and a real Stripe sandbox cut remain. **Date:** 2026-12-14 **Related:** `labs/prd-gistory.md`, `labs/prd-sync.md`, `labs/prd-secrets.md`.
 
 ## 1. Why this exists
 
@@ -131,4 +131,4 @@ This section is intentionally not designed yet.
 
 ## 11. Next step
 
-Finish Secrets (phases 0-2 in `prd-secrets.md`), then turn this docket into a full PRD with final limits, a cost model, and a billing decision.
+Build the pricing/billing UI on the provider-neutral routes, then run a Stripe sandbox end-to-end cut. The contract and plan-state slice is in `labs/prd-billing.md`; final limits and the cost model still need a decision.

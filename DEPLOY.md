@@ -155,6 +155,10 @@ bun run db:maintain:check              # verifies the SQL on in-memory SQLite
 | `secrets` | one-time share metadata, claim state, wrapped key, payload (R2 object key or D1 fallback), reveal receipt |
 | `secret_entitlements` | hashed bearer token, subject, tier, limits JSON, expiry |
 | `secret_usage` | append-only daily create/byte ledger (one row per admitted create; pruned after 90 days) |
+| `subject_plans` | authoritative current plan for a subject (source, status, period end) |
+| `billing_links` | subject → provider customer/subscription mapping |
+| `billing_events` | provider webhook replay fence (pruned after 90 days) |
+| `billing_accounts` | opaque account ids that group a passkey subject and its chain subjects |
 | `passkeys` | WebAuthn public key, algorithm, sign count, label, account id |
 | `passkey_challenges` | one-use registration/login challenges, five-minute expiry |
 | `passkey_sessions` | SHA-256 of short-lived enrollment sessions, five-minute expiry |
@@ -169,12 +173,12 @@ The secrets relay is opt-in. Without extra bindings it still works for small tex
 3. **Turnstile (optional).** Create a Turnstile widget for the Pages hostname. Set the server secret as `GISTRY_TURNSTILE_SECRET` in Pages, and the site key as `VITE_TURNSTILE_SITE_KEY` in the build environment. Registration is gated on it; if neither is set, passkey registration is open (fine for local dev; a public deployment should set both).
 
    **Passkey domain.** WebAuthn binds a credential to an RP id and an exact page origin. Both default to the request URL, which is correct when the app and relay share an origin. If a proxy changes the host, or local dev serves the page from `localhost:5173` and the Functions from `localhost:8788`, set `GISTRY_WEBAUTHN_RP_ID` (usually the bare hostname, e.g. `localhost`) and `GISTRY_WEBAUTHN_ORIGIN` (the exact page origin, e.g. `http://localhost:5173`). Passkeys need HTTPS or localhost.
-4. **Pro code (optional).** Set `GISTRY_PRO_CODE` to one code or a comma-separated list. A matching code upgrades the entitlement to the Pro limits; leave it unset to keep everyone free. This is the manual bridge until billing exists.
+4. **Billing (optional).** The default is `GISTRY_BILLING=manual`: set `GISTRY_PRO_CODE` to one code or a comma-separated list, and a matching code writes a manual Pro plan grant. `GISTRY_BILLING=none` hides paid offers. `GISTRY_BILLING=stripe` enables the Stripe adapter; set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and the `STRIPE_PRICE_PRO_MONTHLY` / `_YEARLY` / `_LIFETIME` price IDs. Stripe Checkout and the Customer Portal are hosted by Stripe; card data never reaches the relay. The webhook endpoint is `/api/billing/webhook/stripe`.
 5. **Payload sweep token.** Set `GISTRY_MAINTENANCE_TOKEN` to a random value. The daily `maintenance.yml` job calls `POST /api/secrets/sweep` with it: it deletes claimed/expired/revoked payload bytes, prunes the usage ledger past 90 days, and removes R2 objects no D1 row references (a create that died between the object PUT and the metadata INSERT). Without the token the step is a visible skip. The daily D1 maintenance also drops old secret tombstones, expired entitlements, and old ledger rows.
 6. **Redirects.** `public/_redirects` already serves `/s/*` and `/secrets` from the app shell. No dashboard rewrite is needed.
 7. **Expiry.** The hosted creator desk offers finite TTLs only (15m, 1h, 6h, 24h, 3d, 7d). The relay API still accepts `X-Gistry-Expires-At: 0` for self-hosted/CLI callers; a free-tier unlimited secret would otherwise occupy storage until claimed or revoked.
 
-Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep) plus the generic WebAuthn routes under `/api/passkey/` (register/login options and verify, plus a one-time link-code route). `/api/secrets/enroll` now accepts a passkey session token, not a device id. The relay stores ciphertext and secret metadata; the URL key stays in the URL fragment. The free/pro limit tables are in `src/lib/secrets.ts` and `functions/_shared/secrets.ts` — change both together, and `bun run secrets:smoke` will catch a drift in the free table.
+Routes live under `/api/secrets/` (create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep) plus the generic WebAuthn routes under `/api/passkey/` (register/login options and verify, plus a one-time link-code route) and the provider-neutral billing routes under `/api/billing/` (plans, status, checkout, portal, webhook/<provider>). `/api/secrets/enroll` now accepts a passkey session token, not a device id. The relay stores ciphertext and secret metadata; the URL key stays in the URL fragment. The free/pro limits live once in `src/lib/billing-plans.ts` (re-exported by `srv/billing/plans.ts`); `bun run secrets:smoke` and `bun run billing:smoke` catch drift.
 
 ## Public trust surface and health endpoint
 

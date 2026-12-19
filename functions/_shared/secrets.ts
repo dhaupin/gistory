@@ -7,48 +7,25 @@
 
 import type { D1Database } from './sync'
 import { CORS_HEADERS, json } from './sync'
+import { resolveTier } from '../../srv/billing/store'
 
 // --- Tiers and limits --------------------------------------------------------
 
+import {
+  FREE_PLAN_LIMITS,
+  PRO_PLAN_LIMITS,
+  limitsForTier as planSecretLimitsForTier,
+  type SecretPlanLimits,
+} from '../../srv/billing/plans'
+
 export type SecretTier = 'free' | 'pro'
+export type SecretLimits = SecretPlanLimits
 
-export interface SecretLimits {
-  textBytes: number
-  images: number
-  imageBytes: number
-  totalBytes: number
-  activeSecrets: number
-  activeBytes: number
-  createsPerDay: number
-  bytesPerDay: number
-}
-
-export const FREE_SECRET_LIMITS: SecretLimits = {
-  textBytes: 256 * 1024,
-  images: 6,
-  imageBytes: 4 * 1024 * 1024,
-  totalBytes: 12 * 1024 * 1024,
-  activeSecrets: 25,
-  activeBytes: 100 * 1024 * 1024,
-  createsPerDay: 25,
-  bytesPerDay: 150 * 1024 * 1024,
-}
-
-export const PRO_SECRET_LIMITS: SecretLimits = {
-  textBytes: 2 * 1024 * 1024,
-  images: 24,
-  imageBytes: 10 * 1024 * 1024,
-  // The request-body ceiling is the real limit in this slice. Raise both
-  // together when the upload path streams instead of buffering.
-  totalBytes: 20 * 1024 * 1024,
-  activeSecrets: 500,
-  activeBytes: 5 * 1024 * 1024 * 1024,
-  createsPerDay: 500,
-  bytesPerDay: 1024 * 1024 * 1024,
-}
+export const FREE_SECRET_LIMITS: SecretLimits = FREE_PLAN_LIMITS.secrets
+export const PRO_SECRET_LIMITS: SecretLimits = PRO_PLAN_LIMITS.secrets
 
 export function limitsForTier(tier: SecretTier): SecretLimits {
-  return tier === 'pro' ? PRO_SECRET_LIMITS : FREE_SECRET_LIMITS
+  return planSecretLimitsForTier(tier)
 }
 
 // The Pro total cap is 20 MiB; the request body needs a little headroom for
@@ -144,12 +121,13 @@ export async function issueEntitlement(
 ): Promise<{ token: string; entitlement: Entitlement }> {
   const token = newOpaqueToken()
   const tokenHash = await hashToken(token)
+  const resolvedTier = await resolveTier(db, subject, tier, now)
   const expiresAt = now + ENTITLEMENT_TTL_MS
   await db
     .prepare(
       'INSERT INTO secret_entitlements (token_hash, subject, tier, created_at, expires_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
     )
-    .bind(tokenHash, subject, tier, now, expiresAt, now)
+    .bind(tokenHash, subject, resolvedTier, now, expiresAt, now)
     .run()
   await db
     .prepare(
@@ -185,7 +163,7 @@ export async function issueEntitlement(
   }
   return {
     token,
-    entitlement: { subject, tier, limits: limitsForTier(tier), expiresAt },
+    entitlement: { subject, tier: resolvedTier, limits: limitsForTier(resolvedTier), expiresAt },
   }
 }
 
@@ -213,7 +191,8 @@ export async function readEntitlementToken(
     .bind(now, tokenHash)
     .run()
 
-  const tier: SecretTier = row.tier === 'pro' ? 'pro' : 'free'
+  const fallback: SecretTier = row.tier === 'pro' ? 'pro' : 'free'
+  const tier = await resolveTier(db, row.subject, fallback, now)
   return {
     subject: row.subject,
     tier,

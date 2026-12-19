@@ -48,6 +48,7 @@ import {
 import { hashWriteSecret, readBytes } from '../functions/_shared/sync'
 import { POLICIES } from '../functions/_shared/guards'
 import { MAX_ACTIVE_ENTITLEMENTS, SECRET_LEASE_MS, issueEntitlement, readEntitlement } from '../functions/_shared/secrets'
+import { getPlanGrant, grantManualPlan } from '../srv/billing/store'
 import { onRequestPost as createPost } from '../functions/api/secrets/index'
 import { onRequestPost as enrollPost } from '../functions/api/secrets/enroll'
 import { onRequestPost as sessionPost } from '../functions/api/secrets/session'
@@ -1270,6 +1271,7 @@ section('Legacy device subject migration')
 {
   const legacy = await testEnroll({ deviceId: 'legacy-link-01' })
   const legacySecret = await makeSecret(legacy.token)
+  await grantManualPlan(db, legacy.subject, 'pro')
   const account = await issueEntitlement(db, `passkey:${'L'.repeat(43)}`, 'free')
 
   const linked = await linkLegacySecrets(account.token, legacy.token)
@@ -1285,6 +1287,17 @@ section('Legacy device subject migration')
   const oldStatus = await fetchSecretStatus(legacy.token, [legacySecret.id])
   const newStatus = await fetchSecretStatus(account.token, [legacySecret.id])
   check('the account can read the moved secret metadata', oldStatus.length === 1 && newStatus.length === 1, `${oldStatus.length}/${newStatus.length}`)
+  const movedPlan = await getPlanGrant(db, account.entitlement.subject)
+  check('the legacy plan grant moves with the subject', movedPlan?.plan === 'pro')
+  check('the old subject no longer carries a plan grant', (await getPlanGrant(db, legacy.subject)) === null)
+
+  const noPlanLegacy = await testEnroll({ deviceId: 'legacy-link-03' })
+  const noPlanAccount = await issueEntitlement(db, `passkey:${'N'.repeat(43)}`, 'free')
+  const noPlanLinked = await linkLegacySecrets(noPlanAccount.token, noPlanLegacy.token)
+  check('a legacy subject with no plan grant still links', noPlanLinked.moved.tokens === 1,
+    String(noPlanLinked.moved.tokens))
+  check('a missing legacy plan grant does not invent one',
+    (await getPlanGrant(db, noPlanAccount.entitlement.subject)) === null)
 
   const wrongAccount = await issueEntitlement(db, `passkey:${'M'.repeat(43)}`, 'free')
   const otherDevice = await testEnroll({ deviceId: 'legacy-link-02' })

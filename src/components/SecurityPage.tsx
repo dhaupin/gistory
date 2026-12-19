@@ -222,6 +222,7 @@ const AUDITS = [
   ['npm test', 'The node:test spine for merge, registry, and release behavior.'],
   ['npm run sync:smoke', 'Real agent crypto, merge, and Pages Functions against in-memory SQLite.'],
   ['npm run secrets:smoke', 'Create/reveal, image privacy, passwords, claim races, revoke/delete, expiry, quotas, and both payload paths.'],
+  ['npm run billing:smoke', 'Plan resolution, current-plan entitlement upgrades, Stripe signature/normalization, adapter modes, and the billing routes on real SQLite.'],
   ['npm run passkey:smoke', 'Synthetic WebAuthn registration and assertion, ES256 and RS256, origin/RP/challenge/session checks, and account links.'],
   ['npm run crashtest:run', 'The adversarial relay and one-time-secret packs against a committed baseline; fails on a new exploit or a regression from refused to exploited.'],
   ['npm run db:migrate:check && npm run db:maintain:check', 'Migration and retention SQL against a real SQLite fixture.'],
@@ -341,7 +342,7 @@ export default function SecurityPage() {
         <ol>
           <li><code>git clone https://github.com/dhaupin/gistory.git</code> and <code>npm ci</code>.</li>
           <li><code>npm run typecheck && npm run lint && npm test</code>.</li>
-          <li><code>npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke && npm run crashtest:run</code>.</li>
+          <li><code>npm run sync:smoke && npm run secrets:smoke && npm run billing:smoke && npm run passkey:smoke && npm run crashtest:run</code>.</li>
           <li><code>npm run build && npm run probe:dist</code>.</li>
           <li>Deploy the fork, open <code>/api/health</code>, then reload this page. The status card reads your relay, not ours.</li>
         </ol>

@@ -67,11 +67,39 @@ export const onRequestPost = withBreaker(
       db
         .prepare('UPDATE secret_entitlements SET subject = ? WHERE subject = ?')
         .bind(account.subject, legacy.subject),
+      db
+        .prepare(
+          `INSERT INTO subject_plans
+             (subject, plan, source, status, current_period_end, updated_at)
+           SELECT ?, plan, source, status, current_period_end, updated_at
+           FROM subject_plans WHERE subject = ?
+           ON CONFLICT(subject) DO UPDATE SET
+             plan = excluded.plan,
+             source = excluded.source,
+             status = excluded.status,
+             current_period_end = excluded.current_period_end,
+             updated_at = excluded.updated_at
+           WHERE excluded.updated_at >= subject_plans.updated_at`,
+        )
+        .bind(account.subject, legacy.subject),
+      db.prepare('DELETE FROM subject_plans WHERE subject = ?').bind(legacy.subject),
+      db
+        .prepare('UPDATE OR IGNORE billing_links SET subject = ? WHERE subject = ?')
+        .bind(account.subject, legacy.subject),
+      db.prepare('DELETE FROM billing_links WHERE subject = ?').bind(legacy.subject),
     ]
     const results =
       typeof db.batch === 'function'
         ? await db.batch(statements)
-        : [await statements[0].run(), await statements[1].run(), await statements[2].run()]
+        : [
+            await statements[0].run(),
+            await statements[1].run(),
+            await statements[2].run(),
+            await statements[3].run(),
+            await statements[4].run(),
+            await statements[5].run(),
+            await statements[6].run(),
+          ]
     const tokens = affectedRows(results[2])
     if (tokens === 0) {
       return errorResponse('Legacy token is already linked', 409)

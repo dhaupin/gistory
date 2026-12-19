@@ -14,6 +14,7 @@ import {
   readJson,
 } from '../../_shared/sync'
 import { issueEntitlement, tierFromProCode } from '../../_shared/secrets'
+import { grantManualPlan } from '../../../srv/billing/store'
 import {
   POLICIES,
   chargeFailure,
@@ -72,7 +73,9 @@ export const onRequestPost = withBreaker(async (db, context) => {
   const tier = tierFromProCode(body.proCode, context.env)
   if (!tier.ok) return errorResponse('Invalid pro code', 403)
 
-  const issued = await issueEntitlement(db, `chain:${chainId}`, tier.tier)
+  const subject = `chain:${chainId}`
+  if (tier.tier === 'pro') await grantManualPlan(db, subject, 'pro')
+  const issued = await issueEntitlement(db, subject, tier.tier)
   return json({
     token: issued.token,
     subject: issued.entitlement.subject,

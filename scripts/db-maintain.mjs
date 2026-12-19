@@ -77,6 +77,7 @@ const STALE_DEVICE_DAYS = 90
 const STALE_WAKE_DAYS = 30
 const SECRET_METADATA_RETENTION_DAYS = 30
 const SECRET_USAGE_RETENTION_DAYS = 90
+const BILLING_EVENT_RETENTION_DAYS = 90
 const PRUNE_HORIZON_MS = 10 * 60_000 // mirrors guards.ts PRUNE_AFTER_MS
 // The daily byte budgets are 24h windows; mirrors guards.ts LONG_WINDOW_KEEP_MS.
 const LONG_WINDOW_HORIZON_MS = 48 * 60 * 60_000
@@ -155,7 +156,7 @@ function execSql(target, statements, { file = false } = {}) {
 // rather than DELETE against a guess.
 function assertRelaySchema(tables) {
   const names = tables.map((t) => t.name || t.tablename || Object.values(t)[0]).sort()
-  const required = ['_migrations', 'blobs', 'chains', 'devices', 'passkey_challenges', 'passkey_link_codes', 'passkey_sessions', 'passkeys', 'push_subscriptions', 'rate_limits', 'secrets', 'secret_entitlements', 'secret_usage']
+  const required = ['_migrations', 'billing_accounts', 'billing_events', 'billing_links', 'blobs', 'chains', 'devices', 'passkey_challenges', 'passkey_link_codes', 'passkey_sessions', 'passkeys', 'push_subscriptions', 'rate_limits', 'secrets', 'secret_entitlements', 'secret_usage', 'subject_plans']
   for (const table of required) {
     if (!names.includes(table)) {
       throw new Error(`Table "${table}" is missing — not a Gistory relay database (found: ${names.join(', ')})`)
@@ -255,6 +256,8 @@ async function runCheck() {
   db.prepare(`INSERT INTO secret_entitlements (token_hash, subject, tier, created_at, expires_at) VALUES ('fresh-token', 'device:maintain', 'free', ?, ?)`).run(now, now + DAY_MS)
   db.prepare(`INSERT INTO secret_usage (subject, bytes, created_at) VALUES ('device:maintain', 12, ?)`).run(now - 100 * DAY_MS)
   db.prepare(`INSERT INTO secret_usage (subject, bytes, created_at) VALUES ('device:maintain', 12, ?)`).run(now)
+  db.prepare(`INSERT INTO billing_events (provider, event_id, payload_hash, received_at) VALUES ('stripe', 'old-event', NULL, ?)`).run(now - 100 * DAY_MS)
+  db.prepare(`INSERT INTO billing_events (provider, event_id, payload_hash, received_at) VALUES ('stripe', 'fresh-event', NULL, ?)`).run(now)
 
   // Rate-limit rows: one long-expired, one current, and the two daily byte
   // budgets on each side of their own 48h horizon. A one-hour-old byte bucket
@@ -374,6 +377,10 @@ async function runCheck() {
     db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at < ?`).get(now - 90 * DAY_MS).n === 0)
   expect('current usage ledger rows survive',
     db.prepare(`SELECT COUNT(*) AS n FROM secret_usage WHERE created_at >= ?`).get(now - DAY_MS).n === 1)
+  expect('old billing events are swept',
+    db.prepare(`SELECT COUNT(*) AS n FROM billing_events WHERE event_id = 'old-event'`).get().n === 0)
+  expect('fresh billing events survive',
+    db.prepare(`SELECT COUNT(*) AS n FROM billing_events WHERE event_id = 'fresh-event'`).get().n === 1)
   expect('expired passkey challenges, sessions, and link codes are swept',
     db.prepare(`SELECT COUNT(*) AS n FROM passkey_challenges WHERE id = 'old-challenge'`).get().n === 0 &&
       db.prepare(`SELECT COUNT(*) AS n FROM passkey_sessions WHERE token_hash = 'old-session'`).get().n === 0 &&
@@ -558,11 +565,17 @@ export function maintenanceSql({ now, keepBlobs, staleDeviceDays, staleWakeDays 
   pushRule('passkey_link_codes', `expires_at < ${now}`, 'expired passkey link codes')
 
   // 8. The usage ledger only needs the current day for quota. Ninety days keeps
-  //    a bounded audit trail without growing forever.
+  //    a bounded audit trail without growing forever. Provider webhook IDs are
+  //    kept on the same horizon so replay protection has a useful window.
   pushRule(
     'secret_usage',
     `created_at < ${now - SECRET_USAGE_RETENTION_DAYS * DAY_MS}`,
     `secret usage rows older than ${SECRET_USAGE_RETENTION_DAYS} days`,
+  )
+  pushRule(
+    'billing_events',
+    `received_at < ${now - BILLING_EVENT_RETENTION_DAYS * DAY_MS}`,
+    `billing events older than ${BILLING_EVENT_RETENTION_DAYS} days`,
   )
 
   // 9. Report — what the Actions log shows every week.

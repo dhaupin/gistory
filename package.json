@@ -124,7 +124,8 @@
     "audit:html": "poststruct audit dist",
     "lint:docs:frontmatter": "poststruct audit --module frontmatter",
     "secrets:smoke": "bun tests/secrets-smoke.ts",
-    "passkey:smoke": "bun tests/passkey-smoke.ts"
+    "passkey:smoke": "bun tests/passkey-smoke.ts",
+    "billing:smoke": "bun tests/billing-smoke.ts"
   },
   "overrides": {
     "prestruct": {

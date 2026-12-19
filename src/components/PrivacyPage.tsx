@@ -102,6 +102,15 @@ export default function PrivacyPage() {
           </li>
         </ul>
 
+        <p>
+          If the operator enables billing, the relay also stores the plan state
+          for your subject and the payment provider's customer and subscription
+          identifiers, so a renewal or cancellation can update your plan. Card
+          numbers and billing addresses are collected by the hosted provider,
+          not by Gistory. The default deployment uses operator-issued codes and
+          stores only the plan state.
+        </p>
+
         <h2>What the Service never stores or sees</h2>
         <ul>
           <li>Your passphrase - it never leaves your device.</li>

@@ -36,6 +36,8 @@ import {
   touchDevice,
 } from '../_shared/sync'
 import { sendFanOut } from '../_shared/push-fanout'
+import { readAttachmentUsage, resolveTier } from '../../srv/billing/store'
+import { planLimitsForTier } from '../../srv/billing/plans'
 import {
   chargeFailure,
   consumeLimitUnits,
@@ -122,6 +124,32 @@ export const onRequestPost = withBreaker(async (db, context) => {
   ] as const) {
     const verdict = await guardRoute(db, { scope, subject, policy, request: context.request, skipFlood: true })
     if (!verdict.ok) return verdict.response
+  }
+
+  // The standing attachment quota is a plan property, not a request rate:
+  // deleting an attachment frees it immediately, while the daily budget below
+  // only bounds churn. A chain with no billing grant stays on Free.
+  {
+    const tier = await resolveTier(db, `chain:${chainId}`, 'free')
+    const limits = planLimitsForTier(tier).attachments
+    const replacing = await db
+      .prepare('SELECT size FROM attachments WHERE chain_id = ? AND att_id = ?')
+      .bind(chainId, attId)
+      .first<{ size: number }>()
+    const usage = await readAttachmentUsage(db, chainId)
+    const nextRows = usage.rows + (replacing ? 0 : 1)
+    const nextBytes = usage.bytes - (Number(replacing?.size) || 0) + data.length
+    if (nextRows > limits.rows || nextBytes > limits.bytes) {
+      return json(
+        {
+          error: 'This chain has reached its attachment storage limit for its plan.',
+          code: nextRows > limits.rows ? 'attachment_rows' : 'attachment_bytes',
+          usage: { rows: nextRows, bytes: nextBytes },
+          limits,
+        },
+        403,
+      )
+    }
   }
 
   // The per-chain daily byte budget, charged after write auth and only for

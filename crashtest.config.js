@@ -86,6 +86,13 @@ const tables = {
   passkey_challenges: { rows: [], uniques: { pk: ['id'] } },
   passkey_sessions: { rows: [], uniques: { pk: ['token_hash'] } },
   passkey_link_codes: { rows: [], uniques: { pk: ['token_hash'] } },
+  // Billing plan state (migration 0011). Every entitlement read resolves the
+  // current plan, so these tables are part of the relay shape even when the
+  // campaign never opens a checkout.
+  subject_plans: { rows: [], uniques: { pk: ['subject'] } },
+  billing_accounts: { rows: [], uniques: { pk: ['id'] } },
+  billing_links: { rows: [], uniques: { pk: ['subject', 'provider'] } },
+  billing_events: { rows: [], uniques: { pk: ['provider', 'event_id'] } },
 }
 
 // The chain key material belongs to the "honest device" speaking for the

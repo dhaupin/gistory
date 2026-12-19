@@ -10,6 +10,7 @@ import {
   readEntitlement,
   tierFromProCode,
 } from '../../_shared/secrets'
+import { grantManualPlan } from '../../../srv/billing/store'
 import {
   guardFlood,
   guardRoute,
@@ -45,6 +46,8 @@ export const onRequestPost = withBreaker(async (db, context) => {
   const code = body.proCode
   const tier = tierFromProCode(code, context.env)
   if (!tier.ok || tier.tier !== 'pro') return errorResponse('Invalid pro code', 403)
+
+  await grantManualPlan(db, entitlement.subject, 'pro')
 
   const header = context.request.headers.get('authorization') || ''
   const tokenHash = await hashToken(header.slice(7).trim())
