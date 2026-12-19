@@ -1,6 +1,7 @@
 import type { BillingTier, PlanDefinition, PlanOffer } from './plans'
 
 export type PlanSource = 'default' | 'manual' | 'stripe' | 'license'
+export type BillingAdapterMode = 'manual' | 'stripe' | 'none'
 export type PlanStatus = 'active' | 'past_due' | 'canceled'
 
 export interface PlanGrant {
@@ -44,7 +45,11 @@ export interface NormalizedBillingEvent {
 
 export interface BillingAdapter {
   id: string
-  mode: 'manual' | 'stripe' | 'none'
+  mode: BillingAdapterMode
+  /** Optional provider DSL: what the surface may offer without probing methods. */
+  capabilities?: Array<'manual' | 'checkout' | 'portal' | 'webhook'>
+  /** Optional provider DSL: normalized events this adapter can produce. */
+  events?: BillingEventType[]
   plans(env: unknown): PlanOffer[]
   createCheckout?(
     input: {

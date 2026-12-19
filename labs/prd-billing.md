@@ -1,9 +1,10 @@
 # PRD - Billing, adapters, and the family gateway seam
 
-**Status:** first contract slice implemented 2026-12-14 - provider-neutral plan
-state, current-plan entitlement resolution, manual/none adapters, a Stripe
-connector + adapter, billing status/plans/checkout/portal/webhook routes, and
-attachment plan caps. Pricing and billing UI remain. **Date:** 2026-12-14
+**Status:** contract + UI slices implemented 2026-12-14 - provider-neutral plan
+state, a typed gateway (`describeBillingAdapter`, `createBillingGateway`),
+current-plan entitlement resolution, manual/none/Stripe adapters, billing
+status/plans/checkout/portal/webhook routes, attachment plan caps, the public
+`/pricing/` page, and the in-app `/#/billing` desk. **Date:** 2026-12-14
 **Related:** `labs/prd-tiers.md`, `labs/prd-secrets.md`, `labs/prd-sync.md`.
 
 ## 1. Why this exists
@@ -81,12 +82,21 @@ a seven-day grace window. Deleting data still frees storage immediately.
 interface BillingAdapter {
   id: string
   mode: 'manual' | 'stripe' | 'none'
+  capabilities?: ('manual' | 'checkout' | 'portal' | 'webhook')[]
+  events?: BillingEventType[]
   plans(env): PlanOffer[]
   createCheckout?(input, env): Promise<{ url: string }>
   createPortal?(input, env): Promise<{ url: string }>
   verifyWebhook?(request, env): Promise<NormalizedBillingEvent[]>
 }
 ```
+
+The adapter's optional `capabilities` and `events` are its provider DSL.
+`describeBillingAdapter()` derives missing capabilities from the methods, so
+an adapter can be minimal or explicit. `GET /api/billing/plans` returns the
+descriptor; the client renders actions from it instead of hard-coding a
+provider. `createBillingGateway()` is the one door the routes call; a missing
+capability is a `BillingGateError` with a stable code and HTTP status.
 
 Normalized events: `subscription.active`, `subscription.updated`,
 `subscription.canceled`, `payment.failed`, `license.granted`. They carry the
@@ -117,11 +127,16 @@ price IDs are a named refusal, not a checkout with an empty line item.
 
 ## 7. UI surfaces
 
-- `/pricing/` - provider-neutral catalog, no provider SDK.
-- `/billing/` - current plan, usage, renewal state, portal link.
+- `/pricing/` - provider-neutral catalog, no provider SDK, limits from the
+  shared plan catalog.
+- `/#/billing` - current plan, source/status/renewal, limits, offers, portal,
+  and the manual-code fallback.
 - Checkout button -> `POST /api/billing/checkout` -> hosted URL.
 - `GISTRY_BILLING=none` hides checkout and explains self-host/free mode.
 - `manual` keeps the code path as a plan grant, not a token-only mutation.
+- A sync-chain device can connect the desk with its chain write secret; a
+  checkout can bind the plan to that chain only after the relay verifies the
+  secret.
 
 Coreforge 1.9 owns the shell/theme for these pages. The API and plan state do
 not wait for it.
@@ -143,11 +158,11 @@ database, and the routes. That is the acceptance test for this design.
 
 ## 9. Phases
 
-1. **Contract slice (this change).** Plan catalog, plan state, entitlement
+1. **Contract slice (done).** Plan catalog, plan state, entitlement
    resolution, manual/none adapters, Stripe connector/adapter, billing routes,
    attachment caps, tests, migration.
-2. **UI slice.** Pricing page, billing page, plan/usage display, checkout and
-   portal buttons, manual-code fallback.
+2. **UI slice (done).** Pricing page, billing page, plan/usage display,
+   checkout and portal buttons, manual-code fallback, chain binding.
 3. **Provider slice.** Stripe sandbox end-to-end: checkout, webhook, portal,
    cancellation, past-due grace, lifetime license.
 4. **Family slice.** Extract the adapter contract for Railyard/Coreforge, add a
@@ -158,7 +173,8 @@ database, and the routes. That is the acceptance test for this design.
 
 - Subscription ownership: the contract now links a chain and its passkey
   account into one billing account, so a checkout can grant both subjects. The
-  UI still has to choose which one it presents as the primary plan.
+  desk presents the subject that owns the current token; a linked sibling can
+  open the same portal.
 - Final prices and the cost model behind the limits.
 - Tax/VAT and invoice ownership.
 - Refund, cancellation, and lapse policy (read-only vs downgrade).
@@ -170,4 +186,5 @@ database, and the routes. That is the acceptance test for this design.
 - Card forms inside Gistory.
 - Provider-specific columns in product tables.
 - Metered billing in this slice.
-- A pricing page before the plan catalog and limits are real.
+- A second provider-specific UI path. The pricing page and desk consume the
+  descriptor and catalog; they never import a provider SDK.

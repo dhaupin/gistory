@@ -57,6 +57,7 @@ import CommandPalette from './components/CommandPalette'
 import VariablesManager from './components/VariablesManager'
 import TrashPage from './components/TrashPage'
 import SecretsPage from './components/SecretsPage'
+import BillingPage from './components/BillingPage'
 import NoticeHost from './components/NoticeHost'
 import { parseSort, toSortParam, type SortState } from './ui/sort'
 
@@ -1411,6 +1412,10 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
       return <SecretsPage embedded />
     }
 
+    if (path === '/billing') {
+      return <BillingPage checkoutState={route.params.checkout || ''} />
+    }
+
     // Thread view page. Keyed off the route, not the selection: an unknown
     // hash must not resurrect the thread that happened to be open before it.
     if (route.params.threadId && currentThread) {
@@ -1483,6 +1488,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
         onTrash={() => { navigate('/trash'); setShowBurger(false) }}
         onVariables={() => { setShowVariables(true); setShowBurger(false) }}
         onSecrets={() => { navigate('/secrets'); setShowBurger(false) }}
+        onBilling={() => { navigate('/billing'); setShowBurger(false) }}
         onHome={() => { navigate('/'); setShowBurger(false) }}
         secrets={secrets}
         onRevokeSecrets={revokeAttachedSecrets}
@@ -1536,6 +1542,7 @@ function AppRoot() {  // NOTE: This component is ALSO mounted by AppLayout under
           onOpenSettings={() => navigate('/settings')}
           onOpenTrash={() => navigate('/trash')}
           onOpenSecrets={() => { navigate('/secrets'); setShowPalette(false) }}
+          onOpenBilling={() => { navigate('/billing'); setShowPalette(false) }}
         />
       )}
       {showVariables && (

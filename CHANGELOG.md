@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added (2026-12-14): billing gateway, pricing page, and billing desk
+
+- **Billing is now a gateway contract, not a Stripe-shaped route bundle.** `srv/billing/contract.ts` describes an adapter (`id`, `mode`, `capabilities`, `events`, `plans`), `srv/billing/gates.ts` carries typed refusals, and `srv/billing/service.ts` is the one door (`status`, `checkout`, `portal`, `verifyWebhook`, `apply`). `manual`, `none`, and `stripe` declare their capability DSL; a missing capability answers `billing_unavailable` 501 instead of crashing a provider path.
+- **The public and in-app surfaces read the same catalog.** `/pricing/` is prerendered and shows the limits the relay enforces. `/#/billing` shows the current plan, source, status, renewal, limits, offers, hosted checkout, Customer Portal, and the manual-code fallback. Both are linked from the sidebar, command palette, footer, and docs.
+- **A plan can bind to a sync chain, but only with proof.** Checkout accepts `chainId` only with the chain write secret; the provider then grants the account subject and `chain:<id>`. `findBillingCustomerLink` lets either subject open the same portal through their shared billing account.
+- **The client is reusable.** `src/lib/billing.ts` is DOM-free and exported from the package; it calls the provider-neutral routes and never imports a provider SDK.
+- **Tests and docs:** billing smoke 57/57 (descriptor, typed gates, capability DSL, linked customer, sibling link), new `tests/ui/billing.mjs` 20/20, pricing/billing audit states, and updates to the billing PRD, AGENTS, DEPLOY, README, FAQ, and one-time-secrets guide. Railyard proposal: dhaupin/railyard#216.
+- No feature was removed. Gates: `typecheck` (three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `billing:smoke` 57/57, `secrets:smoke` 184/184, `passkey:smoke` 41/41, `sync:smoke` 571/571, `npm test` 83/83, `release:verify` 8/8, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited), `db:migrate:check` (13 migrations), `db:maintain:check`, `lint:pins` 29/15, `lint:packs` 2/27, `build` 8/8 pages / 0 findings, `audit:html` clean, `probe:dist` PASS, `test:ui` 601/601 across 23 suites, `ui:audit` 276 passes / 0 findings, `lint:docs` 20 pages.
+
 ### Fixed (2026-12-14): wake-target deletion is chain-scoped
 
 - **A wake target can only be deleted by the chain whose write secret was presented.** `DELETE /sync/subscribe` matched the endpoint and device id but not the chain id, so a browser that belongs to two chains could use one chain's secret to remove the other chain's row for a coincident endpoint and device. The statement now matches `chain_id`, `endpoint`, and `device_id`, and the suite pins a cross-chain delete that leaves the row intact.

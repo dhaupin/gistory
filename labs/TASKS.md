@@ -902,3 +902,22 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 **Proof**
 - `typecheck` (all three configs), `lint` (0 errors; 4 intentional react-refresh warnings), `sync:smoke` 546/546, `npm test` 80/80, `build` + prerender 6/6 pages / 0 audit findings, `check-docs` 19 pages PASS, and the asset-check negative test.
 - No feature was removed.
+
+### 2026-12-14 (cont.) - billing UI and the Railyard-ready gateway contract
+
+**Goal**
+- Finish the billing slice so the gateway is a portable contract, not a Stripe-shaped route bundle: Gistory has the surface, APIs, DSL, and gates; Stripe is the first adapter; Railyard can absorb the contract without adopting a second billing model.
+
+**Shipped**
+- `srv/billing/contract.ts` (`BillingDescriptor`, `describeBillingAdapter`), `srv/billing/gates.ts` (`BillingGateError`), and `srv/billing/service.ts` (`createBillingGateway`: descriptor, plans, status, checkout, portal, verify/apply). Routes now parse/auth/guard and call the gateway; provider capability refusals are typed (`billing_unavailable` 501, `unknown_plan` 400, `billing_checkout_failed` / `billing_portal_failed` 502).
+- `BillingAdapter` carries an optional provider DSL (`capabilities`, `events`); `manual`/`none`/`stripe` declare it. `GET /api/billing/plans` and `/api/billing/status` expose the descriptor, and status includes `linked`.
+- `findBillingCustomerLink` resolves a customer through a sibling subject on the same `billing_accounts` row, so a passkey subject and its chain subject can share one portal.
+- `src/lib/billing.ts` is the DOM-free client (plans, status, checkout, portal); it is exported from the package.
+- `src/components/PricingPage.tsx` (`/pricing/`, prerendered) and `src/components/BillingPage.tsx` (`/#/billing`) read the shared plan catalog. The desk covers current plan/source/renewal, limits, offers, hosted checkout, portal, manual code, and chain binding; the sidebar and command palette link it.
+- Checkout redirects now return to `/#/billing?checkout=success|cancelled`; the desk shows the state and can refresh.
+- Tests: billing smoke 57/57 (descriptor, typed gates, capability DSL, linked customer, sibling link), new `tests/ui/billing.mjs` 20/20, pricing/billing audit states.
+- Docs: `labs/prd-billing.md`, `AGENTS.md`, `DEPLOY.md`, `README.md`, `docs/faq.md`, `docs/one-time-secrets.md`, `ssr.config.js`; Railyard proposal issue dhaupin/railyard#216.
+
+**Proof**
+- `typecheck` (three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `billing:smoke` 57/57, `secrets:smoke` 184/184, `passkey:smoke` 41/41, `sync:smoke` 571/571, `npm test` 83/83, `release:verify` 8/8, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited), `db:migrate:check` (13 migrations), `db:maintain:check`, `lint:pins` 29/15, `lint:packs` 2/27, `build` 8/8 pages / 0 findings, `audit:html` clean, `probe:dist` PASS, `test:ui` 601/601 across 23 suites, `ui:audit` 276 passes / 0 findings, `lint:docs` 20 pages.
+- No feature was removed.

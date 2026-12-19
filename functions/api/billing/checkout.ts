@@ -16,6 +16,8 @@ import {
 } from '../../_shared/sync'
 import { readEntitlement } from '../../_shared/secrets'
 import { guardFlood, guardRoute, inspectBody, POLICIES, withBreaker } from '../../_shared/guards'
+import { BillingGateError } from '../../../srv/billing/gates'
+import { createBillingGateway } from '../../../srv/billing/service'
 import { selectBillingAdapter } from '../../../adapters/billing'
 
 export const onRequestOptions = async () => preflight()
@@ -59,33 +61,26 @@ export const onRequestPost = withBreaker(async (db, context) => {
       return errorResponse('Wrong write secret for that chain', 403)
     }
   }
+
   const adapter = selectBillingAdapter(context.env)
   if (!adapter) return errorResponse('Billing adapter is not configured', 503)
-  if (!adapter.createCheckout) {
-    return json(
-      { error: 'This deployment does not offer hosted checkout.', code: 'billing_unavailable' },
-      501,
-    )
-  }
-
-  const offer = adapter.plans(context.env).find(plan => plan.id === planId && plan.plan !== 'free')
-  if (!offer) return errorResponse('Unknown paid plan', 400)
+  const gateway = createBillingGateway({ db, adapter, env: context.env })
 
   const configuredOrigin = (context.env as { GISTRY_SITE_URL?: string } | undefined)?.GISTRY_SITE_URL
   const origin = (configuredOrigin || new URL(context.request.url).origin).replace(/\/$/, '')
   try {
-    const checkout = await adapter.createCheckout(
-      {
-        subject: entitlement.subject,
-        planId,
-        chainId: chainId || undefined,
-        successUrl: `${origin}/#/`,
-        cancelUrl: `${origin}/#/`,
-      },
-      context.env,
-    )
+    const checkout = await gateway.checkout({
+      subject: entitlement.subject,
+      planId,
+      chainId: chainId || undefined,
+      successUrl: `${origin}/#/billing?checkout=success`,
+      cancelUrl: `${origin}/#/billing?checkout=cancelled`,
+    })
     return json({ url: checkout.url })
   } catch (error) {
+    if (error instanceof BillingGateError) {
+      return json({ error: error.message, code: error.code }, error.status)
+    }
     return json(
       {
         error: error instanceof Error ? error.message : 'Could not start checkout',

@@ -38,6 +38,8 @@ export function parseRoute(hash: string) {
       // fallback below, which would read "trash" as a thread id.
     } else if (parts[0] === 'secrets') {
       // Creator desk — no route params; share context rides the query.
+    } else if (parts[0] === 'billing') {
+      // Billing desk — checkout state rides the query.
     } else if (parts[0]) {
       // Assume it's a thread ID
       params.threadId = parts[0]

@@ -102,9 +102,13 @@ ledger and are pruned after 90 days.
 
 A Pro code is configured on the relay (`GISTRY_PRO_CODE`, comma-separated for
 several codes). The default deployment is manual: the code path is the upgrade,
-and the UI says so rather than pretending a checkout exists. A relay operator
-can enable the Stripe adapter (`GISTRY_BILLING=stripe`) without changing the
-client, but the hosted pricing and billing pages are not part of this slice.
+and the billing desk says so rather than pretending a checkout exists. A relay
+operator can enable the Stripe adapter (`GISTRY_BILLING=stripe`) without
+changing the client; the desk then offers hosted Checkout and the Customer
+Portal. The [pricing page](https://gistory.creadev.org/pricing/) lists the limits, and the desk lives at
+`/#/billing` in the app. Checkout can also bind the plan to a sync chain after
+the relay verifies that device's chain write secret, so one subscription covers
+the account subject and the chain's attachment quota.
 
 The desk lives inside the app shell: open it from the sidebar's **Secrets** entry, or from `/secrets` directly. The recipient link `/s/<id>` stays a standalone page so its fragment key never enters the app router.
 

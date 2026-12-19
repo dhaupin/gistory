@@ -1,6 +1,6 @@
 // BurgerMenu - sidebar with threads/projects
 import { useEffect, useRef, useState } from 'react'
-import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2 } from 'lucide-react'
+import { X, Edit, Trash2, Pin, PinOff, ChevronDown, ChevronRight, Home, Settings, Braces, Share2, CreditCard } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
 import type { SecretRecord } from '../lib/secrets-registry'
 import { activeSecretsForScope, type RevokeSecretsResult, type SecretScope } from '../lib/secrets-revoke'
@@ -37,6 +37,8 @@ interface BurgerMenuProps {
   onVariables?: () => void
   /** Open the one-time-secrets desk (standalone page). */
   onSecrets?: () => void
+  /** Open the billing desk. */
+  onBilling?: () => void
   /** Back to the app's home board (the dashboard) without leaving the app. */
   onHome?: () => void
   /** Synced creator registry, used to offer secret revoke on thread delete. */
@@ -69,6 +71,7 @@ export default function BurgerMenu({
   onTrash,
   onVariables,
   onSecrets,
+  onBilling,
   onHome,
   secrets,
   onRevokeSecrets
@@ -506,6 +509,13 @@ export default function BurgerMenu({
               <div className="sidebar-footer-link">
                 <button className="btn btn-ghost btn-small" onClick={onSecrets}>
                   <Share2 size={14} /> Secrets
+                </button>
+              </div>
+            )}
+            {onBilling && (
+              <div className="sidebar-footer-link">
+                <button className="btn btn-ghost btn-small" onClick={onBilling}>
+                  <CreditCard size={14} /> Billing
                 </button>
               </div>
             )}

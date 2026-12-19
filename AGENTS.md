@@ -357,6 +357,53 @@ no-change pull cannot start an echo loop. The app clears a restored config that 
 desk's registry sync now does the same: no secret means the desk stays local
 rather than entering a half-working read-only mode.
 
+## Billing gateway (provider-neutral, Railyard-ready)
+
+Billing is a **gateway**, not a Stripe integration. The portable core is
+`srv/billing/`; the provider is replaceable at two seams:
+
+```
+srv/billing/{plans,types,store}.ts   plan catalog, subject grants, LWW event apply
+srv/billing/{contract,gates,service}.ts
+                                     descriptor, typed refusals, one gateway door
+adapters/billing/{manual,none,stripe}.ts
+                                     provider shape: plans + optional capabilities
+connectors/billing/stripe.ts         provider wire: HTTP + signature verification
+```
+
+The route layer is deliberately thin. `functions/api/billing/*` parses the
+request, enforces entitlement/auth/guards, then calls `createBillingGateway()`.
+The gateway exposes `descriptor()`, `plans()`, `status()`, `checkout()`,
+`portal()`, `verifyWebhook()`, and `apply()`. A capability the adapter does not
+offer is a `BillingGateError` (`billing_unavailable`, 501), not a provider
+crash; unknown paid plan ids are `unknown_plan` (400). Provider calls become
+`billing_checkout_failed` / `billing_portal_failed` (502).
+
+`BillingAdapter` carries an optional DSL: `capabilities`
+(`manual|checkout|portal|webhook`) and `events` (the normalized event names).
+`describeBillingAdapter()` derives them from the methods when an adapter does
+not declare them. `GET /api/billing/plans` returns `{mode, adapter,
+capabilities, events, plans}`, and `GET /api/billing/status` returns the same
+descriptor under `billing` plus `linked`, so a client renders actions from
+data instead of guessing a provider.
+
+The client is `src/lib/billing.ts` (DOM-free; exported from the package). The
+in-app desk is `src/components/BillingPage.tsx` at `/#/billing`; the public
+catalog is `src/components/PricingPage.tsx` at `/pricing/`. Both read the same
+plan catalog (`src/lib/billing-plans.ts`) the relay enforces.
+
+**Chain binding is proven, not declared.** A checkout may carry `chainId` only
+with the chain write secret; the route compares the hash before the gateway
+sees the request. The provider then grants both the account subject and
+`chain:<id>`, so one subscription covers the account and the chain's
+attachment quota. A subject with no customer link falls back to a sibling
+subject on the same `billing_accounts` row (`findBillingCustomerLink`), which
+is what lets either the passkey or the chain open the same portal.
+
+**Railyard acceptance test:** replace `adapters/billing/` and
+`connectors/billing/` with another gateway, keep `srv/billing/`, the routes,
+and the D1 tables. If that requires editing product policy, the seam leaked.
+
 ## Gotchas
 
 ### 1. Same Passphrase + Same chainId = Same Key
@@ -725,6 +772,9 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 | `functions/_shared/push-fanout.ts` | VAPID ES256 signing + RFC 8291 `aes128gcm` wake encryption + `sendFanOut` (budget, pruning, last_seen stamps) |
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
+| `srv/billing/` | Provider-neutral plan catalog, grants, event apply, descriptor, gateway |
+| `adapters/billing/` | Replaceable provider shape layer (`manual`, `none`, `stripe`) |
+| `connectors/billing/stripe.ts` | Replaceable Stripe transport + webhook signature |
 | `functions/_shared/secrets.ts` | Secret id/claim validation, R2/D1 payload store, entitlements, pro code, daily usage ledger, maintenance token |
 | `functions/api/secrets/` | Create, key, claim, password, revoke, delete, status, quota, enroll, session, upgrade, link, sweep |
 | `migrations/0006_secrets.sql` | `secrets` + `secret_entitlements` schema |
@@ -786,9 +836,10 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 - **TypeScript 5.9's typed arrays.** `Uint8Array` is generic over its backing buffer, so a helper annotated `Uint8Array` widens to `Uint8Array<ArrayBufferLike>`; WebCrypto's `BufferSource` accepts only `ArrayBuffer`-backed views. Copy at the crypto boundary (`new Uint8Array(bytes)`) rather than casting, and keep the code compiling on both 5.6 and 5.9. TypeScript 7 is blocked until `typescript-eslint` peers on it (Dependabot ignores the major).
 - `tests/` and `scripts/`: `tests/` is now covered by `tsconfig.test.json` (strict, `@types/bun` added as a devDependency for `bun:sqlite`). It must be strict for the same reason as `functions/`: the smoke test imports the Pages Functions, and under `strict: false` their discriminated-union guards would report errors the Functions pass does not. `scripts/*.mjs` is still unchecked — plain JS with `allowJs` off.
 - **Lint: `bun run lint`.** ESLint sat in devDependencies with no config for ages — `eslint.config.js` is the wiring. The chain ends in `conform:memstruct` (`memstruct audit-merge tests/memstruct-cases`), so the vendored cases are validated against the reference on every lint, not just in the smoke test. High-value rules only (unused vars, react-hooks, no-undef); four `react-refresh` warnings (three in `view-state.tsx`, one in `chain-context.tsx`) are the intentional provider+hooks export pattern and do not gate. `no-undef` browser globals are granted to the harness files because their `page.evaluate` callbacks run in the page, not Node.
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on pushes to `main`/`staging` and on PRs. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, the three-pass `bun run typecheck`, `bun run lint` (ESLint subset + English-only prose gate + docs consistency + `memstruct audit-merge` over `tests/memstruct-cases/`), `bun run sync:smoke`, `bun run secrets:smoke`, `bun run passkey:smoke`, `bun run billing:smoke`, `node --test test/secrets-cli.test.cjs`, `bun run db:migrate:check`, `bun run db:maintain:check`, `bun run crashtest:run` (the adversarial campaign — fails on a new EXPLOITED or a regression of a REFUSED row), `npm run lint:packs` (packstruct --deep manifest/entry/id-census over `packs/`), and `npx prestruct build` (the full prerender pipeline) on pushes to `main`/`staging` and on PRs. It deliberately does **not** run the browser suites: they need a Chromium download and a dev server, which is slow and flaky in CI. Run `bun run test:ui` and `bun run ui:audit` locally before pushing a UI change — they are the only suite that exercises rendering. Note CI installs with `npm ci` because `package-lock.json` is the tracked lockfile; `bun.lock` is untracked, so do not switch CI to bun install without committing one in the same change.
 - **Migrations from CI:** `.github/workflows/migrate.yml` applies `scripts/db-migrate.mjs --remote` — via the Actions "Run workflow" button (works from the GitHub mobile app, dry run by default) or automatically on a push to `main` touching `migrations/`. Needs the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`. It re-runs the whole verify suite in its own `verify` job first — a job cannot `needs:` a job in another workflow file — and runs behind a `production` environment where required reviewers can be added. That env is the intended safety valve for an irreversible, forward-only schema change.
 - Sync smoke test: `bun run sync:smoke` (real agent crypto + real merge + real Pages Functions on in-memory SQLite — no account needed). §8g/§9 also pin the sync teardown and agent-identity guards textually, because `App.tsx` has no unit test. §2g is the memstruct leg: it pins the synchronous SHA-256 against FIPS vectors, asserts `canonicalize`/`contentHash` parity with the installed package, runs the five vendored cases (`tests/memstruct-cases/`, MIT) **both ways**, and asserts the profile binds the shipped `mergeStores`. A drift in the mirror turns red there, not in a user's merge.
+- Billing smoke: `bun run billing:smoke` (real SQLite, plan resolution, entitlement tokens, Stripe signature/normalization, gateway descriptor/gates; 57 checks).
 - Passkey smoke test: `bun run passkey:smoke` (synthetic P-256 credentials, CBOR attestation, DER signatures, and the real passkey/enroll routes on SQLite).
 - Secrets smoke test: `bun run secrets:smoke` (real GSEC1 crypto + real Pages Functions on in-memory SQLite). It covers create/reveal, image privacy wiring (canvas EXIF/GPS strip), standalone IndexedDB hydration, wrong-key no-burn, password change/version conflict, claim race, revoke/delete, expiry, the token-guarded sweep over D1 and R2 (including orphan objects and the 60s grace window), the append-only daily ledger (a delete does not refund), quota enforcement, free/pro limits, thread/message attachment wiring, and chain session auth.
 - Secrets CLI test: `node --test test/secrets-cli.test.cjs` runs the real `bin/gistory-sync.mjs` against a local `node:http` relay. The server is in the test process, so the test must use async `spawn`; `spawnSync` blocks the event loop and the child never reaches the relay (the original 30s-timeout bug).

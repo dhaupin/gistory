@@ -272,6 +272,30 @@ export async function findBillingLink(
   return link ?? null
 }
 
+/**
+ * The customer link for a subject, falling back to a sibling subject on the
+ * same billing account. A checkout that binds a chain and an account writes
+ * both links; either subject must be able to open the same portal.
+ */
+export async function findBillingCustomerLink(
+  db: BillingDb,
+  input: { provider: string; subject: string },
+): Promise<BillingLink | null> {
+  const own = await findBillingLink(db, input)
+  if (!own) return null
+  if (own.externalCustomerId) return own
+  const result = await db
+    .prepare(
+      'SELECT account_id, subject, provider, external_customer_id, external_subscription_id, updated_at FROM billing_links WHERE provider = ? AND account_id = ?',
+    )
+    .bind(input.provider, own.accountId)
+    .all<Record<string, unknown>>()
+  const links = result.results
+    .map(row => rowToLink(row))
+    .filter((link): link is BillingLink => link != null)
+  return links.find(link => link.externalCustomerId) ?? own
+}
+
 export async function recordBillingEvent(
   db: BillingDb,
   input: { provider: string; eventId: string; payloadHash?: string; receivedAt?: number },

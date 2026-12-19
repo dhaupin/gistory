@@ -5,7 +5,7 @@
 // their hints; archived threads are hidden (they live in the archive section).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Folder, MessageSquarePlus, FolderPlus, Settings, Trash2, CornerDownLeft, Share2 } from 'lucide-react'
+import { Search, Folder, MessageSquarePlus, FolderPlus, Settings, Trash2, CornerDownLeft, Share2, CreditCard } from 'lucide-react'
 import type { Thread, Project } from '../lib/models'
 import { useDialogFocus } from '../ui/dialog-focus'
 
@@ -22,6 +22,7 @@ interface PaletteProps {
   onOpenSettings: () => void
   onOpenTrash: () => void
   onOpenSecrets: () => void
+  onOpenBilling: () => void
 }
 
 interface Item {
@@ -88,6 +89,7 @@ export default function CommandPalette(props: PaletteProps) {
     }
     out.push({ key: 'nav-projects', label: 'Open projects', hint: 'Go', run: props.onOpenProjects })
     out.push({ key: 'nav-secrets', label: 'Open one-time secrets', hint: 'Go', run: props.onOpenSecrets })
+    out.push({ key: 'nav-billing', label: 'Open billing', hint: 'Go', run: props.onOpenBilling })
     out.push({ key: 'nav-settings', label: 'Open settings', hint: 'Go', run: props.onOpenSettings })
     out.push({ key: 'nav-trash', label: 'Recently deleted', hint: 'Go', run: props.onOpenTrash })
     return out
@@ -181,6 +183,7 @@ export default function CommandPalette(props: PaletteProps) {
               {item.key.startsWith('new-thread') && <MessageSquarePlus size={13} className="palette-item-icon" aria-hidden="true" />}
               {item.key.startsWith('new-project') && <FolderPlus size={13} className="palette-item-icon" aria-hidden="true" />}
               {item.key.startsWith('nav-secrets') && <Share2 size={13} className="palette-item-icon" aria-hidden="true" />}
+              {item.key.startsWith('nav-billing') && <CreditCard size={13} className="palette-item-icon" aria-hidden="true" />}
               {item.key.startsWith('nav-settings') && <Settings size={13} className="palette-item-icon" aria-hidden="true" />}
               {item.key.startsWith('nav-trash') && <Trash2 size={13} className="palette-item-icon" aria-hidden="true" />}
               <span className="palette-item-label">{item.label}</span>

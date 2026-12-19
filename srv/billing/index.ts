@@ -1,3 +1,6 @@
 export * from './plans'
+export * from './contract'
+export * from './gates'
+export * from './service'
 export * from './store'
 export * from './types'

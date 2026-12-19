@@ -8,5 +8,7 @@ import type { BillingAdapter } from '../../srv/billing/types'
 export const manualBillingAdapter: BillingAdapter = {
   id: 'manual',
   mode: 'manual',
+  capabilities: ['manual'],
+  events: [],
   plans: () => PLAN_OFFERS,
 }

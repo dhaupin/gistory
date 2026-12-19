@@ -5,5 +5,7 @@ import type { BillingAdapter } from '../../srv/billing/types'
 export const noBillingAdapter: BillingAdapter = {
   id: 'none',
   mode: 'none',
+  capabilities: [],
+  events: [],
   plans: () => PLAN_OFFERS.filter(offer => offer.plan === 'free'),
 }

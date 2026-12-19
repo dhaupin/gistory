@@ -98,7 +98,9 @@ The free tier is 25 active secrets, 25 creates/day, 12 MiB per payload; Pro
 raises those to 500, 500, and 20 MiB. The relay enforces the storage and
 throughput limits (payload bytes, active count and storage, daily creates and
 bytes); the client enforces text and image shape inside that budget. The
-[docs](https://docs.creadev.org/gistory/one-time-secrets) list every limit.
+[docs](https://docs.creadev.org/gistory/one-time-secrets) list every limit,
+and the [pricing page](https://gistory.creadev.org/pricing/) shows the same
+catalog the relay enforces.
 
 ## Security in one breath
 

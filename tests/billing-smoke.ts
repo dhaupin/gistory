@@ -15,14 +15,20 @@ import {
 } from '../srv/billing/plans'
 import {
   applyBillingEvents,
+  findBillingCustomerLink,
   findBillingLink,
   findBillingLinks,
   getPlanGrant,
   grantManualPlan,
+  linkBillingSubject,
+  linkBillingSubjects,
   readAttachmentUsage,
   resolveTier,
   upsertPlanGrant,
 } from '../srv/billing/store'
+import { describeBillingAdapter } from '../srv/billing/contract'
+import { BillingGateError } from '../srv/billing/gates'
+import { createBillingGateway } from '../srv/billing/service'
 import type { NormalizedBillingEvent } from '../srv/billing/types'
 import { issueEntitlement, readEntitlementToken } from '../functions/_shared/secrets'
 import { hashWriteSecret } from '../functions/_shared/sync'
@@ -364,6 +370,50 @@ section('Adapters')
   check('an unknown adapter is refused', selectBillingAdapter({ GISTRY_BILLING: 'ghost' }) === null)
 }
 
+section('Gateway contract')
+{
+  const manual = selectBillingAdapter({ GISTRY_BILLING: 'manual' })!
+  const manualDescriptor = describeBillingAdapter(manual, {})
+  check('the manual descriptor advertises only manual grants',
+    manualDescriptor.id === 'manual'
+    && manualDescriptor.capabilities.length === 1
+    && manualDescriptor.capabilities[0] === 'manual'
+    && manualDescriptor.events.length === 0)
+
+  const stripe = selectBillingAdapter({
+    GISTRY_BILLING: 'stripe',
+    STRIPE_PRICE_PRO_MONTHLY: 'price_monthly',
+  })!
+  const stripeDescriptor = describeBillingAdapter(stripe, {
+    STRIPE_PRICE_PRO_MONTHLY: 'price_monthly',
+  })
+  check('the Stripe descriptor advertises checkout, portal, and webhook',
+    stripeDescriptor.capabilities.includes('checkout')
+    && stripeDescriptor.capabilities.includes('portal')
+    && stripeDescriptor.capabilities.includes('webhook')
+    && stripeDescriptor.events.includes('subscription.active'))
+  check('the descriptor carries the catalog the gateway enforces',
+    stripeDescriptor.plans.some(plan => plan.id === 'pro-monthly' && plan.priceId === 'price_monthly'))
+
+  const gateway = createBillingGateway({ db, adapter: manual, env: {} })
+  check('the gateway names its adapter', gateway.descriptor().id === 'manual')
+  let unknownPlan: unknown = null
+  try {
+    await gateway.checkout({
+      subject: 'device:gateway-contract',
+      planId: 'pro-monthly',
+      successUrl: 'https://local.test/ok',
+      cancelUrl: 'https://local.test/cancel',
+    })
+  } catch (error) {
+    unknownPlan = error
+  }
+  check('a capability refusal is a typed gate error',
+    unknownPlan instanceof BillingGateError
+    && unknownPlan.code === 'billing_unavailable'
+    && unknownPlan.status === 501)
+}
+
 section('Attachment accounting')
 {
   sqlite.exec(
@@ -391,9 +441,46 @@ section('Billing routes')
     request: new Request('https://local.test/api/billing/status', { headers: auth }),
     env,
   })
-  const statusBody = (await status.json()) as { tier?: string; plan?: string; limits?: { attachments?: { bytes?: number } } }
+  const statusBody = (await status.json()) as {
+    tier?: string
+    plan?: string
+    limits?: { attachments?: { bytes?: number } }
+    billing?: { mode?: string; capabilities?: string[]; linked?: boolean }
+  }
   check('status route resolves the current plan', status.status === 200 && statusBody.tier === 'pro')
   check('status route includes shared attachment limits', Number(statusBody.limits?.attachments?.bytes) > 0)
+  check('status route exposes the provider capability DSL',
+    statusBody.billing?.mode === 'manual'
+    && statusBody.billing?.capabilities?.includes('manual') === true)
+
+  await linkBillingSubjects(db, {
+    subjects: [subject],
+    provider: 'manual',
+    externalCustomerId: 'cus_manual_status',
+  })
+  const linkedStatus = await billingStatusGet({
+    request: new Request('https://local.test/api/billing/status', { headers: auth }),
+    env,
+  })
+  const linkedBody = (await linkedStatus.json()) as { billing?: { linked?: boolean } }
+  check('status route reports a linked customer', linkedBody.billing?.linked === true)
+
+  const account = await linkBillingSubject(db, {
+    subject: 'passkey:account-sibling',
+    provider: 'stripe',
+    externalCustomerId: 'cus_sibling',
+  })
+  await linkBillingSubject(db, {
+    subject: 'chain:account-sibling',
+    provider: 'stripe',
+    accountId: account.accountId,
+  })
+  const sibling = await findBillingCustomerLink(db, {
+    provider: 'stripe',
+    subject: 'chain:account-sibling',
+  })
+  check('a sibling subject on the same account finds the customer link',
+    sibling?.externalCustomerId === 'cus_sibling')
 
   const expiredSubject = 'device:billing-route-expired'
   const expired = await issueEntitlement(db, expiredSubject, 'free', now)

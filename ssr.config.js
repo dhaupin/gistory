@@ -42,7 +42,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'What do one-time secrets cost?',
-    a: 'Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and 150 MiB of uploads a day. Pro raises the caps. This release ships no hosted checkout; the default relay operator issues Pro access as a code. A Stripe adapter exists for operators who enable it.',
+    a: 'Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and 150 MiB of uploads a day. Pro raises the caps. The pricing page lists the same limits the relay enforces. When the relay enables a payment adapter (GISTRY_BILLING=stripe), the billing desk opens hosted checkout; a self-hosted relay can stay in manual mode and issue Pro access as a code.',
   },
   {
     q: 'How does variable template filling work?',
@@ -130,6 +130,16 @@ export default {
         title: 'Security, audits, and status | Gistory',
         description:
           'What Gistory stores, what the relay can and cannot see, how one-time secrets burn, and the commands that verify the encryption, relay, and UI claims in a fork.',
+      },
+    },
+    {
+      path: '/pricing/',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Pricing | Gistory',
+        description:
+          'Gistory is free for prompts and encrypted sync. Pro raises one-time-secret and chain attachment caps; the configured gateway shows the price at checkout.',
       },
     },
     {

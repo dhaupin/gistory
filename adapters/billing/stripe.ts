@@ -24,6 +24,14 @@ function plansFor(env: unknown) {
 export const stripeBillingAdapter: BillingAdapter = {
   id: 'stripe',
   mode: 'stripe',
+  capabilities: ['checkout', 'portal', 'webhook'],
+  events: [
+    'subscription.active',
+    'subscription.updated',
+    'subscription.canceled',
+    'payment.failed',
+    'license.granted',
+  ],
   plans: plansFor,
 
   async createCheckout(input, env) {

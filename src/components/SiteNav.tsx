@@ -24,6 +24,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'What it is', href: '/what/' },
   { label: 'Security', href: '/security/' },
   { label: 'Secrets', href: '/secrets' },
+  { label: 'Pricing', href: '/pricing/' },
   { label: 'Docs', href: 'https://docs.creadev.org/gistory', external: true },
   { label: 'About', href: '/about/' },
   { label: 'Terms', href: '/terms/' },

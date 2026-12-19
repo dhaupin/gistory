@@ -61,6 +61,17 @@ export {
   type SecretPlanLimits,
 } from './lib/billing-plans'
 export {
+  BillingError,
+  fetchBillingPlans,
+  fetchBillingStatus,
+  openBillingPortal,
+  startBillingCheckout,
+  type BillingCapability,
+  type BillingEventType,
+  type BillingPlansResponse,
+  type BillingStatusResponse,
+} from './lib/billing'
+export {
   canonicalSecretRegistry,
   emptySecretRegistry,
   loadSecretDeletes,

@@ -15,6 +15,8 @@ export default function Footer() {
       <span className="lander-footer-divider">·</span>
       <a href="/secrets">One-time secrets</a>
       <span className="lander-footer-divider">·</span>
+      <a href="/pricing/">Pricing</a>
+      <span className="lander-footer-divider">·</span>
       <a href="https://docs.creadev.org/gistory" target="_blank" rel="noopener noreferrer">Docs</a>
       <span className="lander-footer-divider">·</span>
       <a href="https://www.npmjs.com/package/gistory-sync" target="_blank" rel="noopener noreferrer">npm</a>

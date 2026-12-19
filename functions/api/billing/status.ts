@@ -3,8 +3,8 @@
 import { errorResponse, json, preflight } from '../../_shared/sync'
 import { readEntitlement } from '../../_shared/secrets'
 import { guardFlood, guardRoute, POLICIES, withBreaker } from '../../_shared/guards'
-import { getPlanGrant, resolveTier } from '../../../srv/billing/store'
 import { planLimitsForTier } from '../../../srv/billing/plans'
+import { createBillingGateway } from '../../../srv/billing/service'
 import { selectBillingAdapter } from '../../../adapters/billing'
 
 export const onRequestOptions = async () => preflight()
@@ -25,22 +25,27 @@ export const onRequestGet = withBreaker(async (db, context) => {
   })
   if (!verdict.ok) return verdict.response
 
-  const grant = await getPlanGrant(db, entitlement.subject)
-  const tier = await resolveTier(db, entitlement.subject, entitlement.tier)
   const adapter = selectBillingAdapter(context.env)
+  if (!adapter) return errorResponse('Billing adapter is not configured', 503)
+  const gateway = createBillingGateway({ db, adapter, env: context.env })
+  const state = await gateway.status(entitlement.subject, entitlement.tier)
+  const descriptor = gateway.descriptor()
 
   return json({
-    subject: entitlement.subject,
-    tier,
-    plan: tier,
-    grantedPlan: grant?.plan ?? null,
-    source: grant?.source ?? 'default',
-    status: grant?.status ?? 'active',
-    currentPeriodEnd: grant?.currentPeriodEnd ?? null,
-    limits: planLimitsForTier(tier),
+    subject: state.subject,
+    tier: state.tier,
+    plan: state.tier,
+    grantedPlan: state.grantedPlan,
+    source: state.source,
+    status: state.status,
+    currentPeriodEnd: state.currentPeriodEnd,
+    limits: planLimitsForTier(state.tier),
     billing: {
-      mode: adapter?.mode ?? 'none',
-      adapter: adapter?.id ?? null,
+      mode: descriptor.mode,
+      adapter: descriptor.id,
+      capabilities: descriptor.capabilities,
+      events: descriptor.events,
+      linked: Boolean(state.link?.externalCustomerId),
     },
   })
 })

@@ -110,10 +110,11 @@ export default async function run({ check, eq, baseUrl, browser }) {
     eq(
       'typing filters threads by name and offers creation',
       await page.$$eval('.palette-item .palette-item-label', els => els.map(e => e.textContent)),
-      ['Refactor the sync layer', 'New prompt: “sync”', 'New project: “sync”', 'Open projects', 'Open one-time secrets', 'Open settings', 'Recently deleted'],
+      ['Refactor the sync layer', 'New prompt: “sync”', 'New project: “sync”', 'Open projects', 'Open one-time secrets', 'Open billing', 'Open settings', 'Recently deleted'],
     )
 
-    // ↓×5 from the thread match lands on Open settings.
+    // ↓×6 from the thread match lands on Open settings.
+    await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')

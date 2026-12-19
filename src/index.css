@@ -4754,3 +4754,364 @@ textarea::placeholder {
     text-transform: uppercase;
   }
 }
+
+/* --- Billing desk --------------------------------------------------------- */
+
+.billing-page {
+  max-width: 980px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.billing-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0 1.25rem;
+}
+
+.billing-hero h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.billing-hero p {
+  max-width: 66ch;
+  margin: 0.5rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.92rem;
+}
+
+.billing-card {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.billing-card-head,
+.billing-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.billing-card-head h2,
+.billing-plan-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.billing-card-head h2 svg {
+  color: var(--text-dim);
+}
+
+.billing-page .secret-tier {
+  font-size: 0.75rem;
+}
+
+.billing-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-dim);
+}
+
+.billing-muted {
+  min-width: 0;
+  margin: 0.45rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.billing-notice,
+.billing-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 1rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.billing-notice {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.billing-error {
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+}
+
+.billing-status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.billing-status-grid > div {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.billing-status-grid span {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.billing-status-grid strong {
+  min-width: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.billing-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem !important;
+}
+
+.billing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.billing-inline-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.billing-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.billing-plan {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+
+.billing-plan .btn {
+  margin-top: auto;
+}
+
+.billing-plan.lifetime {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.billing-price {
+  flex: none;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.billing-interval {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.billing-limits {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.billing-limits li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.billing-limits li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.billing-limits li span {
+  min-width: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.billing-limits li strong {
+  flex: none;
+  white-space: nowrap;
+}
+
+.billing-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.billing-check input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}
+
+.billing-check span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.billing-check code {
+  min-width: 0;
+  padding: 0.08rem 0.35rem;
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.billing-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.billing-code-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.5rem 0.65rem;
+}
+
+.billing-code-row input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .billing-hero {
+    flex-direction: column;
+  }
+
+  .billing-plan-head {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .billing-price {
+    white-space: normal;
+  }
+}
+
+/* --- Public pricing ------------------------------------------------------- */
+
+.pricing-body {
+  max-width: 900px;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.pricing-card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.pricing-card h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.2rem;
+}
+
+.pricing-limits {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0 !important;
+  list-style: none;
+}
+
+.pricing-limits li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0 !important;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem !important;
+}
+
+.pricing-limits li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.pricing-limits li span {
+  min-width: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.pricing-limits li strong {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pricing-note {
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+  color: var(--text-dim) !important;
+  font-size: 0.9rem !important;
+}
