@@ -404,6 +404,15 @@ is what lets either the passkey or the chain open the same portal.
 `connectors/billing/` with another gateway, keep `srv/billing/`, the routes,
 and the D1 tables. If that requires editing product policy, the seam leaked.
 
+**Appstruct payments is a ledger, not a gateway.** `@creadev.org/payments` 0.1.2
+owns money, the payment state machine, and a store port with conformance; it
+does not own plans, subscriptions, entitlements, checkout, portal, or webhooks.
+Keep `srv/billing/` as the product gateway and use `payments` only for the
+money/ledger seam. The D1 store and settlement work are tracked in appstruct
+#58-#65; Gistory's inventory is on appstruct #27. Do not add `security`, `db`,
+or `encrypt` wholesale: Gistory's D1 guards, D1 write model, and chain-key
+derivation are different on purpose.
+
 ## Gotchas
 
 ### 1. Same Passphrase + Same chainId = Same Key

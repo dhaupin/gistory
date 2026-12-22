@@ -921,3 +921,22 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 **Proof**
 - `typecheck` (three configs), `lint` 0 errors / 4 intentional react-refresh warnings, `billing:smoke` 57/57, `secrets:smoke` 184/184, `passkey:smoke` 41/41, `sync:smoke` 571/571, `npm test` 83/83, `release:verify` 8/8, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited), `db:migrate:check` (13 migrations), `db:maintain:check`, `lint:pins` 29/15, `lint:packs` 2/27, `build` 8/8 pages / 0 findings, `audit:html` clean, `probe:dist` PASS, `test:ui` 601/601 across 23 suites, `ui:audit` 276 passes / 0 findings, `lint:docs` 20 pages.
 - No feature was removed.
+
+### 2026-12-22 - appstruct payments exploration and issue handoff
+
+**Findings**
+- `@creadev.org/payments` 0.1.2 is a charge-attempt ledger (money, state machine, store port + conformance, `Provider.charge/refund`), not a gateway. Gistory's `srv/billing` is the gateway and must stay.
+- Hosted Checkout is asynchronous; the payments core has no `settle`/`applyExternal` path. The current Postgres `schema.sql` is not D1-compatible. `@creadev.org/payments/store` and `/stripe` are not published.
+- `refund()` records a local-only refund when `Provider.refund` is absent, and a retried refund key is not persisted locally.
+- `qosFetch` can retry unsafe POSTs only with `retryUnsafeMethods`, but has no idempotency-key hook.
+- `security` RateLimiter is per-process; `getClientIP` trusts `X-Forwarded-For` by default; CSP defaults include `unsafe-inline`; `getSecurityHeaders` includes obsolete `X-XSS-Protection`.
+- `db` is pool/`BEGIN`-shaped; D1 has no interactive transactions.
+- `encrypt()` still uses an un-chunked `String.fromCharCode(...combined)` for large payloads.
+
+**Handoff**
+- Filed appstruct #58 (gateway/settlement), #59 (D1 store), #60 (refund correctness), #61 (qos idempotency), #62 (security RateLimiter), #63 (security edge defaults), #64 (db D1), #65 (encrypt large payload); added Gistory inventory to #27.
+- Recorded the plan in `labs/prd-billing.md` §12 and the ledger/gateway boundary in `AGENTS.md`.
+
+**Proof**
+- Appstruct clone at `/workspace/project/appstruct`; `npm install` then `npm test` 355/355, `qos` 39/39, `security` 71/71. No Gistory code changed in this pass.
+

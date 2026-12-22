@@ -188,3 +188,67 @@ database, and the routes. That is the acceptance test for this design.
 - Metered billing in this slice.
 - A second provider-specific UI path. The pricing page and desk consume the
   descriptor and catalog; they never import a provider SDK.
+
+## 12. Appstruct handoff (2026-12-22)
+
+Appstruct's `@creadev.org/payments` 0.1.2 is a **payment-attempt ledger**, not
+a billing gateway. It owns integer `Money`, the payment state machine, the
+`PaymentStore` port + conformance suite, and a charge/refund `Provider` port.
+It does not own plans, subscriptions, entitlements, checkout, portal, or
+webhooks yet.
+
+The boundary stays:
+
+```text
+srv/billing/                  Gistory product policy
+  plans, subjects, entitlements, checkout, portal, webhooks
+        │
+        └── payment ledger seam
+              @creadev.org/payments
+              money + Payment state + PaymentStore
+                    │
+                    └── D1PaymentStore (Gistory, conformance-tested)
+```
+
+`subject_plans` stays authoritative for entitlement. The payments ledger is for
+money movement: receipts, refunds, reconciliation, and one-time lifetime
+purchases. Subscriptions stay in `srv/billing` until a subscription port exists;
+they are recurring entitlements, not a single payment attempt.
+
+### Phases
+
+1. **Lifetime purchases.** Generate a Gistory purchase id, pass it to Stripe as
+   `client_reference_id`/metadata and `Idempotency-Key`, create a `Payment`,
+   settle it on `checkout.session.completed` with `mode=payment`, and grant the
+   license. Refunds move the payment to `partially_refunded`/`refunded`.
+2. **D1 store.** Implement `D1PaymentStore`, run appstruct's
+   `storeConformance` against a real SQLite/D1 fixture, and write SQLite DDL
+   (the shipped Postgres `schema.sql` is not D1-compatible).
+3. **Settlement upstream.** Appstruct needs a `settle`/`applyExternal` path and
+   optional gateway capabilities before hosted Checkout can use the core
+   facade. Until then Gistory keeps its own gateway.
+4. **Stripe transport hardening.** Use `@creadev.org/qos` for timeout/retry and
+   a circuit breaker in `connectors/billing/stripe.ts`, but only after adding
+   the Stripe `Idempotency-Key`. `SyncQos` stays: its never-concurrent,
+   never-drop, `Retry-After` invariants are Gistory-specific.
+
+### Appstruct issues
+
+- `#58` - gateway layer: checkout, portal, webhook, settlement.
+- `#59` - D1/SQLite store that passes `storeConformance`.
+- `#60` - refund can be local-only; retried refund can double-apply.
+- `#61` - `qosFetch` idempotency-key hook for unsafe retries.
+- `#62` - `security` RateLimiter needs a shared store port.
+- `#63` - `security` edge defaults: X-Forwarded-For, CSP, X-XSS-Protection.
+- `#64` - `db` D1/edge story.
+- `#65` - `encrypt` large-payload base64 spread.
+- `#27` carries Gistory's consumer inventory.
+
+### Not adopted
+
+`security`, `db`, and `encrypt` are not wholesale replacements. Gistory's D1
+guards are stronger than an in-memory limiter; D1 has no interactive
+transactions; and Gistory's chain key derives from passphrase + chainId rather
+than a per-envelope random salt. `cache`, `event`, `lock`, `auth`, and `storage`
+are process-local and do not fit the edge/IndexedDB model.
+
