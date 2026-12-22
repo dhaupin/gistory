@@ -2,7 +2,7 @@
 
 Everything the product needs lives in this repo: the static app (Vite → `dist/`), the `/sync` API (repo-root `functions/` Pages Functions over one D1 database), the one-time-secrets and passkey routes, the sync engine npm package, and the maintenance workflows. This file is the complete setup and operations runbook — the README is the [npm landing](https://www.npmjs.com/package/gistory-sync) for the sync engine, so all of it lives here now.
 
-**Start here:** [README](README.md) (npm landing) · [npm package](https://www.npmjs.com/package/gistory-sync) · [AGENTS](AGENTS.md) (deep mechanics) · [Security, audits & status](https://gistory.creadev.org/security/) (public trust center) · [Security policy](SECURITY.md) (private reports) · [Docs](https://docs.creadev.org/gistory) · [Source](https://github.com/dhaupin/gistory) · [Creadev.org](https://creadev.org). `DEPLOY.md` and `SECURITY.md` ship in the npm tarball, so a self-hoster gets the runbook and the disclosure policy without cloning.
+**Start here:** [README](README.md) (npm landing) · [npm package](https://www.npmjs.com/package/gistory-sync) · [AGENTS](AGENTS.md) (deep mechanics) · [HUMANS](HUMANS.md) (human-only blockers) · [Security, audits & status](https://gistory.creadev.org/security/) (public trust center) · [Security policy](SECURITY.md) (private reports) · [Docs](https://docs.creadev.org/gistory) · [Source](https://github.com/dhaupin/gistory) · [Creadev.org](https://creadev.org). `DEPLOY.md`, `HUMANS.md`, and `SECURITY.md` ship in the npm tarball, so a self-hoster gets the runbook, the human-only checklist, and the disclosure policy without cloning.
 
 ## Local development
 
@@ -85,6 +85,87 @@ The whole product — static app **and** `/sync` API — ships as one Pages proj
    ```
 
    The page should show the live status card as healthy; the probe should name the relay and D1 checks and should contain no chain ids, prompts, or secret values. If D1 is missing or broken, the probe answers `503` and the card says degraded. If the page says unavailable, the Pages Function route is not deployed at this origin.
+
+## Environment, secrets, and bindings
+
+This is the canonical inventory. Cloudflare's **Variables and Secrets** screen
+calls a readable value **Text** and a write-only value **Secret**. A **binding**
+is a platform object (D1, R2), not an environment variable; it is configured on
+the Bindings screen and cannot be supplied by `[vars]` or a `.env` file. A
+`VITE_*` value is compiled into the browser bundle, so treat it as public.
+
+Set runtime values for **both production and preview**, then redeploy. A secret
+saved once cannot be read back from the dashboard; store the source value in
+your password manager.
+
+### Pages runtime: bindings
+
+| Name | Type | Required | Purpose |
+|---|---|---|---|
+| `GISTRY_DB` | D1 binding | Yes | Sync, secrets, billing, and passkey storage. Missing it is a visible 500/503, never a silent fallback. |
+| `GISTRY_SECRETS` | R2 binding | Optional | One-time-secret payload bytes. Without it the relay uses the D1 `payload` column, capped at 1 MB. |
+
+### Pages runtime: variables
+
+| Name | Type | Required | Purpose |
+|---|---|---|---|
+| `GISTRY_BILLING` | Text | No | Adapter selector: `manual` (default), `none`, or `stripe`. |
+| `GISTRY_PRO_CODE` | Secret | No | One or more comma-separated manual Pro codes. Anyone holding a code can grant themselves Pro, so treat it as a credential. |
+| `GISTRY_MAINTENANCE_TOKEN` | Secret | No | Bearer for `POST /api/secrets/sweep`. Must match the GitHub Actions secret of the same name. |
+| `GISTRY_TURNSTILE_SECRET` | Secret | No | Server-side Turnstile verification. Set it together with `VITE_TURNSTILE_SITE_KEY`. |
+| `GISTRY_SITE_URL` | Text | No | Canonical origin used for billing checkout/portal redirects. Also a GitHub Actions repository variable for maintenance. |
+| `GISTRY_WEBAUTHN_RP_ID` | Text | No | Passkey relying-party id. Defaults to the request hostname. |
+| `GISTRY_WEBAUTHN_ORIGIN` | Text | No | Exact passkey page origin. Defaults to the request origin. Needed when Vite (`:5173`) and Wrangler (`:8788`) differ. |
+| `VAPID_PUBLIC_KEY` | Text | No | Public P-256 key for background-sync wake. Deliberately public. |
+| `VAPID_PRIVATE_KEY` | Secret | No | Private VAPID scalar. Signs every wake; never expose it. |
+| `VAPID_SUBJECT` | Text | No | RFC 8292 `mailto:` or `https:` contact for the push service. |
+| `STRIPE_SECRET_KEY` | Secret | Conditional | Stripe API key. Required only when `GISTRY_BILLING=stripe`. |
+| `STRIPE_WEBHOOK_SECRET` | Secret | Conditional | Stripe endpoint signing secret. Required only when `GISTRY_BILLING=stripe`. |
+| `STRIPE_PRICE_PRO_MONTHLY` | Text | Conditional | Stripe price ID for the monthly Pro offer. |
+| `STRIPE_PRICE_PRO_YEARLY` | Text | Conditional | Stripe price ID for the yearly Pro offer. |
+| `STRIPE_PRICE_PRO_LIFETIME` | Text | Conditional | Stripe price ID for the standard lifetime offer. |
+| `STRIPE_PRICE_PRO_FOUNDER` | Text | Optional | Stripe price ID for the limited founder lifetime. When absent, the billing desk hides that card. |
+| `STRIPE_API_BASE` | Text | No | Test/proxy override only. Leave unset in production. |
+
+The price IDs are not secrets; they are public identifiers. The **amount** shown
+on `/pricing/` comes from `src/lib/billing-plans.ts`, while the configured Stripe
+price ID is what Stripe actually charges. Create the Stripe prices first and
+make them match the catalog.
+
+### Pages build: public variables
+
+These are read by Vite at build time and embedded in the client bundle. Never
+put a secret in a `VITE_*` value.
+
+| Name | Type | Required | Purpose |
+|---|---|---|---|
+| `VITE_SYNC_URL` | Text (public) | No | Absolute API origin when the frontend is served separately from the Functions. |
+| `VITE_SITE_URL` | Text (public) | No | Canonical site URL used by page metadata. |
+| `VITE_TURNSTILE_SITE_KEY` | Text (public) | Conditional | Browser Turnstile site key. Set with `GISTRY_TURNSTILE_SECRET`, or leave both unset. |
+
+### GitHub Actions: repository or `production` environment values
+
+Prefer **Settings → Environments → production → Environment secrets** for an
+open-source repository; the migrate job declares that environment.
+
+| Name | Type | Required | Purpose |
+|---|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | Secret | Yes for migrations/maintenance | Token with *Account → D1 Database → Edit*. |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret or variable | Yes for migrations/maintenance | Cloudflare account id. |
+| `CLOUDFLARE_D1_DATABASE_ID` | Secret or variable | Yes for migrations/maintenance | D1 database id from `wrangler d1 create`. |
+| `GISTRY_MAINTENANCE_TOKEN` | Secret | Yes for maintenance | Same value as the Pages runtime secret. |
+| `GISTRY_SITE_URL` | Repository variable | No | Target origin for the maintenance sweep; defaults to the production host. |
+
+`GITHUB_TOKEN` is provided by Actions; do not create it.
+
+### CLI-only
+
+| Name | Type | Purpose |
+|---|---|---|
+| `GISTORY_SECRET_PASSWORD` | Secret (local shell) | Non-interactive password fallback for `gistory-sync secrets open`. It is a client-side convenience, never a relay variable. |
+
+Human-only steps that cannot be completed from the repository are tracked in
+[`HUMANS.md`](HUMANS.md).
 
 ## Schema changes
 

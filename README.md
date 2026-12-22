@@ -38,7 +38,7 @@ This package is the **sync engine only** — the exact code the app and its serv
 - **[Live relay health](https://gistory.creadev.org/api/health)** — one unauthenticated probe that reads no prompts, chain ids, or secret values.
 - **[Security & audits docs](https://docs.creadev.org/gistory/security)** — the same model in the documentation site, with the self-host path.
 - **[Security policy](SECURITY.md)** — private vulnerability reporting, scope, and safe harbor. The machine-readable contact is `/.well-known/security.txt`.
-- **[Deploy and self-host](DEPLOY.md)** — the complete runbook for your own Pages project, D1 database, and optional R2 storage plus Turnstile and VAPID configuration.
+- **[Deploy and self-host](DEPLOY.md)** — the complete runbook for your own Pages project, D1 database, and optional R2 storage plus Turnstile and VAPID configuration. Human-only dashboard and account blockers are in **[HUMANS.md](HUMANS.md)**.
 
 There is no third-party security audit badge here. The repository's own battery is the evidence, and each relay property on the trust page names the command or source that exercises it.
 
@@ -154,7 +154,7 @@ The full documentation lives at **[docs.creadev.org/gistory](https://docs.creade
 
 ## Development
 
-The engine is developed inside the [gistory monorepo](https://github.com/dhaupin/gistory) — the React app, the relay, the red-team suite, and this package all share one tree and one verify battery (typecheck ×3 passes, lint, real-crypto sync, secrets, and passkey smoke tests, a headless browser harness, and the crashtest packs against the relay). [`AGENTS.md`](AGENTS.md) records the deep mechanics; [`DEPLOY.md`](DEPLOY.md) is the full setup and operations runbook; [`SECURITY.md`](SECURITY.md) is the disclosure policy. `DEPLOY.md` and `SECURITY.md` ship in the npm tarball so a self-hoster has the runbook and the report path without cloning.
+The engine is developed inside the [gistory monorepo](https://github.com/dhaupin/gistory) — the React app, the relay, the red-team suite, and this package all share one tree and one verify battery (typecheck ×3 passes, lint, real-crypto sync, secrets, and passkey smoke tests, a headless browser harness, and the crashtest packs against the relay). [`AGENTS.md`](AGENTS.md) records the deep mechanics; [`DEPLOY.md`](DEPLOY.md) is the full setup and operations runbook; [`HUMANS.md`](HUMANS.md) lists human-only blockers; [`SECURITY.md`](SECURITY.md) is the disclosure policy. `DEPLOY.md`, `HUMANS.md`, and `SECURITY.md` ship in the npm tarball so a self-hoster has the runbook, the checklist, and the report path without cloning.
 
 **Releases run on version tags** (npm Trusted Publishing, OIDC — no stored token): bump `version`, update [`CHANGELOG.md`](CHANGELOG.md), then `npm version patch|minor|major && git push --follow-tags`. The workflows gate on typecheck + lint + the lib build, publish, smoke the registry artifact, and attach the tarball to a GitHub release.
 
