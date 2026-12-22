@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 
+### Changed (2026-12-22): the D1 ledger store is the package's now
+
+- **`srv/billing/payment-store.ts` is gone.** `@creadev.org/payments@0.3.1` ships `store-d1`, including the `RETURNING` fix that makes concurrent `append()` calls report the seq each caller wrote. Gistory pins it and deletes the duplicate store.
+- **`migrations/0013_payments_store_d1.sql`** renames `amount_minor`/`refunded_minor` to the package's `amount`/`refunded` and normalises a SQL NULL ledger `data` to JSON `null`.
+- `tests/payments-smoke.ts` now runs the package store: 9 conformance cases, the D1 round trip, the facade, and 20 concurrent appends. `payments:smoke` 20/20.
+- The gateway adoption still waits on the plan amount/currency decision (#132); the local Stripe connector stays until then.
+
+
 ### Added (2026-12-22): a stable agent contract for one-time links
 
 - **The shell declares what a one-time link needs.** `index.html` now carries `<meta name="gistory-secret" content="aes-gcm;v1;one-time;needs-js" />`, so an agent can see that the payload is client-decrypted before it tries `curl`.

@@ -207,7 +207,7 @@ srv/billing/                  Gistory product policy
               @creadev.org/payments
               money + Payment state + PaymentStore
                     │
-                    └── D1PaymentStore (Gistory, conformance-tested)
+                    └── @creadev.org/payments/store-d1 (conformance-tested)
 ```
 
 `subject_plans` stays authoritative for entitlement. The payments ledger is for
@@ -221,15 +221,14 @@ they are recurring entitlements, not a single payment attempt.
    `client_reference_id`/metadata and `Idempotency-Key`, create a `Payment`,
    settle it on `checkout.session.completed` with `mode=payment`, and grant the
    license. Refunds move the payment to `partially_refunded`/`refunded`.
-2. **D1 store — shipped 2026-12-22.** `srv/billing/payment-store.ts`
-   implements `PaymentStore`; `migrations/0012_payments.sql` is the SQLite DDL
-   (the package's Postgres `schema.sql` is not D1-compatible);
-   `tests/payments-smoke.ts` runs all nine `storeConformance` cases on real
-   SQLite, plus the facade and concurrent ledger appends. Appstruct issue #59
-   still owns the upstream/general store.
-3. **Settlement upstream.** Appstruct needs a `settle`/`applyExternal` path and
-   optional gateway capabilities before hosted Checkout can use the core
-   facade. Until then Gistory keeps its own gateway.
+2. **D1 store — shipped 2026-12-22.** The store now comes from
+   `@creadev.org/payments/store-d1@0.3.1`; `migrations/0012_payments.sql` is
+   the SQLite DDL and `0013_payments_store_d1.sql` aligns its column names with
+   the package. `tests/payments-smoke.ts` runs all nine `storeConformance`
+   cases on real SQLite, plus the facade and 20 concurrent ledger appends.
+3. **Settlement upstream — shipped in appstruct 0.3.0.** `applyEvent`, the
+   gateway port, and the Stripe provider exist. Gistory still keeps its own
+   gateway until the plan amount/currency decision lands (issue #132).
 4. **Stripe transport hardening.** Use `@creadev.org/qos` for timeout/retry and
    a circuit breaker in `connectors/billing/stripe.ts`, but only after adding
    the Stripe `Idempotency-Key`. `SyncQos` stays: its never-concurrent,

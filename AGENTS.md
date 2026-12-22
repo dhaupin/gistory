@@ -404,16 +404,17 @@ is what lets either the passkey or the chain open the same portal.
 `connectors/billing/` with another gateway, keep `srv/billing/`, the routes,
 and the D1 tables. If that requires editing product policy, the seam leaked.
 
-**Appstruct payments is a ledger, not a gateway.** `@creadev.org/payments` 0.1.2
-owns money, the payment state machine, and a store port with conformance; it
-does not own plans, subscriptions, entitlements, checkout, portal, or webhooks.
-Keep `srv/billing/` as the product gateway and use `payments` only for the
-money/ledger seam. The D1 store shipped 2026-12-22 (`srv/billing/payment-store.ts`,
-`migrations/0012_payments.sql`, `tests/payments-smoke.ts`); it passes the
-package's `storeConformance` on real SQLite. The D1 store and settlement work are tracked in appstruct
-#58-#65; Gistory's inventory is on appstruct #27. Do not add `security`, `db`,
-or `encrypt` wholesale: Gistory's D1 guards, D1 write model, and chain-key
-derivation are different on purpose.
+**Appstruct payments is a ledger, not a gateway.** `@creadev.org/payments@0.3.1`
+owns money, the payment state machine, the store port, a gateway port, a Stripe
+provider, and a D1 store. It still does not own plans, subscriptions,
+entitlements, or what a plan means. Keep `srv/billing/` as the product gateway
+and use `payments` for the money/ledger seam. The D1 store now comes from
+`@creadev.org/payments/store-d1`; `migrations/0013_payments_store_d1.sql`
+aligns the 0012 columns with its `amount`/`refunded` names, and
+`tests/payments-smoke.ts` runs `storeConformance` plus 20 concurrent appends
+against real SQLite. Do not add `security`, `db`, or `encrypt` wholesale:
+Gistory's D1 guards, D1 write model, and chain-key derivation are different on
+purpose.
 
 ## Gotchas
 
@@ -784,8 +785,8 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 | `functions/_shared/sync.ts` | D1 helpers/validation shared by the routes |
 | `functions/_shared/guards.ts` | Throttle policies + counter, circuit breaker, WAF, `withBreaker` |
 | `srv/billing/` | Provider-neutral plan catalog, grants, event apply, descriptor, gateway |
-| `srv/billing/payment-store.ts` | D1 `PaymentStore` for `@creadev.org/payments`; passes `storeConformance` |
 | `migrations/0012_payments.sql` | `payments` + `payment_ledger` (D1 dialect; the package's `schema.sql` is Postgres) |
+| `migrations/0013_payments_store_d1.sql` | Renames the money columns to the `@creadev.org/payments/store-d1` names |
 | `adapters/billing/` | Replaceable provider shape layer (`manual`, `none`, `stripe`) |
 | `connectors/billing/stripe.ts` | Replaceable Stripe transport + webhook signature |
 | `functions/_shared/secrets.ts` | Secret id/claim validation, R2/D1 payload store, entitlements, pro code, daily usage ledger, maintenance token |

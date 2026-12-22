@@ -8,7 +8,7 @@
 import { Database } from 'bun:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createPayments, money, storeConformance } from '@creadev.org/payments'
-import { D1PaymentStore } from '../srv/billing/payment-store'
+import { createD1Store } from '@creadev.org/payments/store-d1'
 import type { BillingDb, BillingStatement } from '../srv/billing/store'
 
 let passed = 0
@@ -74,7 +74,7 @@ section('Schema')
 
 section('Store conformance')
 {
-  const cases = storeConformance(() => new D1PaymentStore(makeDb().db))
+  const cases = storeConformance(() => createD1Store(makeDb().db))
   for (const testCase of cases) {
     try {
       await testCase.run()
@@ -88,7 +88,7 @@ section('Store conformance')
 section('D1 store round trip')
 {
   const { db } = makeDb()
-  const store = new D1PaymentStore(db)
+  const store = createD1Store(db)
   await store.insert({
     id: 'pay_round_trip',
     status: 'created',
@@ -116,7 +116,7 @@ section('D1 store round trip')
 section('Facade over the D1 store')
 {
   const { db } = makeDb()
-  const store = new D1PaymentStore(db)
+  const store = createD1Store(db)
   const payments = createPayments({
     store,
     provider: {
@@ -147,7 +147,7 @@ section('Facade over the D1 store')
 section('Concurrent ledger appends')
 {
   const { db } = makeDb()
-  const store = new D1PaymentStore(db)
+  const store = createD1Store(db)
   await store.insert({
     id: 'pay_append',
     status: 'created',

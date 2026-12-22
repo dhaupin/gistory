@@ -943,7 +943,7 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 ### 2026-12-22 (cont.) - D1 PaymentStore and payments conformance
 
 **Shipped**
-- `srv/billing/payment-store.ts`: the `@creadev.org/payments` `PaymentStore` port on D1. Unique idempotency key, optimistic `version` update, append-only `payment_ledger`, serialized per-instance appends, retry for the cross-instance `MAX(seq)+1` race.
+- `srv/billing/payment-store.ts`: the `@creadev.org/payments` `PaymentStore` port on D1 (replaced by `@creadev.org/payments/store-d1@0.3.1` on 2026-12-22; see the store-adoption entry below).
 - `migrations/0012_payments.sql` + `schema.sql`: SQLite DDL for `payments` and `payment_ledger` (the package's `schema.sql` is Postgres).
 - `tests/payments-smoke.ts` + `bun run payments:smoke`: all nine `storeConformance` cases, the D1 store round trip, the facade on D1, and 20 concurrent ledger appends.
 - `@creadev.org/payments@0.1.2` is a devDependency; the published `gistory-sync` bundle stays dependency-free.
@@ -972,4 +972,15 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 
 **Not shipped**
 - A server-side `Accept: application/json` reveal and a peek mode. Both would need a relay protocol decision; the CLI and DOM hook cover the current agent paths.
+
+### 2026-12-22 (cont.) - adopt payments store-d1 0.3.1
+
+**Shipped**
+- Deleted `srv/billing/payment-store.ts`; the D1 store now comes from `@creadev.org/payments/store-d1@0.3.1`.
+- `migrations/0013_payments_store_d1.sql`: renames `amount_minor`/`refunded_minor` to the package's `amount`/`refunded`, and normalises a SQL NULL ledger `data` to JSON `null`.
+- `tests/payments-smoke.ts`: imports `createD1Store`; all 9 conformance cases, facade, and 20 concurrent appends pass.
+- `@creadev.org/payments` devDependency bumped 0.1.2 -> 0.3.1.
+
+**Still blocked**
+- The gateway port needs a `Payment` before checkout, and Gistory has no plan amount/currency yet (issue #132).
 

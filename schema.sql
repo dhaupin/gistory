@@ -251,20 +251,20 @@ CREATE TABLE IF NOT EXISTS billing_events (
 CREATE INDEX IF NOT EXISTS idx_billing_events_received
   ON billing_events (received_at);
 
--- @creadev.org/payments ledger, D1 dialect (migrations/0012_payments.sql).
+-- @creadev.org/payments ledger, D1 dialect (migrations/0012 + 0013).
 CREATE TABLE IF NOT EXISTS payments (
   id              TEXT PRIMARY KEY,
   status          TEXT NOT NULL,
-  amount_minor    INTEGER NOT NULL CHECK (amount_minor >= 0),
+  amount          INTEGER NOT NULL CHECK (amount >= 0),
   currency        TEXT NOT NULL CHECK (length(currency) = 3),
-  refunded_minor  INTEGER NOT NULL DEFAULT 0 CHECK (refunded_minor >= 0),
+  refunded        INTEGER NOT NULL DEFAULT 0 CHECK (refunded >= 0),
   version         INTEGER NOT NULL DEFAULT 1,
   idempotency_key TEXT NOT NULL,
   provider_ref    TEXT,
   metadata        TEXT,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL,
-  CHECK (refunded_minor <= amount_minor)
+  CHECK (refunded <= amount)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS payments_idempotency_key_key
