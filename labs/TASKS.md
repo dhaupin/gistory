@@ -940,3 +940,19 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 **Proof**
 - Appstruct clone at `/workspace/project/appstruct`; `npm install` then `npm test` 355/355, `qos` 39/39, `security` 71/71. No Gistory code changed in this pass.
 
+### 2026-12-22 (cont.) - D1 PaymentStore and payments conformance
+
+**Shipped**
+- `srv/billing/payment-store.ts`: the `@creadev.org/payments` `PaymentStore` port on D1. Unique idempotency key, optimistic `version` update, append-only `payment_ledger`, serialized per-instance appends, retry for the cross-instance `MAX(seq)+1` race.
+- `migrations/0012_payments.sql` + `schema.sql`: SQLite DDL for `payments` and `payment_ledger` (the package's `schema.sql` is Postgres).
+- `tests/payments-smoke.ts` + `bun run payments:smoke`: all nine `storeConformance` cases, the D1 store round trip, the facade on D1, and 20 concurrent ledger appends.
+- `@creadev.org/payments@0.1.2` is a devDependency; the published `gistory-sync` bundle stays dependency-free.
+
+**Issues filed**
+- appstruct #68: payments/gateway layer split (adapters/connectors/services/srv).
+- coreforge #464: app profile for an existing SPA/app web.
+- coreforge #465: postbuild hook for the service-worker bundle.
+
+**Proof**
+- `payments:smoke` 20/20, `billing:smoke` 57/57, `typecheck` three configs, `db:migrate:check` 14 migrations, `db:maintain:check` green.
+

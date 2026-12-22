@@ -49,6 +49,7 @@
   },
   "//dependencies": "NONE — the published bundle is self-contained ESM. The app's UI deps (react, react-dom, react-router-dom, lucide-react, qrcode.react) live in devDependencies: the Pages/CF build and CI install dev deps too, and keeping them out of dependencies keeps `npm install gistory-sync` free of a React tree it never uses.",
   "devDependencies": {
+    "@creadev.org/payments": "0.1.2",
     "@eslint/js": "^10.0.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/bun": "^1.4.2",
@@ -125,7 +126,8 @@
     "lint:docs:frontmatter": "poststruct audit --module frontmatter",
     "secrets:smoke": "bun tests/secrets-smoke.ts",
     "passkey:smoke": "bun tests/passkey-smoke.ts",
-    "billing:smoke": "bun tests/billing-smoke.ts"
+    "billing:smoke": "bun tests/billing-smoke.ts",
+    "payments:smoke": "bun tests/payments-smoke.ts"
   },
   "overrides": {
     "prestruct": {

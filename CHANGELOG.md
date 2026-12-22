@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+
+### Added (2026-12-22): D1 PaymentStore and the payments conformance suite
+
+- **`@creadev.org/payments` now has a real D1 implementation.** `srv/billing/payment-store.ts` implements the package's `PaymentStore` port; `migrations/0012_payments.sql` is the SQLite dialect (the package's `schema.sql` is Postgres), and `schema.sql` carries the same shape. The store passes all nine `storeConformance` cases on real SQLite, including the racing idempotency insert, optimistic version conflict, and append-only ledger order.
+- **The facade runs over D1.** `tests/payments-smoke.ts` drives `createPayments()` through the D1 store and checks the ledger sequence, plus 20 concurrent appends with unique, gapless `seq`. The D1 store serializes appends per instance and retries the cross-instance `MAX(seq)+1` race.
+- **CI covers the new port.** `bun run payments:smoke` is a separate step beside `billing:smoke`; `db:migrate:check` now applies 14 migrations.
+- No feature was removed. Gates: `typecheck` (three configs), `payments:smoke` 20/20, `billing:smoke` 57/57, `db:migrate:check` (14 migrations), `db:maintain:check`.
+
 ### Added (2026-12-14): billing gateway, pricing page, and billing desk
 
 - **Billing is now a gateway contract, not a Stripe-shaped route bundle.** `srv/billing/contract.ts` describes an adapter (`id`, `mode`, `capabilities`, `events`, `plans`), `srv/billing/gates.ts` carries typed refusals, and `srv/billing/service.ts` is the one door (`status`, `checkout`, `portal`, `verifyWebhook`, `apply`). `manual`, `none`, and `stripe` declare their capability DSL; a missing capability answers `billing_unavailable` 501 instead of crashing a provider path.

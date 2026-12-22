@@ -221,9 +221,12 @@ they are recurring entitlements, not a single payment attempt.
    `client_reference_id`/metadata and `Idempotency-Key`, create a `Payment`,
    settle it on `checkout.session.completed` with `mode=payment`, and grant the
    license. Refunds move the payment to `partially_refunded`/`refunded`.
-2. **D1 store.** Implement `D1PaymentStore`, run appstruct's
-   `storeConformance` against a real SQLite/D1 fixture, and write SQLite DDL
-   (the shipped Postgres `schema.sql` is not D1-compatible).
+2. **D1 store — shipped 2026-12-22.** `srv/billing/payment-store.ts`
+   implements `PaymentStore`; `migrations/0012_payments.sql` is the SQLite DDL
+   (the package's Postgres `schema.sql` is not D1-compatible);
+   `tests/payments-smoke.ts` runs all nine `storeConformance` cases on real
+   SQLite, plus the facade and concurrent ledger appends. Appstruct issue #59
+   still owns the upstream/general store.
 3. **Settlement upstream.** Appstruct needs a `settle`/`applyExternal` path and
    optional gateway capabilities before hosted Checkout can use the core
    facade. Until then Gistory keeps its own gateway.
