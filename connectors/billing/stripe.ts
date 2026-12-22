@@ -11,6 +11,7 @@ export interface StripeEnv {
   STRIPE_PRICE_PRO_MONTHLY?: string
   STRIPE_PRICE_PRO_YEARLY?: string
   STRIPE_PRICE_PRO_LIFETIME?: string
+  STRIPE_PRICE_PRO_FOUNDER?: string
 }
 
 const STRIPE_API = 'https://api.stripe.com'

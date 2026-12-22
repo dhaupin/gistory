@@ -17,8 +17,13 @@ function plansFor(env: unknown) {
     'pro-monthly': priceEnv(env, 'STRIPE_PRICE_PRO_MONTHLY'),
     'pro-yearly': priceEnv(env, 'STRIPE_PRICE_PRO_YEARLY'),
     'pro-lifetime': priceEnv(env, 'STRIPE_PRICE_PRO_LIFETIME'),
+    'pro-founder': priceEnv(env, 'STRIPE_PRICE_PRO_FOUNDER'),
   }
-  return PLAN_OFFERS.map(offer => ({ ...offer, priceId: prices[offer.id] || null }))
+  return PLAN_OFFERS
+    .map(offer => ({ ...offer, priceId: prices[offer.id] || null }))
+    // The founder price is a launch window, not a permanent offer. Hide the
+    // card until its price is configured; the standard lifetime stays.
+    .filter(offer => !offer.founder || Boolean(offer.priceId))
 }
 
 export const stripeBillingAdapter: BillingAdapter = {

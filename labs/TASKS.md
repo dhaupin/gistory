@@ -983,4 +983,16 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 
 **Still blocked**
 - The gateway port needs a `Payment` before checkout, and Gistory has no plan amount/currency yet (issue #132).
+### 2026-12-22 (cont.) - Pro prices and founder lifetime
+
+**Shipped**
+- `src/lib/billing-plans.ts`: Pro monthly $6, yearly $48, lifetime $199, founder lifetime $149; all USD list prices in minor units. `formatPlanAmount` is the shared display formatter.
+- `pro-founder` is the same Pro tier with `founder: true`; the Stripe adapter hides it until `STRIPE_PRICE_PRO_FOUNDER` is configured, and manual mode does not invent it.
+- `/pricing/` shows the offers and the founder badge; `/#/billing` labels the founder card and keeps the checkout gate.
+- Tests: billing smoke prices/founder visibility/one-time mode; UI billing founder card and $6 display.
+- Docs: README, DEPLOY env, AGENTS, `labs/prd-billing.md` pricing decision, `labs/prd-tiers.md` §8.
+
+**Still open**
+- Create the Stripe test/live prices and set the four `STRIPE_PRICE_PRO_*` env values.
+- Tax display, refund/cancel/grace policy, and team plan remain later decisions.
 

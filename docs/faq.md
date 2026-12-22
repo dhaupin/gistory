@@ -68,10 +68,12 @@ with code 2 when the secret is already revealed, expired, or revoked.
 <details>
 <summary>What do one-time secrets cost?</summary>
 Free includes 25 active secrets, 25 creates a day, 12 MiB per secret, and
-150 MiB of uploads a day. Pro raises the caps. The [pricing page](https://gistory.creadev.org/pricing/)
-lists the same limits the relay enforces. When the relay enables a payment
-adapter (`GISTRY_BILLING=stripe`), the billing desk opens hosted checkout; a
-self-hosted relay can stay in manual mode and issue Pro access as a code.
+150 MiB of uploads a day. Pro raises the caps and is $6/month, $48/year, or
+$199 lifetime; a limited founder lifetime is $149 for the same Pro limits. The
+[pricing page](https://gistory.creadev.org/pricing/) lists the same limits and
+prices the relay enforces. When the relay enables a payment adapter
+(`GISTRY_BILLING=stripe`), the billing desk opens hosted checkout; a self-hosted
+relay can stay in manual mode and issue Pro access as a code.
 </details>
 
 ## Using Gistory

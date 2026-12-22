@@ -24,9 +24,20 @@ const PRO_MONTHLY = {
   plan: 'pro',
   label: 'Pro monthly',
   interval: 'month',
-  amount: null,
-  currency: null,
+  amount: 600,
+  currency: 'USD',
   priceId: 'price_monthly',
+}
+
+const PRO_FOUNDER = {
+  id: 'pro-founder',
+  plan: 'pro',
+  label: 'Pro founder lifetime',
+  interval: 'lifetime',
+  amount: 14900,
+  currency: 'USD',
+  priceId: 'price_founder',
+  founder: true,
 }
 
 const STATUS_FREE = {
@@ -180,7 +191,7 @@ export default async function run({ check, eq, baseUrl, browser }) {
         adapter: 'stripe',
         capabilities: ['checkout', 'portal', 'webhook'],
         events: ['subscription.active', 'subscription.updated', 'subscription.canceled', 'payment.failed', 'license.granted'],
-        plans: [FREE, PRO_MONTHLY],
+        plans: [FREE, PRO_MONTHLY, PRO_FOUNDER],
       },
       status: {
         ...STATUS_FREE,
@@ -189,6 +200,11 @@ export default async function run({ check, eq, baseUrl, browser }) {
     })
     await page.waitForSelector('.billing-status-card', { timeout: 10000 })
     check('Stripe mode offers hosted checkout', (await page.$$eval('.billing-plan .btn', buttons => buttons.some(b => (b.textContent || '').includes('Choose plan')))))
+    check(
+      'the founder card carries its launch price and badge',
+      (await page.$eval('.billing-plan.founder', el => el.textContent || '')).includes('Founder') &&
+        (await page.$eval('.billing-plan.founder', el => el.textContent || '')).includes('$149'),
+    )
     check('a linked customer gets the portal action', (await page.$('.billing-actions .btn-secondary')) !== null)
     check('the chain binding is offered by default', await page.$eval('.billing-check input', el => el.checked))
     check(

@@ -105,7 +105,9 @@ several codes). The default deployment is manual: the code path is the upgrade,
 and the billing desk says so rather than pretending a checkout exists. A relay
 operator can enable the Stripe adapter (`GISTRY_BILLING=stripe`) without
 changing the client; the desk then offers hosted Checkout and the Customer
-Portal. The [pricing page](https://gistory.creadev.org/pricing/) lists the limits, and the desk lives at
+Portal. Pro is $6/month, $48/year, or $199 lifetime, with a limited founder
+lifetime at $149. The [pricing page](https://gistory.creadev.org/pricing/) lists
+the limits and prices, and the desk lives at
 `/#/billing` in the app. Checkout can also bind the plan to a sync chain after
 the relay verifies that device's chain write secret, so one subscription covers
 the account subject and the chain's attachment quota.

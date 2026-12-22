@@ -96,20 +96,21 @@ The final numbers should be derived from Cloudflare cost per GB and a target gro
 - **Errors:** `403` for a tier restriction, `413` for size, `429` for rate, with `Retry-After` and a machine-readable reason.
 - **UI:** Settings shows plan, usage, limits, and what happens at the cap.
 
-## 8. Billing (parked)
+## 8. Billing (priced 2026-12-22)
 
-Open decisions:
+Settled: one Pro tier, monthly $6, yearly $48, lifetime $199, and a limited
+founder lifetime at $149 for the same Pro limits. USD list prices; Stripe is
+the first provider, with the price ID as the charge truth. Tokens/credits are
+excluded because there is no metered inference cost. See
+`labs/prd-billing.md` § "Pricing decision" for the rationale and risks.
 
-- accounts vs a license key vs a signed entitlement purchased anonymously;
-- payment provider (Stripe, Lemon Squeezy, Paddle, etc.);
-- price and currency;
-- taxes/VAT and invoices;
-- trials, refunds, cancellation, grace periods;
+Still open:
+
+- taxes/VAT and invoice presentation (Stripe Tax; tax-inclusive vs exclusive);
+- trial/refund/cancellation/grace policy;
 - team/family plans;
 - self-hosted paid support vs hosted subscription;
 - data residency and privacy statements.
-
-This section is intentionally not designed yet.
 
 ## 9. Open questions
 

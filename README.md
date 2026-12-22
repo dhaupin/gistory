@@ -95,9 +95,11 @@ the relay origin. Exit codes: `0` success, `2` already revealed/expired/revoked,
 `3` wrong or missing password, `4` unreachable relay.
 
 The free tier is 25 active secrets, 25 creates/day, 12 MiB per payload; Pro
-raises those to 500, 500, and 20 MiB. The relay enforces the storage and
-throughput limits (payload bytes, active count and storage, daily creates and
-bytes); the client enforces text and image shape inside that budget. The
+raises those to 500, 500, and 20 MiB. Pro is $6/month, $48/year, or $199
+one-time; a limited founder lifetime is $149 for the same Pro limits. The relay
+enforces the storage and throughput limits (payload bytes, active count and
+storage, daily creates and bytes); the client enforces text and image shape
+inside that budget. The
 [docs](https://docs.creadev.org/gistory/one-time-secrets) list every limit,
 and the [pricing page](https://gistory.creadev.org/pricing/) shows the same
 catalog the relay enforces.

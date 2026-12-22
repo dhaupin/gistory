@@ -18,6 +18,7 @@ import {
   FREE_PLAN_LIMITS,
   PLAN_OFFERS,
   PRO_PLAN_LIMITS,
+  formatPlanAmount,
   type BillingPlanLimits,
   type PlanOffer,
 } from '../lib/billing-plans'
@@ -40,7 +41,7 @@ const FALLBACK_PLANS: BillingPlansResponse = {
   adapter: 'manual',
   capabilities: ['manual'],
   events: [],
-  plans: PLAN_OFFERS,
+  plans: PLAN_OFFERS.filter(offer => !offer.founder),
 }
 
 const INTERVAL_LABEL: Record<PlanOffer['interval'], string> = {
@@ -68,12 +69,8 @@ function shortChain(chainId: string): string {
 
 function priceLabel(offer: PlanOffer, mode: BillingPlansResponse['mode']): string {
   if (offer.plan === 'free') return 'Free'
-  if (offer.amount != null) {
-    const amount = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: offer.currency || 'USD',
-      maximumFractionDigits: 2,
-    }).format(offer.amount / 100)
+  const amount = formatPlanAmount(offer)
+  if (amount) {
     return offer.interval === 'lifetime' ? amount : `${amount} / ${offer.interval === 'month' ? 'month' : 'year'}`
   }
   return mode === 'stripe' ? 'Price at checkout' : 'Operator-issued'
@@ -380,11 +377,20 @@ export default function BillingPage({ checkoutState = '' }: { checkoutState?: st
             </section>
 
             {paidOffers.map(offer => (
-              <section className={`billing-card billing-plan ${offer.interval === 'lifetime' ? 'lifetime' : ''}`} key={offer.id}>
+              <section className={`billing-card billing-plan ${offer.interval === 'lifetime' ? 'lifetime' : ''} ${offer.founder ? 'founder' : ''}`} key={offer.id}>
                 <div className="billing-plan-head">
                   <div>
-                    <h2>Pro <span className="billing-interval">{INTERVAL_LABEL[offer.interval]}</span></h2>
-                    <p className="billing-muted">Higher caps for the desk and the chain.</p>
+                    <h2>
+                      Pro{' '}
+                      <span className="billing-interval">
+                        {offer.founder ? 'Founder' : INTERVAL_LABEL[offer.interval]}
+                      </span>
+                    </h2>
+                    <p className="billing-muted">
+                      {offer.founder
+                        ? 'Limited launch price, same Pro caps.'
+                        : 'Higher caps for the desk and the chain.'}
+                    </p>
                   </div>
                   <span className="billing-price">{priceLabel(offer, activeMode)}</span>
                 </div>

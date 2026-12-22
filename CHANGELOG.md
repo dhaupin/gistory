@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added (2026-12-22): Pro list prices and the founder lifetime
+
+- **The catalog now carries real prices.** `PLAN_OFFERS` is $6/month, $48/year, and $199 lifetime, in USD minor units; `formatPlanAmount` is the one display formatter for the billing desk and the public pricing page.
+- **The founder lifetime is a launch price, not a second tier.** `pro-founder` is the same Pro limits at $149 and is hidden by the Stripe adapter until `STRIPE_PRICE_PRO_FOUNDER` is configured. The standard lifetime stays $199.
+- The pricing page shows the four offers, marks the founder card, and says prices are USD before tax; the billing desk labels the founder card and keeps the "not configured" gate until its price ID exists.
+- The static page and README now state the prices, and the PRDs record why: relay storage and convenience, not AI tokens. Tokens/credits are deliberately excluded.
+- Gates: `billing:smoke`, `typecheck`, `lint`, `build`, `db:migrate:check`.
+
 
 ### Changed (2026-12-22): the D1 ledger store is the package's now
 

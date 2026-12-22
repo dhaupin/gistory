@@ -39,9 +39,12 @@ export interface PlanOffer {
   plan: BillingTier
   label: string
   interval: PlanInterval
+  /** Display price in minor units; the provider price id is the charge truth. */
   amount: number | null
   currency: string | null
   priceId: string | null
+  /** A launch price for the same Pro tier, not a separate entitlement. */
+  founder?: boolean
 }
 
 export const FREE_PLAN_LIMITS: BillingPlanLimits = {
@@ -87,12 +90,36 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
   pro: { id: 'pro', label: 'Pro', limits: PRO_PLAN_LIMITS },
 }
 
+// The list prices are display data, not the charge: Stripe's configured price
+// id is authoritative. A founder lifetime is the same Pro tier at a launch
+// price, so it never creates a second entitlement or a second set of limits.
 export const PLAN_OFFERS: PlanOffer[] = [
   { id: 'free', plan: 'free', label: 'Free', interval: 'lifetime', amount: 0, currency: null, priceId: null },
-  { id: 'pro-monthly', plan: 'pro', label: 'Pro monthly', interval: 'month', amount: null, currency: null, priceId: null },
-  { id: 'pro-yearly', plan: 'pro', label: 'Pro yearly', interval: 'year', amount: null, currency: null, priceId: null },
-  { id: 'pro-lifetime', plan: 'pro', label: 'Pro lifetime', interval: 'lifetime', amount: null, currency: null, priceId: null },
+  { id: 'pro-monthly', plan: 'pro', label: 'Pro monthly', interval: 'month', amount: 600, currency: 'USD', priceId: null },
+  { id: 'pro-yearly', plan: 'pro', label: 'Pro yearly', interval: 'year', amount: 4800, currency: 'USD', priceId: null },
+  { id: 'pro-lifetime', plan: 'pro', label: 'Pro lifetime', interval: 'lifetime', amount: 19900, currency: 'USD', priceId: null },
+  {
+    id: 'pro-founder',
+    plan: 'pro',
+    label: 'Pro founder lifetime',
+    interval: 'lifetime',
+    amount: 14900,
+    currency: 'USD',
+    priceId: null,
+    founder: true,
+  },
 ]
+
+/** Format the catalog amount; null means the provider has not quoted a price. */
+export function formatPlanAmount(offer: PlanOffer): string | null {
+  if (offer.amount == null) return null
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: offer.currency || 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(offer.amount / 100)
+}
 
 export function limitsForTier(tier: BillingTier): SecretPlanLimits {
   return (tier === 'pro' ? PRO_PLAN_LIMITS : FREE_PLAN_LIMITS).secrets

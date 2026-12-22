@@ -234,6 +234,36 @@ they are recurring entitlements, not a single payment attempt.
    the Stripe `Idempotency-Key`. `SyncQos` stays: its never-concurrent,
    never-drop, `Retry-After` invariants are Gistory-specific.
 
+### Pricing decision (2026-12-22)
+
+One Pro tier, three permanent offers, one limited launch offer. The amounts are
+list prices in USD, in minor units, in `src/lib/billing-plans.ts`; the Stripe
+price ID remains the charge truth.
+
+| Offer | Amount | Cadence | Notes |
+|---|---:|---|---|
+| Free | $0 | - | current free caps |
+| Pro monthly | $6 | month | low-commitment entry |
+| Pro yearly | $48 | year | $4/month effective; the hero offer |
+| Pro lifetime | $199 | lifetime | ~4.1x yearly; sustainable tail |
+| Pro founder lifetime | $149 | lifetime | limited launch, same Pro caps |
+
+Why these numbers: Gistory sells relay storage and convenience, not AI
+inference. The nearest structural comparables are Obsidian Sync ($4/mo annual),
+Bear Pro ($3.99/mo, $39.99/yr), and TextExpander Pro ($6/user/mo annual), not
+Raycast Pro ($10/mo with AI credits) or Notion ($10/seat/mo). Tokens/credits
+are deliberately excluded: there is no metered inference cost to pass through,
+and prepaid balances add refund, expiry, and support complexity without a
+product reason.
+
+The founder price is the same Pro entitlement, not a second tier. It is a
+Stripe price ID (`STRIPE_PRICE_PRO_FOUNDER`); without that env the billing desk
+hides the card. The static pricing page shows the list price as a launch offer.
+Lifetime economics depend on attachment storage: the 2 GiB attachment cap is
+D1 today, roughly $1.50/month if a lifetime user fills it. That is why the
+standard lifetime is $199 and the founder price is time-boxed; moving
+attachments to R2 would make both safer.
+
 ### Appstruct issues
 
 - `#58` - gateway layer: checkout, portal, webhook, settlement.
