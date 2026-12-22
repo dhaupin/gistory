@@ -948,11 +948,17 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 - `tests/payments-smoke.ts` + `bun run payments:smoke`: all nine `storeConformance` cases, the D1 store round trip, the facade on D1, and 20 concurrent ledger appends.
 - `@creadev.org/payments@0.1.2` is a devDependency; the published `gistory-sync` bundle stays dependency-free.
 
+**Also shipped**
+- Stripe Checkout/Portal now send `Idempotency-Key` and abort after 15s; the transport tests assert both (billing smoke 59/59).
+
 **Issues filed**
 - appstruct #68: payments/gateway layer split (adapters/connectors/services/srv).
+- appstruct #70: `server` Web Fetch transport.
+- appstruct #71: `db/migrate` versioned SQL runner.
 - coreforge #464: app profile for an existing SPA/app web.
 - coreforge #465: postbuild hook for the service-worker bundle.
+- coreforge #466: site-owned `functions/` + `migrations/` boundary (no scaffold).
 
 **Proof**
-- `payments:smoke` 20/20, `billing:smoke` 57/57, `typecheck` three configs, `db:migrate:check` 14 migrations, `db:maintain:check` green.
+- `payments:smoke` 20/20, `billing:smoke` 59/59, `typecheck` three configs, `db:migrate:check` 14 migrations, `db:maintain:check` green.
 

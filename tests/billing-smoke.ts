@@ -606,8 +606,13 @@ section('Stripe transport')
 {
   const originalFetch = globalThis.fetch
   let seen = ''
+  const idempotencyKeys: string[] = []
+  let sawSignal = false
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     seen = String(init?.body || '')
+    const key = new Headers(init?.headers).get('Idempotency-Key')
+    if (key) idempotencyKeys.push(key)
+    sawSignal = init?.signal instanceof AbortSignal
     return new Response(JSON.stringify({ url: 'https://checkout.test/session' }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -635,12 +640,16 @@ section('Stripe transport')
     && form.get('metadata[subject]') === 'chain:stripe-transport'
     && form.get('metadata[chain]') === 'stripe-transport-chain')
   check('Stripe checkout is a subscription by default', form.get('mode') === 'subscription')
+  check('Stripe checkout sends an idempotency key and an abort signal',
+    idempotencyKeys.length === 1 && idempotencyKeys[0].length >= 32 && sawSignal)
   const portal = await stripeBillingAdapter.createPortal!(
     { subject: 'chain:stripe-transport', customerId: 'cus_smoke', returnUrl: 'https://app.test/billing/' },
     env,
   )
   check('Stripe portal uses the linked customer', portal.url === 'https://checkout.test/session'
     && new URLSearchParams(seen).get('customer') === 'cus_smoke')
+  check('Stripe portal sends its own idempotency key',
+    idempotencyKeys.length === 2 && idempotencyKeys[1] !== idempotencyKeys[0])
   globalThis.fetch = originalFetch
 }
 

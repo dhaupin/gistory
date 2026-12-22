@@ -15,6 +15,7 @@ export interface StripeEnv {
 
 const STRIPE_API = 'https://api.stripe.com'
 const WEBHOOK_TOLERANCE_SECONDS = 300
+const STRIPE_TIMEOUT_MS = 15_000
 
 function envString(env: unknown, key: keyof StripeEnv): string {
   const value = (env as StripeEnv | undefined)?.[key]
@@ -25,18 +26,33 @@ async function stripeRequest(
   env: unknown,
   path: string,
   form: URLSearchParams,
+  options: { idempotencyKey?: string } = {},
 ): Promise<Record<string, unknown>> {
   const secret = envString(env, 'STRIPE_SECRET_KEY')
   if (!secret) throw new Error('Stripe is not configured')
   const base = envString(env, 'STRIPE_API_BASE') || STRIPE_API
-  const response = await fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: form,
-  })
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), STRIPE_TIMEOUT_MS)
+  let response: Response
+  try {
+    response = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
+      body: form,
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('Stripe request timed out', { cause: error })
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
   const text = await response.text()
   let data: Record<string, unknown> = {}
   try {
@@ -60,6 +76,7 @@ export async function createStripeCheckout(
     successUrl: string
     cancelUrl: string
     mode: 'subscription' | 'payment'
+    idempotencyKey?: string
   },
 ): Promise<{ url: string }> {
   const form = new URLSearchParams()
@@ -77,7 +94,9 @@ export async function createStripeCheckout(
   }
   form.set('allow_promotion_codes', 'true')
   form.set('billing_address_collection', 'auto')
-  const session = await stripeRequest(env, '/v1/checkout/sessions', form)
+  const session = await stripeRequest(env, '/v1/checkout/sessions', form, {
+    idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
+  })
   const url = typeof session.url === 'string' ? session.url : ''
   if (!url) throw new Error('Stripe did not return a checkout URL')
   return { url }
@@ -85,13 +104,15 @@ export async function createStripeCheckout(
 
 export async function createStripePortal(
   env: unknown,
-  input: { customerId: string; returnUrl: string },
+  input: { customerId: string; returnUrl: string; idempotencyKey?: string },
 ): Promise<{ url: string }> {
   if (!input.customerId) throw new Error('No Stripe customer is linked')
   const form = new URLSearchParams()
   form.set('customer', input.customerId)
   form.set('return_url', input.returnUrl)
-  const session = await stripeRequest(env, '/v1/billing_portal/sessions', form)
+  const session = await stripeRequest(env, '/v1/billing_portal/sessions', form, {
+    idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
+  })
   const url = typeof session.url === 'string' ? session.url : ''
   if (!url) throw new Error('Stripe did not return a portal URL')
   return { url }
