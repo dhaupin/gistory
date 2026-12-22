@@ -156,6 +156,39 @@ Exit codes are part of the contract:
 The CLI decrypts in the same process that prints the text. It never sends the
 fragment key to the relay.
 
+## For agents
+
+A one-time link cannot be consumed with `curl`: the page returns the app shell,
+and the payload decrypts in the browser with the key from the URL fragment.
+That is deliberate, not an error.
+
+The shell declares the contract before an agent tries:
+
+```html
+<meta name="gistory-secret" content="aes-gcm;v1;one-time;needs-js" />
+```
+
+After a successful reveal, the text is available at a stable hook:
+
+```js
+document.querySelector('#gistory-secret-value')?.textContent
+document.querySelector('[data-gistory-secret]')?.textContent
+```
+
+Reveal is destructive. Opening the page only probes availability; pressing
+**Reveal once** consumes the link, and a second reveal returns the gone page.
+There is no server-side JSON reveal and no peek mode: use the CLI when a
+terminal is available, and use the DOM hook only when a browser session is
+already required.
+
+The URL grammar is:
+
+```text
+https://gistory.example/s/<id>#k=<base64url-url-key>
+```
+
+The fragment is never sent to the relay.
+
 ## What the relay stores
 
 - `id`, `wrapped_key`, `key_check` (SHA-256), `password_required`, size, status,

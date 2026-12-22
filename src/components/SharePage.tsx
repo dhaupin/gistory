@@ -425,7 +425,11 @@ export default function SharePage() {
 
             {payload.text && (
               <div className="share-text-wrap">
-                <pre className="share-text">{payload.text}</pre>
+                <pre
+                  className="share-text"
+                  id="gistory-secret-value"
+                  data-gistory-secret=""
+                >{payload.text}</pre>
                 <button type="button" className="btn btn-secondary" onClick={() => void handleCopy()}>
                   {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   {copied ? 'Copied' : 'Copy text'}

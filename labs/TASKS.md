@@ -962,3 +962,14 @@ Recorded from the expiry audit so a crash does not lose the list. All items belo
 **Proof**
 - `payments:smoke` 20/20, `billing:smoke` 59/59, `typecheck` three configs, `db:migrate:check` 14 migrations, `db:maintain:check` green.
 
+### 2026-12-22 (cont.) - one-time-link agent contract
+
+**Shipped**
+- `index.html`: `<meta name="gistory-secret" content="aes-gcm;v1;one-time;needs-js" />`.
+- `src/components/SharePage.tsx`: revealed text carries `id="gistory-secret-value"` and `data-gistory-secret`.
+- `docs/one-time-secrets.md`: **For agents** section with URL grammar, no-curl rule, DOM hook, destructive-reveal warning.
+- `test/agent-secret-contract.test.cjs`: pins all three.
+
+**Not shipped**
+- A server-side `Accept: application/json` reveal and a peek mode. Both would need a relay protocol decision; the CLI and DOM hook cover the current agent paths.
+

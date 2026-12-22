@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 
+### Added (2026-12-22): a stable agent contract for one-time links
+
+- **The shell declares what a one-time link needs.** `index.html` now carries `<meta name="gistory-secret" content="aes-gcm;v1;one-time;needs-js" />`, so an agent can see that the payload is client-decrypted before it tries `curl`.
+- **The revealed text has a stable hook.** The `<pre>` in the reveal page carries `id="gistory-secret-value"` and `data-gistory-secret`, so a browser agent can read the value without scraping a minified bundle.
+- **The docs say the destructive part out loud.** `docs/one-time-secrets.md` now has a **For agents** section with the URL grammar, the no-curl rule, the DOM hook, and the warning that **Reveal once** consumes the link. There is still no server-side JSON reveal and no peek mode; the CLI remains the supported terminal path.
+- Tests: `test/agent-secret-contract.test.cjs` pins the meta tag, the DOM hook, and the docs contract. `npm test` 86/86.
+- No feature was removed. Gates: `npm test` 86/86, `lint`, `build` 8/8 pages / 0 findings.
+
+
 ### Added (2026-12-22): D1 PaymentStore and the payments conformance suite
 
 - **`@creadev.org/payments` now has a real D1 implementation.** `srv/billing/payment-store.ts` implements the package's `PaymentStore` port; `migrations/0012_payments.sql` is the SQLite dialect (the package's `schema.sql` is Postgres), and `schema.sql` carries the same shape. The store passes all nine `storeConformance` cases on real SQLite, including the racing idempotency insert, optimistic version conflict, and append-only ledger order.

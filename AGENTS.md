@@ -807,6 +807,7 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 | `tests/secrets-smoke.ts` | Secrets end-to-end: GSEC1, image privacy wiring, claim/password/race, ledger, R2 orphan sweep, quotas, tiers, thread/message context (`bun run secrets:smoke`) |
 | `bin/gistory-sync.mjs` | Terminal handoff: `secrets open <url>` with password, output dir, JSON, base-url; exit codes 0/2/3/4 |
 | `test/secrets-cli.test.cjs` | Real CLI binary against a local relay; async spawn so the in-process server stays reachable |
+| `test/agent-secret-contract.test.cjs` | Pins the `/s/<id>` agent contract: shell meta, stable reveal hook, docs grammar |
 | `packs/public/sync-relay-shapes/` | Crashtest pack: 14 chain-relay attacks (takeover, races, oracles, floods, watermark pin, WAF probes); vocabulary injected from `moduleCtx`. Spec-linted by the exact `packstruct` pin (`packstruct lint packs --deep`, the family lane) |
 | `packs/public/secrets-shapes/` | Crashtest pack: 11 one-time-secret attacks (visit-vs-reveal, replay/race, wrong/malformed key check, foreign status/revoke, unauth/oversize create, sweep auth); all REFUSED, no accepted bounds |
 | `docs/one-time-secrets.md` | User guide: reveal-not-visit, GSEC1, free/Pro caps, thread context, CLI exit codes, relay metadata |
