@@ -11,6 +11,12 @@ Conventions
 ---
 
 ## Now
+**coreforge 1.11.0 cutover (2026-12-26, pass 32)**: the app adopts the shell without moving its web half. No feature cuts.
+[~] **`site.config.js` declares the external root app.** `web: { mode: 'external', root: '.', dist: 'dist', build: 'build', identityView: false, tokens: false }`; coreforge owns identity, the publish lane, and the output audits. `docs.enabled: false` keeps Gistory's existing Jekyll/pagefind/freestruct docs rig app-owned; the shell docs lane is a separate migration.
+[~] **The release lane is rendered, not hand-edited.** `.github/workflows/publish.yml` comes from `coreforge publish declare --publishes npm --tag-trigger`; the Gistory tag/version/provenance ladder keeps its shape through the renderer.
+[~] **CI runs the contract.** `coreforge build` replaces the bare prestruct build step, `npm run check` adds the identity/output/lock/release-lane gates, and `npm test` runs so coreforge's test-reach gate sees every test file.
+[~] **Preview is the app cutover, not the secrets cutover.** A free-tier Pages preview has no D1 binding or runtime secrets; the static app and prerendered pages are what it proves. `npm run build`, `npm run check`, and `npm run doctor` pass locally against the 1.11.0 integration tarball.
+[!] **npm pin.** 1.11.0 is not on npm yet, so the branch installs `https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz`. At cutover change it to `"coreforge": "^1.11.0"`, run `npm install`, then `coreforge publish declare` and `coreforge update --adopt`.
 
 **The 1.2.0 cut (2026-12-26, pass 31)**: released the secrets, passkey, billing, and relay-hardening line. No feature cuts.
 [x] **Version and changelog.** `1.1.1 -> 1.2.0`; the `Unreleased` block is cut to `## [1.2.0] - 2026-12-26` with its entries unchanged. The product PRD names 1.2.0.
