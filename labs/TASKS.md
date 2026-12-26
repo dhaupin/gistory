@@ -12,6 +12,12 @@ Conventions
 
 ## Now
 
+**The 1.2.0 cut (2026-12-26, pass 31)**: released the secrets, passkey, billing, and relay-hardening line. No feature cuts.
+[x] **Version and changelog.** `1.1.1 -> 1.2.0`; the `Unreleased` block is cut to `## [1.2.0] - 2026-12-26` with its entries unchanged. The product PRD names 1.2.0.
+[x] **Announcement.** `docs/discussions/announcing-v1.2.0.md` plus the index row, with the shipped feature set and the battery counts.
+[x] **The full battery is green.** `typecheck` (three configs), `lint` (version truth, docs, pins, packs, memstruct), `npm test` 86/86, `sync:smoke` 571/571, `secrets:smoke` 184/184, `billing:smoke` 66/66, `payments:smoke` 23/23, `passkey:smoke` 41/41, `cli` 5/5, `crashtest:run` 77 (74 refused / 3 bounded / 0 exploited), `db:migrate:check` 16 migrations, `db:maintain:check`, `build` 8/8 pages / 0 findings, `audit:html`, `release:verify` 8/8, `test:ui` 602/602 across 23 suites, `ui:audit` 276 passes / 0 findings.
+[x] **The tag is the release.** `v1.2.0` drives the Trusted Publishing ladder; `release` extracts the changelog section and `verify` re-asserts the served tarball, provenance, and GH release asset.
+
 **Deployment inventory and human blockers (2026-12-14, pass 30)**: made the operator surface explicit instead of leaving it in prose. No feature cuts.
 [x] **`DEPLOY.md` has one canonical secret inventory.** It names D1/R2 bindings, Pages runtime Text/Secret variables, public `VITE_*` build values, GitHub Actions secrets/variables, and the CLI-only password fallback, with the required/optional distinction and the "never put a secret in a VITE value" rule.
 [x] **`HUMANS.md` tracks the work agents cannot finish.** It covers Cloudflare dashboard work, Stripe price creation, GitHub environment setup, the npm bootstrap, tax/legal decisions, and post-deploy verification. It ships in the tarball so the README/DEPLOY links work on npm.

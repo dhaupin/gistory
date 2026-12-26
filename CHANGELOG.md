@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Changed: the deploy inventory names every secret and every human blocker
 
 - `DEPLOY.md` now carries one canonical inventory of Pages bindings, runtime Text/Secret variables, public `VITE_*` build values, GitHub Actions secrets/variables, and the CLI-only password fallback. It states which values are safe to publish and which are write-only.
