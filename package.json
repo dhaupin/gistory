@@ -62,6 +62,7 @@
     "@types/react": "^19.0.6",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^6.3.0",
+    "coreforge": "https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz",
     "crashtest": "^1.4.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
@@ -133,7 +134,16 @@
     "secrets:smoke": "bun tests/secrets-smoke.ts",
     "passkey:smoke": "bun tests/passkey-smoke.ts",
     "billing:smoke": "bun tests/billing-smoke.ts",
-    "payments:smoke": "bun tests/payments-smoke.ts"
+    "payments:smoke": "bun tests/payments-smoke.ts",
+    "check": "coreforge check",
+    "sync": "coreforge sync",
+    "sync:check": "coreforge sync --check",
+    "build:web": "npm run build --prefix web",
+    "build:verify": "coreforge build --verify",
+    "docs": "cd docs && bundle exec jekyll build",
+    "update": "coreforge update",
+    "update:check": "coreforge update --check",
+    "doctor": "coreforge doctor"
   },
   "overrides": {
     "prestruct": {

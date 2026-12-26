@@ -1,0 +1,23 @@
+{
+  "coreforge": "1.10.5",
+  "files": {
+    ".gitattributes": "9f5ea640a988ce4333ee8f46e36eeb2f117fd2100c3c3c73ab8dbc66e1cf7412",
+    ".github/dependabot.yml": "423af5848825db834fdcf314feec50dbcec8354213a5bf085cb503ad18a25bb1",
+    ".github/workflows/publish.yml": "593ad3b8cbab6618c5a5924e70aa9c94840261aa7b6380ace8384d12dee4ecc8",
+    ".github/workflows/staging-ff-sync.yml": "d438b51951f3a12af0222e187aa0d52d1a437c4784411103d27f5a9d44235993",
+    ".github/workflows/test.yml": "4c03ec8ac2ba4afda4d4a8455f4411269bd8490aa8f750356a872c18b08c4c6f",
+    ".gitignore": "cde6cf93679699dfe66eabb8569cff83ffc9ade2a1378d1ca5f8ef673448caf6",
+    "AGENTS.md": "f8bed5e9b96ddb4057123d19b0554399fb17a60b090524bbfb3b1828c570fada",
+    "CHANGELOG.md": "0f7d10480fcf7cd172940fe61a1251e48790788fb115f0e727a5131505c451ac",
+    "DEPLOY.md": "cd2b1d4c608b935c6d38dfec44df06a9304f4468f5761efe583f766a37dcfce3",
+    "LICENSE": "3addd30b399395eed855779558c839158279f16203dba5fb006d1ab7156d75d7",
+    "README.md": "d45b990abbee6416585d7eab056ec1ab4738f3977b2bb1111ef6c9ee062942b9",
+    "changelog.d/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "labs/TASKS.md": "f1f22e711e81dd2cb0e4a87e8b7af11bf76f7edccace67267d013819de17e70c",
+    "package.json": "bc502825bdd86c862b40a18c4c90a905b54186a50f898b243f324cce51270115",
+    "packs/.gitignore": "a7d8bdcefba82a95ebc021d87c629fdea21f13af953bf01e28b7cf8b0eeceb41",
+    "packs/README.md": "77fdc06282148c0adbc7dda0a73f0ea0db273ba246232ea59d1ac411774f6702",
+    "packs/public/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "site.config.js": "bb0b88556556ad891cdb77e4460ceb79e860eea17dee05e4887d844d34fbe975"
+  }
+}

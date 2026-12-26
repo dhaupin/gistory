@@ -17,6 +17,62 @@ npx wrangler pages dev dist
 
 `bun run dev` alone runs the Vite frontend without the `/sync` API; point it at a deployed API instead with `VITE_SYNC_URL`.
 
+### coreforge cutover
+
+`site.config.js` is the identity source. The app is declared as an external
+root-level web surface:
+
+```js
+web: {
+  mode: 'external',
+  root: '.',
+  dist: 'dist',
+  build: 'build',
+  identityView: false,
+  tokens: false,
+}
+```
+
+The app keeps `src/`, `index.html`, `vite.config.ts`, `ssr.config.js`,
+`functions/`, `migrations/`, and the service-worker build. coreforge owns the
+identity, the release lane, and the output audits (`HEAD`, `SHIPPED`, `PERF`,
+`LOCK`, `RELEASE LANE`). It never writes or judges the app source in external
+mode.
+
+`docs.enabled` stays `false`: Gistory's docs tree, pagefind index, and
+freestruct workflow are mature and remain app-owned. Turning the shell docs lane
+on is a separate migration (frontmatter, nav, layout, theme, docs gems), not an
+app cutover.
+
+Commands:
+
+```bash
+npm run sync       # regenerate the derived coreforge surfaces
+npm run check      # identity, docs URL, output, lock and release-lane contract
+npm run doctor     # the wider receipt pass
+npm run update     # bring shell-owned files forward after a coreforge bump
+```
+
+The Pages build command can stay `npm run build`; it runs the same app pipeline
+coreforge invokes. Running `npx --no-install coreforge build` adds the HEAD and
+shipped-tree audits to a local build.
+
+**Dependency pin:** this branch installs the public coreforge main/staging
+snapshot `bc90944`, which carries the merged 1.11.0 line plus T372/T373
+external-app support. It is a pre-release snapshot, not a 1.11.0 package:
+coreforge's `package.json` still says 1.10.5, and `bc90944` is newer than the
+`core/1.11.0-integration` branch (that branch predates T372/T373). The install
+is reproduced from `https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz`.
+At cutover, replace it with `"coreforge": "^1.11.0"`, run `npm install`, then
+regenerate the lane with `npx --no-install coreforge publish declare
+--publishes npm --tag-trigger` and re-run `npm run update --adopt` so
+`.coreforge/stamp.json` records the released version.
+
+**Preview limits:** a Cloudflare Pages preview on the free tier has no D1
+binding or runtime secrets, so `/sync`, billing, and VAPID wake paths are
+expected to report as unavailable there. The static app, prerendered pages, and
+all output audits are still exercised.
+
 ## First-deploy checklist
 
 The whole product — static app **and** `/sync` API — ships as one Pages project. Pages serves assets from `dist/` and the API from `functions/` in the same deployment; there is no separate Worker.

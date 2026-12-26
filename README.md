@@ -123,7 +123,7 @@ npm run test:ui && npm run ui:audit   # start npm run dev; Chromium once: npm ru
 npm run build && npm run probe:dist
 ```
 
-CI runs the relay, database, crashtest, and production-build legs on pushes to `main`/`staging` and on pull requests. The `npm test` spine, `probe:dist`, and the browser suites (`test:ui`, `ui:audit`) are local gates; `npm test` also runs in `prepublishOnly`, and the browser suites need Chromium. A fork can run the same battery against its own deployment; `/api/health` follows the deployment, not this hosted origin.
+CI runs the relay, database, crashtest, production-build, and coreforge contract legs on pushes to `main`/`staging` and on pull requests, including the `npm test` spine. `probe:dist` and the browser suites (`test:ui`, `ui:audit`) stay local; `npm test` also runs in `prepublishOnly`, and the browser suites need Chromium. A fork can run the same battery against its own deployment; `/api/health` follows the deployment, not this hosted origin.
 
 ## Open source and audits
 

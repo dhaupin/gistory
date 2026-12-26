@@ -76,6 +76,12 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      # The Node battery is the repo's unit gate; coreforge's test-reach check
+      # reads the workflows to prove every test file has a runner, so it runs
+      # here rather than only on a release tag.
+      - name: Node battery
+        run: npm test
+
       # The high-value rule subset (unused vars, react-hooks, no-undef) plus the
       # English-only prose gate and the docs consistency gate. Warnings do not
       # gate: the four intentional react-refresh warnings (three in
@@ -171,12 +177,12 @@ jobs:
       - name: Pack spec lint (packstruct)
         run: npm run lint:packs
 
-      # The full prestruct pipeline via the npm engine: vite build → inject
-      # brand meta → prerender the lander and legal pages to per-route HTML
-      # (plus sitemap.xml and 404.html). The CLI fails the build when a route
-      # fails to render, so this gate proves the whole pipeline ran.
-      - name: Production build (prestruct pipeline)
-        run: npx prestruct build
+      # coreforge runs the app's own build script at the app root, then the
+      # HEAD and shipped-tree audits against dist. The app still owns vite,
+      # prestruct, the service-worker bundle, and every source file; coreforge
+      # owns the contract around the output.
+      - name: Production build (coreforge -> app build + shipped audits)
+        run: npx --no-install coreforge build
 
       - name: Prerendered pages exist
         run: |
@@ -207,6 +213,12 @@ jobs:
       # edit silences the rule that let 103 dashes ship.
       - name: Poststruct config guard
         run: node --test test/poststruct-config.test.cjs
+
+      # The shell contract over the built tree: identity, docs URL, head,
+      # shipped, performance, nav/meta, lock, release lane, and profile. It
+      # also compares the generated surfaces with site.config.js.
+      - name: Coreforge contract check
+        run: npm run check
 
       # The struct-family self-audit legs for THIS repo: EYES-ART
       # (eyestruct raster-gates the horcrux stones + favicon), and EYES-MEM
