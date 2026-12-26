@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed: pasted Cloudflare IDs cannot reach wrangler raw
+
+- The Migrate D1 and Maintain D1 workflows now normalize `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_D1_DATABASE_ID` before `Configure wrangler`: whitespace, one pair of wrapping quotes, and a pasted dashboard URL or label are stripped, and the 32-hex account id / D1 UUID are extracted.
+- The same step verifies the account can see the D1 database before any migration or maintenance SQL runs, so a wrong account or a database in another account fails by name instead of as Cloudflare code 7403/7400. `test/cloudflare-secrets.test.cjs` pins normalization, env export, refusal-before-network, and the visible-database check.
+
+### Changed: the npm tarball carries the D1 deploy lane
+
+- `schema.sql`, `migrations/`, `scripts/db-migrate.mjs`, `scripts/db-maintain.mjs`, and `wrangler.deploy.example.toml` now ship in `gistory-sync`. A self-hoster can initialize and upgrade the relay's D1 database from the release artifact; the Pages Functions source still comes from the checkout.
+- The release pack ladder asserts those files and at least one migration are present, so a later `files` edit cannot silently drop the deploy lane.
+
 ## [1.2.0] - 2026-12-26
 
 ### Changed: the deploy inventory names every secret and every human blocker

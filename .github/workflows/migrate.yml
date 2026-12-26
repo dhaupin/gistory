@@ -111,6 +111,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Pasting a dashboard URL, label, or wrapping quote into a secret must
+      # not reach wrangler. Normalize first, then prove the account can see
+      # the D1 database before any migration or sweep runs.
+      - name: Normalize and verify Cloudflare secrets
+        run: node scripts/normalize-cloudflare-secrets.mjs --verify
+
       - name: Configure wrangler
         run: |
           set -eu
