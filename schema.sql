@@ -278,3 +278,17 @@ CREATE TABLE IF NOT EXISTS payment_ledger (
   data       TEXT,
   PRIMARY KEY (payment_id, seq)
 );
+
+-- Append-only at the database, not only in the store. SQLite has no REVOKE;
+-- these triggers mirror @creadev.org/payments D1_DDL 0.4.0.
+CREATE TRIGGER IF NOT EXISTS payment_ledger_no_update
+BEFORE UPDATE ON payment_ledger
+BEGIN
+  SELECT RAISE(ABORT, 'payment_ledger is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS payment_ledger_no_delete
+BEFORE DELETE ON payment_ledger
+BEGIN
+  SELECT RAISE(ABORT, 'payment_ledger is append-only');
+END;

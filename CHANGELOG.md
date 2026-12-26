@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Changed: the deploy inventory names every secret and every human blocker
+
+- `DEPLOY.md` now carries one canonical inventory of Pages bindings, runtime Text/Secret variables, public `VITE_*` build values, GitHub Actions secrets/variables, and the CLI-only password fallback. It states which values are safe to publish and which are write-only.
+- `HUMANS.md` lists the work an agent cannot do from the repository: Cloudflare dashboard bindings, Stripe price creation, GitHub environment setup, the npm bootstrap, tax/legal decisions, and post-deploy verification. It ships in the tarball because `README.md` and `DEPLOY.md` link to it.
+- The appstruct status is recorded in `labs/TASKS.md`: #86, #87, and #88 are closed with fixes on `main`, but the fixed `db`, `payments`, `security`, and `auth` versions are not on npm yet.
+
+### Fixed: `payment_ledger` is append-only in Gistory's D1
+
+- `migrations/0014_payment_ledger_append_only.sql` adds `BEFORE UPDATE` and `BEFORE DELETE` triggers that `RAISE(ABORT)`, so the ledger cannot be rewritten even by code holding the D1 binding. This mirrors `@creadev.org/payments` `D1_DDL` 0.4.0; SQLite has no `REVOKE`.
+- `schema.sql` carries the same triggers for a fresh install. `payments:smoke` now asserts both triggers exist and that an update and a delete are refused.
+
+### Added (2026-12-22): Pro list prices and the founder lifetime
+
+- **The catalog now carries real prices.** `PLAN_OFFERS` is $6/month, $48/year, and $199 lifetime, in USD minor units; `formatPlanAmount` is the one display formatter for the billing desk and the public pricing page.
+- **The founder lifetime is a launch price, not a second tier.** `pro-founder` is the same Pro limits at $149 and is hidden by the Stripe adapter until `STRIPE_PRICE_PRO_FOUNDER` is configured. The standard lifetime stays $199.
+- The pricing page shows the four offers, marks the founder card, and says prices are USD before tax; the billing desk labels the founder card and keeps the "not configured" gate until its price ID exists.
+- The static page and README now state the prices, and the PRDs record why: relay storage and convenience, not AI tokens. Tokens/credits are deliberately excluded.
+- Gates: `billing:smoke`, `typecheck`, `lint`, `build`, `db:migrate:check`.
 
 ### Changed (2026-12-22): the D1 ledger store is the package's now
 

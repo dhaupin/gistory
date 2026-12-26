@@ -8,9 +8,27 @@ import Footer from './Footer'
 import SiteNav from './SiteNav'
 import {
   FREE_PLAN_LIMITS,
+  PLAN_OFFERS,
   PRO_PLAN_LIMITS,
+  formatPlanAmount,
   type BillingPlanLimits,
+  type PlanOffer,
 } from '../lib/billing-plans'
+
+const PAID_OFFERS = PLAN_OFFERS.filter(offer => offer.plan === 'pro')
+
+function offerLabel(offer: PlanOffer): string {
+  if (offer.founder) return 'Founder lifetime'
+  if (offer.interval === 'month') return 'Monthly'
+  if (offer.interval === 'year') return 'Yearly'
+  return 'Lifetime'
+}
+
+function cadence(offer: PlanOffer): string {
+  if (offer.interval === 'month') return 'per month'
+  if (offer.interval === 'year') return 'per year'
+  return 'one time'
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -59,15 +77,27 @@ export default function PricingPage() {
           below are the same numbers the relay enforces, not a marketing table.
         </p>
 
+        <div className="pricing-offers">
+          {PAID_OFFERS.map(offer => (
+            <div className={`pricing-offer${offer.founder ? ' founder' : ''}`} key={offer.id}>
+              <span className="pricing-offer-label">{offerLabel(offer)}</span>
+              <strong>{formatPlanAmount(offer) ?? 'At checkout'}</strong>
+              <span>{cadence(offer)}</span>
+              {offer.founder && <small>Limited launch, same Pro limits</small>}
+            </div>
+          ))}
+        </div>
+
         <div className="pricing-grid">
           <LimitTable title="Free" limits={FREE_PLAN_LIMITS} />
           <LimitTable title="Pro" limits={PRO_PLAN_LIMITS} />
         </div>
 
         <p className="pricing-note">
-          Pro is one plan with monthly, yearly, and one-time offers. The current
-          price and tax are shown by the configured payment gateway at checkout;
-          this page deliberately does not invent a price.
+          Pro is one plan with monthly, yearly, and one-time offers. Prices are
+          in USD before tax; the configured payment gateway shows the final tax
+          at checkout. The founder lifetime is a limited launch price for the
+          same Pro limits.
         </p>
 
         <h2>How checkout works</h2>

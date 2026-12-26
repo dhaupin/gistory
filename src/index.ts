@@ -52,6 +52,7 @@ export {
   PRO_PLAN_LIMITS,
   PLAN_DEFINITIONS,
   PLAN_OFFERS,
+  formatPlanAmount,
   planLimitsForTier,
   type BillingPlanLimits,
   type BillingTier,

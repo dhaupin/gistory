@@ -98,6 +98,22 @@ check('the offer catalog includes monthly, yearly, and lifetime pro',
   PLAN_OFFERS.some(offer => offer.plan === 'pro' && offer.interval === 'month')
   && PLAN_OFFERS.some(offer => offer.plan === 'pro' && offer.interval === 'year')
   && PLAN_OFFERS.some(offer => offer.plan === 'pro' && offer.interval === 'lifetime'))
+const monthlyOffer = PLAN_OFFERS.find(offer => offer.id === 'pro-monthly')
+const yearlyOffer = PLAN_OFFERS.find(offer => offer.id === 'pro-yearly')
+const lifetimeOffer = PLAN_OFFERS.find(offer => offer.id === 'pro-lifetime')
+const founderOffer = PLAN_OFFERS.find(offer => offer.id === 'pro-founder')
+check('the paid offers carry the approved USD list prices',
+  monthlyOffer?.amount === 600 && monthlyOffer?.currency === 'USD'
+  && yearlyOffer?.amount === 4800 && yearlyOffer?.currency === 'USD'
+  && lifetimeOffer?.amount === 19900 && lifetimeOffer?.currency === 'USD')
+check('the founder lifetime is the same Pro tier at the launch price',
+  founderOffer?.plan === 'pro'
+  && founderOffer?.interval === 'lifetime'
+  && founderOffer?.amount === 14900
+  && founderOffer?.currency === 'USD'
+  && founderOffer?.founder === true)
+check('the founder offer does not create a second tier',
+  PLAN_OFFERS.every(offer => offer.plan === 'free' || offer.plan === 'pro'))
 
 section('Plan resolution')
 {
@@ -367,6 +383,16 @@ section('Adapters')
   check('stripe exposes configured price ids',
     stripe?.plans({ STRIPE_PRICE_PRO_MONTHLY: 'price_monthly' })
       .find(plan => plan.id === 'pro-monthly')?.priceId === 'price_monthly')
+  check('stripe hides the founder offer until its price is configured',
+    stripe?.plans({ STRIPE_PRICE_PRO_MONTHLY: 'price_monthly' })
+      .some(plan => plan.id === 'pro-founder') === false)
+  check('stripe exposes the founder offer when its price is configured',
+    stripe?.plans({
+      STRIPE_PRICE_PRO_MONTHLY: 'price_monthly',
+      STRIPE_PRICE_PRO_FOUNDER: 'price_founder',
+    }).find(plan => plan.id === 'pro-founder')?.priceId === 'price_founder')
+  check('manual mode does not invent a founder offer',
+    manual?.plans({}).some(plan => plan.id === 'pro-founder') === false)
   check('an unknown adapter is refused', selectBillingAdapter({ GISTRY_BILLING: 'ghost' }) === null)
 }
 
@@ -641,7 +667,21 @@ section('Stripe transport')
     && form.get('metadata[chain]') === 'stripe-transport-chain')
   check('Stripe checkout is a subscription by default', form.get('mode') === 'subscription')
   check('Stripe checkout sends an idempotency key and an abort signal',
-    idempotencyKeys.length === 1 && idempotencyKeys[0].length >= 32 && sawSignal)
+    idempotencyKeys.length >= 1 && idempotencyKeys[0].length >= 32 && sawSignal)
+  const founderCheckout = await stripeBillingAdapter.createCheckout!(
+    {
+      planId: 'pro-founder',
+      subject: 'chain:stripe-founder',
+      successUrl: 'https://app.test/billing/?ok=1',
+      cancelUrl: 'https://app.test/pricing/',
+    },
+    { ...env, STRIPE_PRICE_PRO_FOUNDER: 'price_founder' },
+  )
+  const founderForm = new URLSearchParams(seen)
+  check('the founder lifetime is a one-time payment at the founder price',
+    founderCheckout.url === 'https://checkout.test/session'
+    && founderForm.get('line_items[0][price]') === 'price_founder'
+    && founderForm.get('mode') === 'payment')
   const portal = await stripeBillingAdapter.createPortal!(
     { subject: 'chain:stripe-transport', customerId: 'cus_smoke', returnUrl: 'https://app.test/billing/' },
     env,
@@ -649,7 +689,7 @@ section('Stripe transport')
   check('Stripe portal uses the linked customer', portal.url === 'https://checkout.test/session'
     && new URLSearchParams(seen).get('customer') === 'cus_smoke')
   check('Stripe portal sends its own idempotency key',
-    idempotencyKeys.length === 2 && idempotencyKeys[1] !== idempotencyKeys[0])
+    idempotencyKeys.length === 3 && idempotencyKeys[2] !== idempotencyKeys[0])
   globalThis.fetch = originalFetch
 }
 

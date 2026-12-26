@@ -10,5 +10,5 @@ export const manualBillingAdapter: BillingAdapter = {
   mode: 'manual',
   capabilities: ['manual'],
   events: [],
-  plans: () => PLAN_OFFERS,
+  plans: () => PLAN_OFFERS.filter(offer => !offer.founder),
 }
