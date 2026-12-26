@@ -12,6 +12,11 @@ Conventions
 
 ## Now
 
+**D1 secret normalization and the tarball deploy lane (pass 33)**: closed the two downstream-relay blockers without a feature cut.
+[x] **#137 — pasted Cloudflare ids.** `scripts/normalize-cloudflare-secrets.mjs` trims whitespace/quotes, extracts the 32-hex account id and D1 UUID from pasted URLs or labels, writes `GITHUB_ENV`, and verifies the account can see the database. Both `migrate.yml` and `maintenance.yml` run it before `Configure wrangler`; `test/cloudflare-secrets.test.cjs` pins the normalization, env export, refusal-before-network, and visible-database cases.
+[x] **#138 — release contents.** `package.json` `files` now ships `schema.sql`, `migrations/`, `scripts/db-migrate.mjs`, `scripts/db-maintain.mjs`, and `wrangler.deploy.example.toml`; the release pack ladder asserts the deploy lane and at least one migration, and DEPLOY/README say the Pages Functions source still comes from the checkout.
+Proof: `npm test` 92/92, `release:verify` 8/8, `typecheck` (three configs), `lint` (docs, language, version truth, memstruct), `lint:pins` 29 refs / 15 workflows, YAML parse, `npm pack` includes 15 migrations + both runners + schema + example.
+
 **The 1.2.0 cut (2026-12-26, pass 31)**: released the secrets, passkey, billing, and relay-hardening line. No feature cuts.
 [x] **Version and changelog.** `1.1.1 -> 1.2.0`; the `Unreleased` block is cut to `## [1.2.0] - 2026-12-26` with its entries unchanged. The product PRD names 1.2.0.
 [x] **Announcement.** `docs/discussions/announcing-v1.2.0.md` plus the index row, with the shipped feature set and the battery counts.
