@@ -122,6 +122,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Pasting a dashboard URL, label, or wrapping quote into a secret must
+      # not reach wrangler. Normalize first, then prove the account can see
+      # the D1 database before any migration or sweep runs.
+      - name: Normalize and verify Cloudflare secrets
+        run: node scripts/normalize-cloudflare-secrets.mjs --verify
+
       # Same three checks as migrate.yml: fail loudly on a missing secret, a
       # non-UUID database id, and rebuild the gitignored wrangler config from
       # the example file. Full rationale lives in that workflow.

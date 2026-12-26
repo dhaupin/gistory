@@ -2,7 +2,7 @@
 
 Everything the product needs lives in this repo: the static app (Vite → `dist/`), the `/sync` API (repo-root `functions/` Pages Functions over one D1 database), the one-time-secrets and passkey routes, the sync engine npm package, and the maintenance workflows. This file is the complete setup and operations runbook — the README is the [npm landing](https://www.npmjs.com/package/gistory-sync) for the sync engine, so all of it lives here now.
 
-**Start here:** [README](README.md) (npm landing) · [npm package](https://www.npmjs.com/package/gistory-sync) · [AGENTS](AGENTS.md) (deep mechanics) · [HUMANS](HUMANS.md) (human-only blockers) · [Security, audits & status](https://gistory.creadev.org/security/) (public trust center) · [Security policy](SECURITY.md) (private reports) · [Docs](https://docs.creadev.org/gistory) · [Source](https://github.com/dhaupin/gistory) · [Creadev.org](https://creadev.org). `DEPLOY.md`, `HUMANS.md`, and `SECURITY.md` ship in the npm tarball, so a self-hoster gets the runbook, the human-only checklist, and the disclosure policy without cloning.
+**Start here:** [README](README.md) (npm landing) · [npm package](https://www.npmjs.com/package/gistory-sync) · [AGENTS](AGENTS.md) (deep mechanics) · [HUMANS](HUMANS.md) (human-only blockers) · [Security, audits & status](https://gistory.creadev.org/security/) (public trust center) · [Security policy](SECURITY.md) (private reports) · [Docs](https://docs.creadev.org/gistory) · [Source](https://github.com/dhaupin/gistory) · [Creadev.org](https://creadev.org). `DEPLOY.md`, `HUMANS.md`, and `SECURITY.md` ship in the npm tarball, so a self-hoster gets the runbook, the human-only checklist, and the disclosure policy without cloning. The tarball also carries `schema.sql`, `migrations/`, `scripts/db-migrate.mjs`, `scripts/db-maintain.mjs`, and `wrangler.deploy.example.toml`; the Pages Functions source still comes from the checkout.
 
 ## Local development
 
@@ -412,7 +412,8 @@ There is no recovery — the encryption key is derived from it. Keep a JSON expo
 | `wrangler.deploy.toml` | **no** (gitignored) | Your real `database_id`, used only by remote D1 commands. |
 | `schema.sql` | yes | Flattened D1 schema for a fresh build. Use `migrations/` for changes. |
 | `migrations/` | yes | Versioned schema history applied by `bun run db:migrate:*`. |
-| `scripts/db-migrate.mjs` | yes | Zero-dependency migration runner (local + remote D1). |
+| `scripts/db-migrate.mjs` | yes | Zero-dependency migration runner (local + remote D1). Ships in the npm tarball. |
+| `scripts/db-maintain.mjs` | yes | D1 retention/cleanup runner; `--check` proves its SQL on in-memory SQLite. Ships in the npm tarball. |
 | `.puppeteerrc.cjs` | yes | `skipDownload: true` — keeps `npm install` (and the Pages build) Chromium-free. |
 
 ## Ongoing operations

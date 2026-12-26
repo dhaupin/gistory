@@ -37,7 +37,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const exportsKeys = Object.keys(pkg.exports).join(',')
 // gistory-sync ships its crashtest scenario packs in the tarball (packs/,
 // poststruct#79), so the forbidden scan is told to permit the prefix by name.
-const allow = 'packs/'
+const allow = 'packs/,scripts/db-migrate.mjs,scripts/db-maintain.mjs'
 const gsProbe = "const m=require('gistory-sync');for(const n of ['SyncAgent','mergePayload','mergeRegistry','SyncQos','pruneView','emptyVariables'])if(!(n in m))process.exit(1)"
 
 function buildLib() {
@@ -75,6 +75,19 @@ test('the pack ladder verifies real npm pack output (contents + identity + consu
   assert.ok(
     listing.stdout.includes('package/bin/gistory-sync.mjs'),
     'the published tarball must carry the gistory-sync bin',
+  )
+  for (const rel of [
+    'package/schema.sql',
+    'package/scripts/db-migrate.mjs',
+    'package/scripts/db-maintain.mjs',
+    'package/wrangler.deploy.example.toml',
+  ]) {
+    assert.ok(listing.stdout.includes(rel), `the published tarball must carry ${rel}`)
+  }
+  assert.match(
+    listing.stdout,
+    /^package\/migrations\/[^\n]+\.sql$/m,
+    'the published tarball must carry the migration history',
   )
   const r = spawnSync('node', [script, '--pack', tgz, '--version', pkg.version, '--exports', exportsKeys, '--allow', allow, '--probe', gsProbe], { cwd: root, encoding: 'utf8', timeout: 300000 })
   const out = `${r.stdout}\n${r.stderr}`
