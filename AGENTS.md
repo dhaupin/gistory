@@ -1,6 +1,6 @@
 # Gistory - Agent Knowledge
 
-This file documents deep mechanics for anyone working on the codebase. The [README](README.md) is the npm landing, [DEPLOY](DEPLOY.md) is the setup/operations runbook, [SECURITY](SECURITY.md) is the disclosure policy, [LEGAL](LEGAL.md) is the plain-language licensing overview, and the public [trust center](https://gistory.creadev.org/security/) is the user-facing proof surface. Keep all five in sync with code.
+This file documents deep mechanics for anyone working on the codebase. The [README](README.md) is the npm landing, [DEPLOY](DEPLOY.md) is the setup/operations runbook, [HUMANS](HUMANS.md) is the human-only blocker list, [SECURITY](SECURITY.md) is the disclosure policy, [LEGAL](LEGAL.md) is the plain-language licensing overview, and the public [trust center](https://gistory.creadev.org/security/) is the user-facing proof surface. Keep all six in sync with code.
 
 Canonical surfaces: [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
 
@@ -411,8 +411,10 @@ entitlements, or what a plan means. Keep `srv/billing/` as the product gateway
 and use `payments` for the money/ledger seam. The D1 store now comes from
 `@creadev.org/payments/store-d1`; `migrations/0013_payments_store_d1.sql`
 aligns the 0012 columns with its `amount`/`refunded` names, and
-`tests/payments-smoke.ts` runs `storeConformance` plus 20 concurrent appends
-against real SQLite. Do not add `security`, `db`, or `encrypt` wholesale:
+`migrations/0014_payment_ledger_append_only.sql` adds the `BEFORE UPDATE` /
+`BEFORE DELETE` triggers that make the ledger append-only in D1 (SQLite has no
+`REVOKE`). `tests/payments-smoke.ts` runs `storeConformance`, 20 concurrent
+appends, and the two trigger refusals against real SQLite. Do not add `security`, `db`, or `encrypt` wholesale:
 Gistory's D1 guards, D1 write model, and chain-key derivation are different on
 purpose.
 
@@ -730,7 +732,7 @@ The law: **core never imports a provider; an adapter never owns product policy; 
 
 `subject_plans` is authoritative, not the bearer token. `readEntitlement()` resolves the current plan on every call, so a Stripe upgrade applies to an existing device immediately. A canceled plan keeps Pro until `current_period_end`; `past_due` has a seven-day grace. Codes are a `manual` grant, not a token mutation. `billing_events` is the replay fence; provider events are applied by `(provider, event_id)` and an older `updated_at` cannot overwrite a newer grant.
 
-Stripe uses hosted Checkout and Customer Portal; card data never reaches Gistory. `connectors/billing/stripe.ts` verifies the raw-body `t=...,v1=...` HMAC with a five-minute tolerance. Checkout and Portal POSTs carry an `Idempotency-Key` and abort after 15s, so a provider retry or a hung request cannot double-create a session or wedge the route. Checkout carries an opaque subject in `client_reference_id` and metadata; the webhook links the customer/subscription to that subject. Required env: `GISTRY_BILLING=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `STRIPE_PRICE_PRO_MONTHLY|YEARLY|LIFETIME`.
+Stripe uses hosted Checkout and Customer Portal; card data never reaches Gistory. `connectors/billing/stripe.ts` verifies the raw-body `t=...,v1=...` HMAC with a five-minute tolerance. Checkout and Portal POSTs carry an `Idempotency-Key` and abort after 15s, so a provider retry or a hung request cannot double-create a session or wedge the route. Checkout carries an opaque subject in `client_reference_id` and metadata; the webhook links the customer/subscription to that subject. Required env: `GISTRY_BILLING=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `STRIPE_PRICE_PRO_MONTHLY|YEARLY|LIFETIME`, plus `STRIPE_PRICE_PRO_FOUNDER` when the limited founder lifetime is on sale. The catalog list prices are $6/month, $48/year, $199 lifetime, and $149 founder lifetime; the Stripe price ID is the charge truth, so the display amount is not a substitute for a configured price.
 
 Attachment storage is plan-gated in `functions/sync/attach.ts`: total bytes and rows come from `planLimitsForTier(resolveTier(db, chain:<id>))`, with Free/Pro caps in `src/lib/billing-plans.ts` (re-exported by `srv/billing/plans.ts`). The daily byte budget is separate churn control. Checkout accepts an optional `chainId` plus that chain's write secret; the route verifies the secret, Stripe metadata carries the chain, and one subscription grants both the account subject and `chain:<id>` so attachments and secrets share the plan.
 
@@ -787,6 +789,7 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 | `srv/billing/` | Provider-neutral plan catalog, grants, event apply, descriptor, gateway |
 | `migrations/0012_payments.sql` | `payments` + `payment_ledger` (D1 dialect; the package's `schema.sql` is Postgres) |
 | `migrations/0013_payments_store_d1.sql` | Renames the money columns to the `@creadev.org/payments/store-d1` names |
+| `migrations/0014_payment_ledger_append_only.sql` | `BEFORE UPDATE`/`BEFORE DELETE` triggers that make `payment_ledger` append-only in D1, mirroring payments `D1_DDL` 0.4.0 |
 | `adapters/billing/` | Replaceable provider shape layer (`manual`, `none`, `stripe`) |
 | `connectors/billing/stripe.ts` | Replaceable Stripe transport + webhook signature |
 | `functions/_shared/secrets.ts` | Secret id/claim validation, R2/D1 payload store, entitlements, pro code, daily usage ledger, maintenance token |
@@ -829,7 +832,8 @@ Run `bun run billing:smoke` for plan resolution, current-plan token upgrades, pr
 | `tsconfig.functions.json` | Strict typecheck for `functions/` (run by `bun run typecheck`) |
 | `wrangler.deploy.example.toml` | Template for the gitignored private config holding the real D1 id |
 | `README.md` | The **npm landing** for `gistory-sync` — pitch, install, quickstart, trust center, security one-breath, audit commands, docs links. Setup content lives in `DEPLOY.md` |
-| `DEPLOY.md` | The full setup + operations runbook: local dev, first-deploy checklist, trust-surface verification, bindings/VAPID with rationale, migrations + GitHub Actions path, maintenance tables, edge rate-limit rule + graceful fallback, security disclosure, troubleshooting, config-files table. Ships in the npm tarball via `files` |
+| `DEPLOY.md` | The full setup + operations runbook: local dev, first-deploy checklist, canonical env/secret/binding inventory, trust-surface verification, migrations + GitHub Actions path, maintenance tables, edge rate-limit rule + graceful fallback, security disclosure, troubleshooting, config-files table. Ships in the npm tarball via `files` |
+| `HUMANS.md` | Human-only blockers: Cloudflare dashboard work, Stripe price creation, GitHub environment setup, npm bootstrap, tax/legal decisions, post-deploy verification. Ships in the npm tarball via `files` |
 | `SECURITY.md` | Vulnerability-disclosure policy: private GitHub advisories, supported versions, scope, safe harbor, no bounty. Ships in the npm tarball via `files` |
 | `LEGAL.md` | Plain-language licensing overview. `LICENSE` (MIT) is operative; the overview covers copyright, the project name, security caveats, and export compliance without adding restrictions |
 | `public/.well-known/security.txt` | Machine-readable security contact (`Contact`, `Expires`, `Canonical`, `Policy`); Vite copies it to the served root |
@@ -906,7 +910,7 @@ The package version is the release: `package.json` version + a `CHANGELOG.md` se
 - **The manual bootstrap is one-time and already the model.** npm Trusted Publishing (OIDC) cannot create a brand-new package, so 0.9.0's first `npm publish` runs from a dev machine after the full gate; then the Trusted Publisher entry (repo dhaupin/gistory, workflow publish.yml) takes over. Never publish from `main`.
 - **One workflow, three jobs.** `publish.yml` is the whole ladder. `publish` gates on 0.x refusal + tag==version, then `npm ci` + `npm publish --provenance` (the `prepublishOnly` battery — typecheck + lint + `lint:pins` + `lint:packs` + `build:lib` + `npm test`, which includes `release:verify` — rides automatically; a red battery cannot mint a tarball). `release` extracts the GH release body from the changelog's own `[version]` section (`scripts/release-notes.cjs`, refuses an empty section) and cuts the release from the tag (idempotent), then attaches the served tarball (`npm pack gistory-sync@<version>`) so the GH release and npm serve the same bytes. `verify` re-asserts the truth AFTER the cut (`scripts/verify-release.cjs`): the served tarball's sha512 matches the registry integrity, provenance is present, the full pack ladder runs on the served tarball, the release object targets the tag's commit with zero source-tarball drift, and the release asset's sha512 equals the registry integrity. The pack ladder also runs offline inside `release:verify` and the local `npm test` spine (`test/release-verify.test.cjs`); it is not a network step.
 - **House rule stays:** synced fields keep old payloads mergeable — optional-field additions must merge so devices on older package versions stay in one chain (see CHANGELOG preamble + `src/index.ts` header).
-- **README is the package landing.** Consumer-facing docs live on the docs site; repo setup lives in `DEPLOY.md`; disclosure lives in `SECURITY.md`. Anything npm-consumer-visible (exports, engines, security one-breath, audit commands) belongs in README; anything contribution-visible (battery, runbooks, mechanics) belongs in `AGENTS.md`/`DEPLOY.md`. `DEPLOY.md` and `SECURITY.md` ride the tarball so a self-hoster has them without cloning.
+- **README is the package landing.** Consumer-facing docs live on the docs site; repo setup lives in `DEPLOY.md`; disclosure lives in `SECURITY.md`. Anything npm-consumer-visible (exports, engines, security one-breath, audit commands) belongs in README; anything contribution-visible (battery, runbooks, mechanics) belongs in `AGENTS.md`/`DEPLOY.md`. `DEPLOY.md`, `HUMANS.md`, and `SECURITY.md` ride the tarball so a self-hoster has them without cloning.
 
 ## Future Improvements
 

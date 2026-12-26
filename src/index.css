@@ -4925,6 +4925,15 @@ textarea::placeholder {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
+.billing-plan.founder {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.billing-plan.founder .billing-interval {
+  color: var(--accent);
+}
+
 .billing-price {
   flex: none;
   font-size: 1rem;
@@ -5050,6 +5059,51 @@ textarea::placeholder {
 
 .pricing-body {
   max-width: 900px;
+}
+
+.pricing-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+}
+
+.pricing-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.pricing-offer.founder {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.pricing-offer-label {
+  color: var(--text-dim);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pricing-offer strong {
+  font-size: 1.35rem;
+}
+
+.pricing-offer span:not(.pricing-offer-label) {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.pricing-offer small {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .pricing-grid {

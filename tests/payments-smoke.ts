@@ -70,6 +70,28 @@ section('Schema')
     .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'payments_idempotency_key_key'")
     .all() as Array<{ name: string }>
   check('the idempotency key has a unique index', indexes.length === 1)
+
+  const triggers = sqlite
+    .query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('payment_ledger_no_update', 'payment_ledger_no_delete')")
+    .all() as Array<{ name: string }>
+  check('the ledger has both append-only triggers', triggers.length === 2)
+
+  sqlite.query("INSERT INTO payments (id, status, amount, currency, refunded, version, idempotency_key, created_at, updated_at) VALUES ('pay_trigger', 'created', 100, 'USD', 0, 1, 'trigger-key', 1, 1)").run()
+  sqlite.query("INSERT INTO payment_ledger (payment_id, seq, at, type, data) VALUES ('pay_trigger', 1, 1, 'payment.created', '{}')").run()
+  let updateRefused = false
+  let deleteRefused = false
+  try {
+    sqlite.query("UPDATE payment_ledger SET data = 'changed' WHERE payment_id = 'pay_trigger'").run()
+  } catch {
+    updateRefused = true
+  }
+  try {
+    sqlite.query("DELETE FROM payment_ledger WHERE payment_id = 'pay_trigger'").run()
+  } catch {
+    deleteRefused = true
+  }
+  check('the database refuses a ledger update', updateRefused)
+  check('the database refuses a ledger delete', deleteRefused)
 }
 
 section('Store conformance')
