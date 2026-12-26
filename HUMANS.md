@@ -55,7 +55,8 @@ receipt if the step needs an audit trail.
 - [ ] Publish coreforge 1.11.0 to npm, then replace the temporary GitHub tarball
       pin in `package.json` with `^1.11.0`, run `npm install`, regenerate the
       release lane, and refresh the coreforge receipt. The staging branch is
-      prepared against the 1.11.0 integration tarball until this lands.
+      prepared against the pre-release main/staging snapshot `bc90944` (merged
+      1.11.0 line plus T372/T373; package version still 1.10.5) until this lands.
 - [ ] Bootstrap the npm package once from a maintainer machine. Trusted
       Publishing cannot create a brand-new package.
 - [ ] Add the npm Trusted Publisher entry for this repository and the release

@@ -57,13 +57,16 @@ The Pages build command can stay `npm run build`; it runs the same app pipeline
 coreforge invokes. Running `npx --no-install coreforge build` adds the HEAD and
 shipped-tree audits to a local build.
 
-**Dependency pin:** this branch installs coreforge from the public 1.11.0
-integration tarball because 1.11.0 is not on npm yet:
-`https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz`. At cutover,
-replace it with `"coreforge": "^1.11.0"`, run `npm install`, then regenerate the
-lane with `npx --no-install coreforge publish declare --publishes npm
---tag-trigger` and re-run `npm run update --adopt` so `.coreforge/stamp.json`
-records the released version.
+**Dependency pin:** this branch installs the public coreforge main/staging
+snapshot `bc90944`, which carries the merged 1.11.0 line plus T372/T373
+external-app support. It is a pre-release snapshot, not a 1.11.0 package:
+coreforge's `package.json` still says 1.10.5, and `bc90944` is newer than the
+`core/1.11.0-integration` branch (that branch predates T372/T373). The install
+is reproduced from `https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz`.
+At cutover, replace it with `"coreforge": "^1.11.0"`, run `npm install`, then
+regenerate the lane with `npx --no-install coreforge publish declare
+--publishes npm --tag-trigger` and re-run `npm run update --adopt` so
+`.coreforge/stamp.json` records the released version.
 
 **Preview limits:** a Cloudflare Pages preview on the free tier has no D1
 binding or runtime secrets, so `/sync`, billing, and VAPID wake paths are
