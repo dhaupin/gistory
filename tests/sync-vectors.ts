@@ -16,12 +16,15 @@ import {
   decryptPayload,
   deriveKey,
   encryptPayload,
+  nextWatermark,
   pairingTokenFromChain,
 } from '../src/sync/agent'
 
 const VECTOR_DIR = fileURLToPath(new URL('./vectors/', import.meta.url))
-const REQUIRED_FAMILIES = ['token', 'crypto', 'payload', 'relay', 'unknown-fields'] as const
+const REQUIRED_FAMILIES = ['token', 'crypto', 'payload', 'relay', 'unknown-fields', 'watermark'] as const
 const SCHEMA = 'gistory-vector@1'
+const PROTOCOL = 'gistory-sync@1'
+const SOURCE_COMMIT = '1b6a454'
 
 interface VectorCase {
   id: string
@@ -34,6 +37,8 @@ interface VectorCase {
 interface VectorFile {
   schema: string
   family: string
+  protocol: string
+  source_commit: string
   cases: VectorCase[]
 }
 
@@ -324,11 +329,28 @@ function assertRequest(c: VectorCase, requests: RecordedRequest[], expected: unk
   }
 }
 
+function runWatermarkCase(c: VectorCase): void {
+  const blobs = (c.input.blobs as { seq: number }[]) || []
+  const failedSeqs = (c.input.decrypt_failures as number[]) || []
+  const step = nextWatermark({
+    since: Number(c.input.since),
+    serverSeq: Number(c.input.serverSeq),
+    seqs: blobs.map(blob => blob.seq),
+    failedSeqs,
+    limit: Number(c.input.limit),
+  })
+  deepEqual({ next_since: step.since, done: step.done, failed: step.failed }, c.expect)
+}
+
 function runOne(c: VectorCase): Promise<void> {
   if (c.kind.startsWith('token-')) return runTokenCase(c)
   if (c.kind.startsWith('crypto-')) return runCryptoCase(c)
   if (c.kind.startsWith('payload-')) return runPayloadCase(c)
   if (c.kind === 'relay' || c.kind === 'relay-error') return runRelayCase(c)
+  if (c.kind === 'watermark') {
+    runWatermarkCase(c)
+    return Promise.resolve()
+  }
   throw new Error(`unknown vector kind: ${c.kind}`)
 }
 
@@ -347,6 +369,8 @@ for (const name of files) {
     continue
   }
   if (file.schema !== SCHEMA) fail(name, `expected schema ${SCHEMA}, got ${String(file.schema)}`)
+  if (file.protocol !== PROTOCOL) fail(name, `expected protocol ${PROTOCOL}, got ${String(file.protocol)}`)
+  if (file.source_commit !== SOURCE_COMMIT) fail(name, `expected source_commit ${SOURCE_COMMIT}, got ${String(file.source_commit)}`)
   if (typeof file.family !== 'string') fail(name, 'family must be a string')
   else families.add(file.family)
   if (!Array.isArray(file.cases) || file.cases.length === 0) {

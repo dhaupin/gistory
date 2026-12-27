@@ -23,17 +23,27 @@ It does not merge application data, verify receipts, or run the relay or app. Th
 
 ## Install and test
 
-From a Gistory checkout:
+From PyPI:
+
+```bash
+pip install 'gistory-sync[crypto]'
+```
+
+From a Gistory checkout while developing:
 
 ```bash
 pip install './python[crypto]'
 python -m pytest -q python/tests
 ```
 
-`cryptography` is optional because AES-GCM is not in the Python stdlib. The token parser, key derivation, and framing are stdlib-only. The Python distribution is not published to PyPI yet.
+`cryptography` is optional because AES-GCM is not in the Python stdlib. The token parser, key derivation, and framing are stdlib-only. The `crypto` extra is required for payload encryption. Releases are cut from the repository's `publish.yml` lane; the PyPI project is `gistory-sync`.
 
 ## Conformance
 
 `python/tests/test_vectors.py` reads the shared `tests/vectors` files instead of keeping a private copy. A protocol change is not finished until the TypeScript and Python runners agree on tokens, crypto, payload tags, retry metadata, and the pull watermark invariant.
+
+## Release
+
+The PyPI project is `gistory-sync`. The repository's `publish.yml` lane builds the wheel and sdist from `python/`, gates the tag against both `package.json` and `python/pyproject.toml`, uploads through OIDC, and compares every served sha256 to the local artifacts. Before the first cut, a maintainer registers a PyPI Trusted Publisher with owner `dhaupin`, repository `gistory`, workflow `publish.yml`, and environment `pypi`; no API token is stored. See [HUMANS.md](https://github.com/dhaupin/gistory/blob/main/HUMANS.md).
 
 The [npm package](/gistory/npm) remains the browser and Node surface. The Python dialect is the terminal and service surface.

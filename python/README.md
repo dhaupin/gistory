@@ -6,13 +6,19 @@ passphrase key, encrypts and decrypts `iv.ciphertext` payloads, and calls
 verify receipts.
 
 This dialect lives beside the npm package in the Gistory repository, not in a
-separate service. The protocol is pinned at Gistory `eda251d`; the browser,
+separate service. The protocol is pinned at Gistory `1b6a454`; the browser,
 TypeScript, and Python implementations read the same shared vectors in
 [`tests/vectors`](../tests/vectors).
 
 ## Install
 
-From a Gistory checkout:
+From PyPI:
+
+```sh
+pip install 'gistory-sync[crypto]'
+```
+
+From a Gistory checkout while developing:
 
 ```sh
 pip install './python[crypto]'
@@ -20,7 +26,10 @@ pip install './python[crypto]'
 
 `cryptography` is optional because AES-GCM is not in the Python stdlib. The
 token parser, PBKDF2 key derivation, and payload framing are stdlib-only. The
-Python distribution is not published to PyPI yet; install from the checkout.
+`crypto` extra is required for `encrypt_payload` and `decrypt_payload`;
+`derive_key` is stdlib-only. Releases are cut by the repository's `publish.yml` lane; the
+PyPI project is `gistory-sync` and the trusted publisher is registered against
+this repository's `publish.yml`.
 
 ## Use
 
@@ -75,6 +84,10 @@ The transport does not sleep or retry by itself; the caller owns that policy.
 - `MAX_DECODED_PLAINTEXT_BYTES` is 64 MiB.
 - Token grammar is case-insensitive: `GS1-<chainId>.<writeSecret>` with chain id
   8..64 characters and secret 43..128 characters.
+
+## Consumers
+
+Mycelium's `mycelium/gistory.py` is a fork of this transport. It should depend on `gistory-sync[crypto]` (pin the same release line) and keep only its own merge, foraging, and colony policy; do not copy the transport again. The same rule applies to any other service that needs the relay contract: import `gistory_sync`, not a local `gistory.py`.
 
 ## Test
 

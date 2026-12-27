@@ -200,6 +200,86 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  publish-pypi-native:
+    environment:
+      name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'pypi' }}
+    needs: publish
+    if: github.event_name == 'push' || inputs.mode != 'verify-only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      # The Python project is a member of this tree, not a root pyproject: its
+      # version and name come from python/pyproject.toml, and the tag must name
+      # the same version as the npm package before either registry is cut.
+      - id: probe
+        name: is this version already served?
+        run: |
+          set -e
+          NAME=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('python/pyproject.toml').read_text())['project']['name'])")
+          VERSION=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('python/pyproject.toml').read_text())['project']['version'])")
+          case "$VERSION" in *{*) echo "pypi: python/pyproject.toml inherits its version; state it in the member manifest"; exit 1 ;; esac
+          TAG="${{ needs.publish.outputs.tag }}"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "pypi: tag $TAG does not equal the Python version v$VERSION - refusing a cut that would ship a different package"
+            exit 1
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
+          CODE=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' -A "$UA" "https://pypi.org/pypi/$NAME/$VERSION/json" || echo 000)
+          case "$CODE" in
+            200) echo "pypi: $NAME $VERSION is already served -- skipping publish"
+                 echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "pypi: the index answered HTTP $CODE for $NAME $VERSION - a refusal is not a missing version"
+               exit 1 ;;
+          esac
+
+      - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
+        name: what will ship (a files mistake is cheaper to catch here)
+        working-directory: python
+        run: |
+          python3 -m pip install --upgrade build twine
+          python3 -m build
+          twine check dist/*
+          ls -l dist/
+
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: python/dist/
+          skip-existing: true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dist
+          path: python/dist/*
+          if-no-files-found: warn
+          retention-days: 1
+
+      # The proof runs the INSTALLED coreforge, after the publish has landed.
+      # It reads the bytes PyPI serves and compares every sha256 to python/dist.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22' }
+      - name: Install the tool the proof runs (hermetic when a lockfile ships)
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-fund --no-audit
+          else npm install --no-fund --no-audit; fi
+
+      - if: inputs.mode != 'dry-run' && steps.probe.outputs.skip != 'true'
+        name: prove the served bytes are the bytes this build made
+        env:
+          VERIFY_RELEASE_ATTEMPTS: '40'
+          VERIFY_RELEASE_DELAY_MS: '15000'
+        run: npx --no-install coreforge verify-release --pypi python/dist --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   release:
     if: inputs.mode != 'dry-run'
     # Every publisher, not just npm. A job that publishes is also the job that
@@ -207,7 +287,7 @@ jobs:
     # has been uploaded by the time it runs - so `needs: publish` alone cut the
     # release as soon as npm finished, while the wheels and the crate were still
     # building, and the release page then hid half of what the cut shipped.
-    needs: [publish]
+    needs: [publish, publish-pypi-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write

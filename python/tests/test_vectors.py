@@ -21,13 +21,16 @@ from gistory_sync import (
     decrypt_payload,
     derive_key,
     encrypt_payload,
+    next_watermark,
     pairing_token,
     parse_pairing_token,
 )
 
 VECTORS = Path(__file__).parents[2] / "tests" / "vectors"
 SCHEMA = "gistory-vector@1"
-REQUIRED_FAMILIES = {"token", "crypto", "payload", "relay", "unknown-fields"}
+PROTOCOL = "gistory-sync@1"
+SOURCE_COMMIT = "1b6a454"
+REQUIRED_FAMILIES = {"token", "crypto", "payload", "relay", "unknown-fields", "watermark"}
 KINDS = {
     "token-parse",
     "token-emit",
@@ -39,6 +42,7 @@ KINDS = {
     "payload-error",
     "relay",
     "relay-error",
+    "watermark",
 }
 
 
@@ -49,6 +53,8 @@ def load_families() -> tuple[dict[str, dict], set[str], set[str]]:
     for path in sorted(VECTORS.glob("*.json")):
         file = json.loads(path.read_text(encoding="utf-8"))
         assert file["schema"] == SCHEMA, path
+        assert file["protocol"] == PROTOCOL, path
+        assert file["source_commit"] == SOURCE_COMMIT, path
         assert isinstance(file["family"], str) and file["family"], path
         assert file["family"] not in families, f"duplicate family: {path}"
         assert isinstance(file["cases"], list) and file["cases"], path
@@ -135,6 +141,19 @@ def test_unknown_field_cases() -> None:
             assert decrypt_payload(encrypt_payload(case["input"]["data"], key), key) == case["expect"]["data"]
         else:
             raise AssertionError(case["kind"])
+
+
+def test_watermark_cases() -> None:
+    for case in cases("watermark"):
+        blobs = case["input"].get("blobs") or []
+        step = next_watermark(
+            since=case["input"]["since"],
+            server_seq=case["input"]["serverSeq"],
+            seqs=[blob["seq"] for blob in blobs],
+            failed_seqs=case["input"].get("decrypt_failures") or (),
+            limit=case["input"]["limit"],
+        )
+        assert {"next_since": step.since, "done": step.done, "failed": step.failed} == case["expect"]
 
 
 class VectorRelay:

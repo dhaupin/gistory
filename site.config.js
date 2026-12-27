@@ -9,7 +9,7 @@ export default {
     'Gistory is a local-first, offline-capable prompt manager with encrypted multi-device sync and one-time secrets.',
   url: 'https://gistory.creadev.org',
   docsOnly: false,
-  release: { publishers: ['npm'], refuseZero: false, tagTrigger: true },
+  release: { publishers: ['npm', 'pypi:native'], refuseZero: false, tagTrigger: true },
   repo: 'https://github.com/dhaupin/gistory',
   npm: npmUrl,
   author: 'dhaupin',

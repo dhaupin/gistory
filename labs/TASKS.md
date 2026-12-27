@@ -12,6 +12,13 @@ Conventions
 
 ## Now
 
+**PyPI release lane and the Python dialect (pass 36)**: the Python package is now a real release surface, not a checkout-only sibling.
+[~] **Lane.** `site.config.js` declares `publishers: ['npm', 'pypi:native']`; `lib/publish/lane/jobs/pypi.native.adopter.yml` builds `python/`, gates the tag against both packaged versions, uploads wheel + sdist through OIDC, and proves the served sha256 set. `coreforge publish declare --check` and `check-release-lane` PASS.
+[~] **Version.** Root and Python both move to `1.3.0`; `scripts/check-version-truth.mjs` refuses a drift. The `[1.3.0]` changelog section records the first PyPI cut.
+[~] **Vector parity.** `watermark.json` joins the corpus; both `sync:vectors` and the Python pytest runner consume it. The envelope pins `protocol` and `source_commit`.
+[!] **Human gate.** PyPI must have a pending Trusted Publisher for `gistory-sync` (owner `dhaupin`, repo `gistory`, workflow `publish.yml`, environment `pypi`) before the first OIDC upload. No token is stored in the repo.
+Proof: `sync:vectors` 40/40, Python pytest 14/14, `npm run typecheck`, `npm run lint`, `npm run check`, `sync:smoke` 571/571, wheel + sdist build and `twine check` PASS.
+
 **Shared sync vectors (pass 35)**: the browser side of the #136 contract is live.
 [x] **Corpus.** `tests/vectors/` carries token, crypto, payload, relay, and unknown-field cases under `gistory-vector@1`, with a README defining the envelope and the watermark invariant.
 [x] **Runner.** `bun run sync:vectors` reads the JSON directly, drives the real `SyncAgent` through a fake fetch for relay cases, and fails on a missing family, duplicate id, unknown kind, or skipped case. `prepublishOnly` and CI run it.

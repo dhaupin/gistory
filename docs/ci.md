@@ -36,7 +36,7 @@ The `verify` job is one ordered run, so a cheap failure stops the expensive work
 
 ## The Python dialect job
 
-The `python` job runs in parallel with `verify` on Python 3.10 and 3.12. It installs the transport from `./python[test]` and runs `pytest python/tests`, which reads the shared `tests/vectors` files. It has no Cloudflare, D1, relay, or network dependency.
+The `python` job runs in parallel with `verify` on Python 3.10 and 3.12. It installs the transport from `./python[test]`, runs `pytest python/tests` (which reads the shared `tests/vectors` files), then builds the wheel and sdist and runs `twine check` so the PyPI lane's artifact shape is exercised before a tag. It has no Cloudflare, D1, relay, or network dependency.
 
 What the battery deliberately does **not** run: `probe:dist` and the browser suites (`test:ui`, `ui:audit`). `probe:dist` is a local gate; the browser suites need a Chromium download and a dev server - run them locally before pushing a UI change (see contributing). The Node spine (`npm test`) and the coreforge contract check run in CI.
 

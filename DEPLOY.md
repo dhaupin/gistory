@@ -60,9 +60,10 @@ shipped-tree audits to a local build.
 **Dependency pin:** this branch installs `coreforge@1.11.0` from npm (released
 2026-12-27). That release carries the T372/T373 external-app support and the
 T375 JSON-LD prose fix. `site.config.js` includes the new `notFound` block, and
-`.coreforge/stamp.json` records the 1.11.0 receipt. Regenerate the lane with
-`npx --no-install coreforge publish declare --publishes npm --tag-trigger`
-whenever the release declaration changes.
+`.coreforge/stamp.json` records the 1.11.0 receipt. The release lane publishes
+`npm` and `pypi:native`; regenerate it with
+`npx --no-install coreforge publish declare` whenever the release declaration
+changes.
 
 **Preview limits:** a Cloudflare Pages preview on the free tier has no D1
 binding or runtime secrets, so `/sync`, billing, and VAPID wake paths are
@@ -417,6 +418,6 @@ There is no recovery — the encryption key is derived from it. Keep a JSON expo
 - **Migrations** — `migrate.yml` applies pending migrations on any push to `main` that touches `migrations/`, or on demand from the Actions tab (dry run by default).
 - **Maintenance** — `maintenance.yml` runs daily at 03:17 UTC (see above).
 - **Logs** — `npx wrangler pages deployment tail` for the live `/sync` log.
-- **Releases** — version tags publish `gistory-sync` and cut GitHub releases; the runbook lives in [`AGENTS.md` → npm release](AGENTS.md#releasing-gistory-sync) and the landing [README](README.md#development).
+- **Releases** — version tags publish `gistory-sync` to npm and PyPI and cut GitHub releases; the runbook lives in [`AGENTS.md` → release](AGENTS.md#releasing-gistory-sync) and the landing [README](README.md#development). The Python project is `python/`; its PyPI Trusted Publisher is a human step in [`HUMANS.md`](HUMANS.md).
 
 Usage (creating a chain, pairing, sync timings, background sync) lives in the [documentation site](https://docs.creadev.org/gistory/getting-started) rather than this file — same content, better home. The trust model and audit path are in [Sync & security](https://docs.creadev.org/gistory/sync-and-security), [Security & audits](https://docs.creadev.org/gistory/security), and the public [trust center](https://gistory.creadev.org/security/).

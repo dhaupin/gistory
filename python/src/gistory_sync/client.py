@@ -2,7 +2,7 @@
 
 Key derivation, the ``iv.ciphertext`` payload codec, and the relay routes. It
 does not merge records or verify receipts. The protocol is pinned at Gistory
-``eda251d``; the shared vectors live at ``tests/vectors`` in this repository.
+``1b6a454``; the shared vectors live at ``tests/vectors`` in this repository.
 
 ``cryptography`` is an optional extra because AES-GCM is not in the stdlib.
 """
@@ -29,9 +29,36 @@ MAX_DECODED_PLAINTEXT_BYTES = 64 * 1024 * 1024
 PULL_LIMIT = 500
 DEFAULT_RELAY = "https://gistory.creadev.org"
 # Cloudflare's browser-integrity guard answers Python-urllib's default UA with 1010.
-USER_AGENT = "gistory-sync-python/0.1 (+https://github.com/dhaupin/gistory/tree/main/python)"
+USER_AGENT = "gistory-sync-python/1.3.0 (+https://github.com/dhaupin/gistory/tree/main/python)"
 
 _TOKEN = re.compile(r"^GS1-([A-Za-z0-9-]{8,64})\.([A-Za-z0-9_-]{43,128})$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class WatermarkStep:
+    since: int
+    done: bool
+    failed: bool
+
+
+def next_watermark(
+    *,
+    since: int,
+    server_seq: int,
+    seqs: list[int],
+    failed_seqs: list[int] | tuple[int, ...] = (),
+    limit: int = PULL_LIMIT,
+) -> WatermarkStep:
+    """Advance one pull page without moving past a head that was not received."""
+    failed = set(failed_seqs)
+    next_since = since
+    for seq in seqs:
+        if seq in failed:
+            return WatermarkStep(max(since, seq - 1), False, True)
+        next_since = max(next_since, seq)
+    if not seqs or len(seqs) < limit:
+        return WatermarkStep(max(next_since, server_seq), True, False)
+    return WatermarkStep(next_since, next_since >= server_seq, False)
 
 
 def default_relay() -> str:
@@ -302,14 +329,13 @@ class GistoryClient:
             blobs = page.get("blobs") or []
             server_seq = int(page.get("serverSeq") or watermark)
             head = max(head, server_seq)
-            if not blobs:
-                watermark = max(watermark, server_seq)
-                break
-            stopped = False
+            seqs: list[int] = []
+            failed_seqs: list[int] = []
             for blob in blobs:
                 seq = blob.get("seq")
                 if not isinstance(seq, int):
                     raise GistoryError("relay blob is missing an integer seq")
+                seqs.append(seq)
                 try:
                     data = decrypt_payload(blob.get("data", ""), self.key)
                 except GistoryError as exc:
@@ -320,7 +346,7 @@ class GistoryClient:
                             "error": str(exc),
                         }
                     )
-                    stopped = True
+                    failed_seqs.append(seq)
                     break
                 records.append(
                     {
@@ -330,13 +356,15 @@ class GistoryClient:
                         "data": data,
                     }
                 )
-                watermark = max(watermark, seq)
-            if stopped:
-                break
-            if watermark >= server_seq:
-                break
-            if len(blobs) < PULL_LIMIT:
-                watermark = max(watermark, server_seq)
+            step = next_watermark(
+                since=watermark,
+                server_seq=server_seq,
+                seqs=seqs,
+                failed_seqs=failed_seqs,
+                limit=PULL_LIMIT,
+            )
+            watermark = step.since
+            if step.failed or step.done:
                 break
         return {
             "records": records,

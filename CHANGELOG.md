@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
 ### Added: shared sync conformance vectors
 
 - `tests/vectors/` is the language-neutral `gistory-vector@1` corpus for the relay transport: token parse/emit, PBKDF2/AES-GCM, payload tags and size refusal, relay request/response shapes, retryable 429/503, and unknown-field preservation. `bun run sync:vectors` runs it against the real browser client offline; the Python dialect in `python/` must pass the same files.
@@ -15,7 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - `python/` now carries a transport-only Python client for the same relay contract: pairing-token parsing, PBKDF2-SHA256 key derivation, the `iv.ciphertext` AES-GCM payload codec, and `handshake`/`push`/`pull`/`status`. It has no merge, receipt, app, or relay code.
 - The Python tests read the shared `tests/vectors` files, so the TypeScript and Python dialects cannot drift on tokens, crypto, payload tags, retry metadata, or the pull watermark invariant.
-- CI installs the dialect from the repository and runs its pytest suite on Python 3.10 and 3.12. The distribution is not published to PyPI yet.
+- CI installs the dialect from the repository and runs its pytest suite on Python 3.10 and 3.12.
+- `gistory-sync` now publishes to PyPI through the coreforge `pypi:native` lane. The wheel and sdist are built from `python/`, the tag must equal both packaged versions, and the post-publish proof compares every served sha256 to the local artifacts. Install with `pip install gistory-sync[crypto]`; the crypto extra is required for payload encryption and decryption, while token parsing and key derivation are stdlib-only.
+- The Python distribution stays transport-only. A consumer that needs sync records can depend on `gistory-sync` and keep its own merge policy, which is how Mycelium replaces its local `mycelium/gistory.py` copy.
 
 ### Changed: coreforge 1.11.0 is the released shell
 
@@ -599,6 +603,7 @@ The engine's first npm release, published from the gistory monorepo ([dhaupin/gi
 
 - The React app and the relay ship from the monorepo, not from this package.
 - Self-hosting the relay, pairing flows, and maintenance runbooks live in [DEPLOY.md](https://github.com/dhaupin/gistory/blob/main/DEPLOY.md); user documentation at [docs.creadev.org/gistory](https://docs.creadev.org/gistory).
-- Releases run on version tags via npm Trusted Publishing (OIDC) — see the repo's `AGENTS.md` for the release runbook.
+- Releases run on version tags via npm and PyPI Trusted Publishing (OIDC) — see the repo's `AGENTS.md` for the release runbook.
 
 [0.9.0]: https://github.com/dhaupin/gistory/releases/tag/v0.9.0
+[1.3.0]: https://github.com/dhaupin/gistory/releases/tag/v1.3.0
