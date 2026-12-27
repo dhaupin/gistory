@@ -417,6 +417,45 @@ export function newWriteSecret(): string {
 
 const PULL_LIMIT = 500
 
+export interface WatermarkPage {
+  since: number
+  serverSeq: number
+  /** Returned sequence numbers, oldest first. */
+  seqs: number[]
+  /** Sequence numbers whose ciphertext failed to decrypt. */
+  failedSeqs?: number[]
+  limit: number
+}
+
+export interface WatermarkStep {
+  since: number
+  done: boolean
+  failed: boolean
+}
+
+/**
+ * Advance the pull bookmark by one page.
+ *
+ * A short page means no matching row remains through the head the relay read,
+ * so the caller may jump to `serverSeq`. A full page advances only to its last
+ * returned `seq`. A decrypt failure stops before that blob so a later pull
+ * retries it. No step may move past a head the caller has not received.
+ */
+export function nextWatermark(page: WatermarkPage): WatermarkStep {
+  const failed = new Set(page.failedSeqs || [])
+  let next = page.since
+  for (const seq of page.seqs) {
+    if (failed.has(seq)) {
+      return { since: Math.max(page.since, seq - 1), done: false, failed: true }
+    }
+    next = Math.max(next, seq)
+  }
+  if (page.seqs.length === 0 || page.seqs.length < page.limit) {
+    return { since: Math.max(next, page.serverSeq), done: true, failed: false }
+  }
+  return { since: next, done: next >= page.serverSeq, failed: false }
+}
+
 // --- SyncAgent ---------------------------------------------------------------
 
 export class SyncAgent {
@@ -532,7 +571,6 @@ export class SyncAgent {
     let since = this.lastSeq
     let serverSeq = this.lastSeq
     let failures = 0
-    let retryFrom = Infinity
     // Null prototype: a device id is caller-chosen and could be `__proto__`.
     const decryptFailuresByDevice: Record<string, number> = Object.create(null)
     const decryptOkByDevice: Record<string, number> = Object.create(null)
@@ -549,10 +587,7 @@ export class SyncAgent {
 
       const blobs = res.blobs || []
       serverSeq = typeof res.serverSeq === 'number' ? res.serverSeq : since
-      if (blobs.length === 0) {
-        since = Math.max(since, serverSeq)
-        break
-      }
+      const failedSeqs: number[] = []
 
       for (const blob of blobs) {
         // Sender attribution survives even a failed decrypt: the response row
@@ -564,19 +599,20 @@ export class SyncAgent {
           decryptOkByDevice[sender] = (decryptOkByDevice[sender] ?? 0) + 1
         } catch {
           failures++
+          failedSeqs.push(blob.seq)
           decryptFailuresByDevice[sender] = (decryptFailuresByDevice[sender] ?? 0) + 1
-          retryFrom = Math.min(retryFrom, blob.seq)
         }
-        since = Math.max(since, blob.seq)
       }
 
-      if (since >= serverSeq) break
-    }
-
-    // If some blobs could not be decrypted, keep the watermark before the first
-    // failure so a later sync (with the right passphrase) can retry them.
-    if (failures > 0 && retryFrom !== Infinity) {
-      since = Math.min(since, retryFrom - 1)
+      const step = nextWatermark({
+        since,
+        serverSeq,
+        seqs: blobs.map(blob => blob.seq),
+        failedSeqs,
+        limit: PULL_LIMIT,
+      })
+      since = step.since
+      if (step.failed || step.done) break
     }
 
     this.lastSeq = Math.max(this.lastSeq, since)

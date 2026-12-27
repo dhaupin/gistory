@@ -1,6 +1,8 @@
 {
   "schema": "gistory-vector@1",
   "family": "relay",
+  "protocol": "gistory-sync@1",
+  "source_commit": "1b6a454",
   "cases": [
     {
       "id": "relay/handshake-creates-with-secret",

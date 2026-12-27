@@ -54,7 +54,22 @@ Published on npm as [`gistory-sync`](https://www.npmjs.com/package/gistory-sync)
 npm i gistory-sync
 ```
 
-Releases are tag-driven. `npm version patch && git push --follow-tags` publishes through npm Trusted Publishing, and the workflow attaches the same tarball to a GitHub release after its install-and-load battery passes.
+Releases are tag-driven. `npm version patch && git push --follow-tags` publishes through npm Trusted Publishing, and the workflow attaches the same tarball to a GitHub release after its install-and-load battery passes. The same tag also publishes the Python wheel and sdist to PyPI.
+
+The repo also ships a **Python dialect** under [`python/`](python/). It is the same transport contract — pairing tokens, PBKDF2/AES-GCM, push/pull/status — with no merge or app code. The browser, TypeScript, and Python implementations read the same conformance vectors in [`tests/vectors`](tests/vectors). Install from PyPI:
+
+```bash
+pip install 'gistory-sync[crypto]'
+```
+
+From a checkout while developing:
+
+```bash
+pip install './python[crypto]'
+python -m pytest -q python/tests
+```
+
+`cryptography` is optional because AES-GCM is not in the Python stdlib; the `crypto` extra is required for payload encryption, while key derivation is stdlib-only.
 
 ## Quick start
 
@@ -116,6 +131,7 @@ The public [trust center](https://gistory.creadev.org/security/) carries the sto
 npm ci
 npm run typecheck && npm run lint && npm test
 npm run sync:vectors && npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke
+python -m pytest -q python/tests
 npm run crashtest:run
 npm run db:migrate:check && npm run db:maintain:check
 npm run lint:pins && npm run lint:packs
@@ -145,6 +161,7 @@ The full documentation lives at **[docs.creadev.org/gistory](https://docs.creade
 - [Sync & security](https://docs.creadev.org/gistory/sync-and-security)
 - [Security & audits](https://docs.creadev.org/gistory/security)
 - [The npm package](https://docs.creadev.org/gistory/npm)
+- [The Python dialect](https://docs.creadev.org/gistory/python)
 - [Deploy & self-host](https://docs.creadev.org/gistory/deploy)
 - [Contributing](https://docs.creadev.org/gistory/contributing)
 - [CI pipeline](https://docs.creadev.org/gistory/ci)

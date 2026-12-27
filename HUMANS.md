@@ -59,8 +59,13 @@ receipt if the step needs an audit trail.
       Publishing cannot create a brand-new package.
 - [ ] Add the npm Trusted Publisher entry for this repository and the release
       workflow.
+- [ ] Add the PyPI Trusted Publisher (pending publisher) for project
+      `gistory-sync`: owner `dhaupin`, repository `gistory`, workflow
+      `publish.yml`, environment `pypi`. PyPI must know the project before the
+      first OIDC upload; the lane builds the wheel and sdist from `python/`.
+      Create the GitHub `pypi` environment too (no required reviewers is fine).
 - [ ] Cut the first tag, then verify the served tarball, provenance, and GitHub
-      release asset.
+      release asset, plus the PyPI wheel and sdist hashes.
 - [ ] Rotate a leaked credential immediately. VAPID rotation also requires
       users to toggle background sync off and on once.
 

@@ -12,7 +12,7 @@
 // separate packages carrying their own versions, and each tree's battery
 // pins its own identity in-tree (poststruct#26 / monoforge#18 shapes, the
 // same ruling applied per tree).
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -27,6 +27,17 @@ if (!/^\d+\.\d+\.\d+$/.test(v)) {
 
 const problems = []
 const surfaces = []
+
+// The Python dialect is released from this tree too, and the PyPI job refuses a
+// tag that disagrees with python/pyproject.toml. Keep the two manifests in one
+// move so a root release cannot leave the Python project behind.
+const pyproject = join(repoRoot, 'python', 'pyproject.toml')
+if (existsSync(pyproject)) {
+  const pyVersion = readFileSync(pyproject, 'utf8').match(/^version = "([^"]+)"$/m)
+  surfaces.push(`python/pyproject.toml version`)
+  if (!pyVersion) problems.push(`python/pyproject.toml has no project version`)
+  else if (pyVersion[1] !== v) problems.push(`python/pyproject.toml names ${pyVersion[1]} but package.json says ${v} - the npm and PyPI packages share one release`)
+}
 
 // The README H1 status surface: if the title hand-copies a version, that
 // copy is leg-pinned to the root version (move package.json -> the H1

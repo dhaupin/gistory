@@ -1,6 +1,8 @@
 {
   "schema": "gistory-vector@1",
   "family": "unknown-fields",
+  "protocol": "gistory-sync@1",
+  "source_commit": "1b6a454",
   "cases": [
     {
       "id": "unknown-fields/roundtrip-top-level",

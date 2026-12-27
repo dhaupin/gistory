@@ -1,0 +1,178 @@
+{
+  "schema": "gistory-vector@1",
+  "family": "watermark",
+  "protocol": "gistory-sync@1",
+  "source_commit": "1b6a454",
+  "cases": [
+    {
+      "id": "watermark/empty-page-jumps-to-head",
+      "kind": "watermark",
+      "input": {
+        "since": 5,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": []
+      },
+      "expect": {
+        "next_since": 5,
+        "done": true,
+        "failed": false
+      }
+    },
+    {
+      "id": "watermark/short-page-jumps-to-head",
+      "kind": "watermark",
+      "input": {
+        "since": 3,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": [
+          {
+            "seq": 4,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 5,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          }
+        ]
+      },
+      "expect": {
+        "next_since": 5,
+        "done": true,
+        "failed": false
+      }
+    },
+    {
+      "id": "watermark/full-page-does-not-jump",
+      "kind": "watermark",
+      "input": {
+        "since": 0,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": [
+          {
+            "seq": 1,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 2,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 3,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          }
+        ]
+      },
+      "expect": {
+        "next_since": 3,
+        "done": false,
+        "failed": false
+      }
+    },
+    {
+      "id": "watermark/full-page-at-head-done",
+      "kind": "watermark",
+      "input": {
+        "since": 2,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": [
+          {
+            "seq": 3,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 4,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 5,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          }
+        ]
+      },
+      "expect": {
+        "next_since": 5,
+        "done": true,
+        "failed": false
+      }
+    },
+    {
+      "id": "watermark/decrypt-failure-holds-before-blob",
+      "kind": "watermark",
+      "input": {
+        "since": 0,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": [
+          {
+            "seq": 1,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 2,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          },
+          {
+            "seq": 3,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          }
+        ],
+        "decrypt_failures": [
+          2
+        ]
+      },
+      "expect": {
+        "next_since": 1,
+        "done": false,
+        "failed": true
+      }
+    },
+    {
+      "id": "watermark/never-past-head-on-full-page",
+      "kind": "watermark",
+      "input": {
+        "since": 4,
+        "limit": 3,
+        "serverSeq": 5,
+        "blobs": [
+          {
+            "seq": 5,
+            "deviceId": "device-a",
+            "data": "AAECAwQFBgcICQoL.1gbA9l+cfE0GFQZMbH5j10ZzhaRExNGP2jzodoLBYLuUhWoK8Zem0/X/g26TskLvHRX7toWHcSk562I=",
+            "createdAt": 1700000000000
+          }
+        ]
+      },
+      "expect": {
+        "next_since": 5,
+        "done": true,
+        "failed": false
+      }
+    }
+  ]
+}

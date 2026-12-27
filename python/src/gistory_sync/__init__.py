@@ -1,0 +1,50 @@
+"""Transport-only Python client for the Gistory sync relay."""
+
+__version__ = "1.3.0"
+
+from .client import (
+    DEFAULT_RELAY,
+    MAX_DECODED_PLAINTEXT_BYTES,
+    PBKDF2_ITERATIONS,
+    PULL_LIMIT,
+    TAG_DEFLATE,
+    TAG_RAW,
+    GistoryClient,
+    GistoryError,
+    Pairing,
+    WatermarkStep,
+    decrypt_payload,
+    default_relay,
+    derive_key,
+    device_id_for,
+    encrypt_payload,
+    new_chain_id,
+    new_write_secret,
+    next_watermark,
+    pairing_token,
+    parse_pairing_token,
+)
+
+__all__ = [
+    "__version__",
+    "DEFAULT_RELAY",
+    "MAX_DECODED_PLAINTEXT_BYTES",
+    "PBKDF2_ITERATIONS",
+    "PULL_LIMIT",
+    "TAG_DEFLATE",
+    "TAG_RAW",
+    "GistoryClient",
+    "GistoryError",
+    "Pairing",
+    "WatermarkStep",
+    "decrypt_payload",
+    "default_relay",
+    "derive_key",
+    "device_id_for",
+    "encrypt_payload",
+    "new_chain_id",
+    "new_write_secret",
+    "next_watermark",
+    "pairing_token",
+    "parse_pairing_token",
+]

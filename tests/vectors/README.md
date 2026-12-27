@@ -1,6 +1,6 @@
 # Shared sync conformance vectors
 
-These JSON files are the language-neutral contract for the Gistory sync transport. The browser client (`src/sync/agent.ts`) and the sibling Python client (`dhaupin/gistory-python`) must pass the same cases offline. No relay account, Cloudflare binding, D1 database, or network is required.
+These JSON files are the language-neutral contract for the Gistory sync transport. The browser client (`src/sync/agent.ts`) and the Python dialect (`python/`) must pass the same cases offline. No relay account, Cloudflare binding, D1 database, or network is required.
 
 Run the browser side with:
 
@@ -8,19 +8,23 @@ Run the browser side with:
 bun run sync:vectors
 ```
 
-Run the Python side with `pytest tests/test_vectors.py` from the sibling package. Both runners read these files directly; do not translate a case into test code, and do not let a runner silently skip one.
+Run the Python side with `python -m pytest -q python/tests` from the repository root. Both runners read these files directly; do not translate a case into test code, and do not let a runner silently skip one.
 
 ## File envelope
 
-One file per family. The runner requires `token.json`, `crypto.json`, `payload.json`, `relay.json`, and `unknown-fields.json` to exist.
+One file per family. The runner requires `token.json`, `crypto.json`, `payload.json`, `relay.json`, `unknown-fields.json`, and `watermark.json` to exist.
 
 ```json
 {
   "schema": "gistory-vector@1",
   "family": "token",
+  "protocol": "gistory-sync@1",
+  "source_commit": "1b6a454",
   "cases": []
 }
 ```
+
+`protocol` pins the wire contract and `source_commit` records the tree the corpus was checked against. Both are required and are checked by both runners.
 
 Each case has a unique `id`, a `kind`, an `input` object, and an `expect` object. `why` is optional prose for a surprising case. A duplicate `id`, an unreadable schema, a missing required family, or an unknown `kind` is a failure. A skipped case is a failure.
 
@@ -38,6 +42,7 @@ Each case has a unique `id`, a `kind`, an `input` object, and an `expect` object
 | `payload-error` | unknown tag, malformed envelope, or decompression bomb |
 | `relay` | a fake request/response pair drives `SyncAgent` |
 | `relay-error` | a 429 or 503 is a retryable `SyncError`, not data |
+| `watermark` | the pure pull-watermark rule advances one page safely |
 
 The payload tags are `0x01` raw JSON, `0x02` deflate-raw JSON, and tag-less legacy JSON. The tag byte is inside the authenticated envelope. The inflate cap is `MAX_DECODED_PLAINTEXT_BYTES` (64 MiB).
 
