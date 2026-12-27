@@ -1,0 +1,57 @@
+{
+  "schema": "gistory-vector@1",
+  "family": "unknown-fields",
+  "cases": [
+    {
+      "id": "unknown-fields/roundtrip-top-level",
+      "kind": "payload-roundtrip",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "data": {
+          "known": true,
+          "future": {
+            "nested": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "expect": {
+        "data": {
+          "known": true,
+          "future": {
+            "nested": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-fields/decrypt-preserves-nested",
+      "kind": "payload-decrypt",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "payload": "QEFCQ0RFRkdISUpL.OAoIpUqvy830zv3Mcm+3KY5YhOhci0zcWipOBFajs3KqbbExEGX5tmmG0IizJOGB/WoRknuiGdUq/qo="
+      },
+      "expect": {
+        "data": {
+          "known": true,
+          "future": {
+            "nested": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

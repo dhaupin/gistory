@@ -117,6 +117,11 @@ jobs:
       - name: Sync smoke test
         run: bun run sync:smoke
 
+      # The language-neutral corpus the browser and Python clients both read.
+      # Offline by construction: relay cases use a fake fetch.
+      - name: Sync conformance vectors
+        run: bun run sync:vectors
+
       # One-time secrets: real client crypto + real routes on SQLite. Covers
       # create/reveal, image privacy wiring, standalone storage hydration,
       # password change, claim races, revoke/delete, expiry, quotas, tiers,

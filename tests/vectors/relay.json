@@ -1,0 +1,326 @@
+{
+  "schema": "gistory-vector@1",
+  "family": "relay",
+  "cases": [
+    {
+      "id": "relay/handshake-creates-with-secret",
+      "kind": "relay",
+      "input": {
+        "action": "handshake",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "response": {
+          "status": 200,
+          "body": {
+            "chainId": "chain-1234",
+            "serverSeq": 0,
+            "version": 1,
+            "devices": [
+              {
+                "id": "vector-device",
+                "name": "vector-device",
+                "lastSeen": 1
+              }
+            ],
+            "writeAuth": true
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "POST",
+          "path": "/sync/handshake",
+          "body": {
+            "chainId": "chain-1234",
+            "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss"
+          }
+        },
+        "result": {
+          "chainId": "chain-1234",
+          "serverSeq": 0,
+          "version": 1,
+          "writeAuth": true
+        }
+      }
+    },
+    {
+      "id": "relay/handshake-secretless-read-only",
+      "kind": "relay",
+      "input": {
+        "action": "handshake",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "response": {
+          "status": 200,
+          "body": {
+            "chainId": "chain-1234",
+            "serverSeq": 0,
+            "version": 1,
+            "devices": [],
+            "writeAuth": false
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "POST",
+          "path": "/sync/handshake",
+          "body": {
+            "chainId": "chain-1234"
+          }
+        },
+        "result": {
+          "chainId": "chain-1234",
+          "serverSeq": 0,
+          "version": 1,
+          "devices": [],
+          "writeAuth": false
+        }
+      }
+    },
+    {
+      "id": "relay/handshake-wrong-secret-no-roster",
+      "kind": "relay",
+      "input": {
+        "action": "handshake",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "response": {
+          "status": 200,
+          "body": {
+            "chainId": "chain-1234",
+            "serverSeq": 0,
+            "version": 1,
+            "devices": [],
+            "writeAuth": false
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "POST",
+          "path": "/sync/handshake",
+          "body": {
+            "chainId": "chain-1234",
+            "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss"
+          }
+        },
+        "result": {
+          "devices": [],
+          "writeAuth": false
+        }
+      }
+    },
+    {
+      "id": "relay/status-without-secret-has-empty-roster",
+      "kind": "relay",
+      "input": {
+        "action": "status",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "response": {
+          "status": 200,
+          "body": {
+            "chainId": "chain-1234",
+            "serverSeq": 0,
+            "version": 1,
+            "devices": []
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "GET",
+          "path": "/sync/status",
+          "header": {
+            "X-Gistry-Write-Secret": null
+          }
+        },
+        "result": {
+          "devices": []
+        }
+      }
+    },
+    {
+      "id": "relay/push-returns-server-seq",
+      "kind": "relay",
+      "input": {
+        "action": "push",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "data": {
+          "hello": "world"
+        },
+        "response": {
+          "status": 200,
+          "body": {
+            "seq": 7,
+            "serverSeq": 9
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "POST",
+          "path": "/sync/push",
+          "body": {
+            "chainId": "chain-1234",
+            "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss"
+          }
+        },
+        "result": {
+          "seq": 7
+        }
+      }
+    },
+    {
+      "id": "relay/pull-decrypts-and-returns-head",
+      "kind": "relay",
+      "input": {
+        "action": "pull",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "response": {
+          "status": 200,
+          "body": {
+            "blobs": [
+              {
+                "seq": 1,
+                "deviceId": "peer",
+                "data": "AQIDBAUGBwgJCgsM.xs7ZtFfjn6g7K3ItY0giVEsUd6ZLRz2Sq2XWWmUvHtV3Krti8QDJadA=",
+                "createdAt": 1
+              }
+            ],
+            "serverSeq": 1
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "GET",
+          "path": "/sync/pull"
+        },
+        "result": {
+          "blobs": [
+            {
+              "hello": "world",
+              "n": 42
+            }
+          ],
+          "serverSeq": 1
+        }
+      }
+    },
+    {
+      "id": "relay/status-sends-secret-header",
+      "kind": "relay",
+      "input": {
+        "action": "status",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "response": {
+          "status": 200,
+          "body": {
+            "chainId": "chain-1234",
+            "serverSeq": 3,
+            "version": 1,
+            "devices": [
+              {
+                "id": "peer",
+                "name": "peer",
+                "lastSeen": 2
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "GET",
+          "path": "/sync/status",
+          "header": {
+            "X-Gistry-Write-Secret": "sssssssssssssssssssssssssssssssssssssssssss"
+          }
+        },
+        "result": {
+          "chainId": "chain-1234",
+          "serverSeq": 3,
+          "version": 1
+        }
+      }
+    },
+    {
+      "id": "relay/push-429-is-retryable",
+      "kind": "relay-error",
+      "input": {
+        "action": "push",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "writeSecret": "sssssssssssssssssssssssssssssssssssssssssss",
+        "data": {
+          "hello": "world"
+        },
+        "response": {
+          "status": 429,
+          "headers": {
+            "Retry-After": "3"
+          },
+          "body": {
+            "error": "slow down"
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "POST",
+          "path": "/sync/push"
+        },
+        "error": {
+          "status": 429,
+          "retryAfterMs": 3000
+        }
+      }
+    },
+    {
+      "id": "relay/pull-503-is-retryable",
+      "kind": "relay-error",
+      "input": {
+        "action": "pull",
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "deviceName": "vector-device",
+        "response": {
+          "status": 503,
+          "headers": {
+            "Retry-After": "15"
+          },
+          "body": {
+            "error": "maintenance"
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "method": "GET",
+          "path": "/sync/pull"
+        },
+        "error": {
+          "status": 503,
+          "retryAfterMs": 15000
+        }
+      }
+    }
+  ]
+}

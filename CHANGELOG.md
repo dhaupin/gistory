@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added: shared sync conformance vectors
+
+- `tests/vectors/` is the language-neutral `gistory-vector@1` corpus for the relay transport: token parse/emit, PBKDF2/AES-GCM, payload tags and size refusal, relay request/response shapes, retryable 429/503, and unknown-field preservation. `bun run sync:vectors` runs it against the real browser client offline; the sibling `dhaupin/gistory-python` package must pass the same files.
+- The pull vectors pin the watermark rule: never past an unreceived `serverSeq`, and stop before a failed decrypt so it is retried.
+
 ### Changed: coreforge 1.11.0 is the released shell
 
 - Gistory now installs `coreforge@1.11.0` from npm (released 2026-12-27) instead of the temporary `bc90944` tarball. The release carries the external-app support and the JSON-LD prose fix the staging branch needed.
