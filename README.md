@@ -71,6 +71,12 @@ python -m pytest -q python/tests
 
 `cryptography` is optional because AES-GCM is not in the Python stdlib; the `crypto` extra is required for payload encryption, while key derivation is stdlib-only.
 
+Mycelium uses this package as its forager transport. Its `mycelium forage
+symbiont` mode lets a user lend a bounded sliver of idle cycles to a pinned,
+public foray on a separate compute chain. Gistory stays the blind transport:
+it verifies no receipt and schedules no work. The integration boundary is
+recorded in [the ecosystem docs](https://docs.creadev.org/gistory/ecosystem).
+
 ## Quick start
 
 ```ts
