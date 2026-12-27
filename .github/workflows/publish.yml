@@ -95,6 +95,13 @@ jobs:
         with:
           node-version: '22'
 
+      # `prepublishOnly` runs the sync vectors, which are TypeScript executed by
+      # bun. The Node setup alone cannot run them, and a missing bun is a 127
+      # that reds the cut before npm ever reaches the registry.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: latest
+
       - name: npm floor for trusted publishing (11.5.1+)
         run: npm install -g npm@^11
       - id: gate
