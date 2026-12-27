@@ -12,6 +12,11 @@ Conventions
 
 ## Now
 
+**Shared sync vectors (pass 35)**: the browser side of the #136 contract is live.
+[x] **Corpus.** `tests/vectors/` carries token, crypto, payload, relay, and unknown-field cases under `gistory-vector@1`, with a README defining the envelope and the watermark invariant.
+[x] **Runner.** `bun run sync:vectors` reads the JSON directly, drives the real `SyncAgent` through a fake fetch for relay cases, and fails on a missing family, duplicate id, unknown kind, or skipped case. `prepublishOnly` and CI run it.
+Proof: `sync:vectors` 30/30, `typecheck` (test config), `npm test` unchanged. The sibling Python runner is the next cross-repo step.
+
 **coreforge 1.11.0 is the released shell (pass 34)**: replaced the temporary GitHub tarball with the npm release.
 [x] **Pin and receipt.** `package.json` pins `coreforge@1.11.0`, `npm install` refreshed the lockfile, and `coreforge update --adopt` records 1.11.0 in `.coreforge/stamp.json`.
 [x] **Config and lane.** `site.config.js` adopts the new `notFound` block with the app's actual 404 copy; `coreforge publish declare --check` still PASS.

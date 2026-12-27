@@ -115,7 +115,7 @@ The public [trust center](https://gistory.creadev.org/security/) carries the sto
 ```bash
 npm ci
 npm run typecheck && npm run lint && npm test
-npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke
+npm run sync:vectors && npm run sync:smoke && npm run secrets:smoke && npm run passkey:smoke
 npm run crashtest:run
 npm run db:migrate:check && npm run db:maintain:check
 npm run lint:pins && npm run lint:packs
@@ -129,7 +129,7 @@ CI runs the relay, database, crashtest, production-build, and coreforge contract
 
 The app, relay, sync engine, service worker, and test battery are open source under MIT at [dhaupin/gistory](https://github.com/dhaupin/gistory). The package is the engine half, not a hosted service: you can inspect the code, run the battery, or deploy the whole product yourself.
 
-The evidence is intentionally ordinary: `sync:smoke` runs real crypto, merge, and Pages Functions on in-memory SQLite; `secrets:smoke` covers create/reveal, passwords, claim races, revoke/delete, expiry, quotas, and both payload stores; `crashtest:run` runs the adversarial relay and one-time-secret packs against a committed baseline; `ui:audit` checks every route in both themes and all three viewports (desktop, tablet, phone). See the [trust center](https://gistory.creadev.org/security/) for the full map.
+The evidence is intentionally ordinary: `sync:vectors` runs the language-neutral token/crypto/payload/relay corpus offline; `sync:smoke` runs real crypto, merge, and Pages Functions on in-memory SQLite; `secrets:smoke` covers create/reveal, passwords, claim races, revoke/delete, expiry, quotas, and both payload stores; `crashtest:run` runs the adversarial relay and one-time-secret packs against a committed baseline; `ui:audit` checks every route in both themes and all three viewports (desktop, tablet, phone). See the [trust center](https://gistory.creadev.org/security/) for the full map.
 
 ## Self-host
 

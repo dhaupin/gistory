@@ -1,0 +1,79 @@
+{
+  "schema": "gistory-vector@1",
+  "family": "crypto",
+  "cases": [
+    {
+      "id": "crypto/pbkdf2-fixed",
+      "kind": "crypto-key",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234"
+      },
+      "expect": {
+        "keyHex": "648824db3d785de00ffdca94ee4edca7d2acef72e282eff7780c8ba76223800a"
+      }
+    },
+    {
+      "id": "crypto/aes-gcm-fixed-iv",
+      "kind": "crypto-aes",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "ivHex": "00112233445566778899aabb",
+        "plaintextHex": "74686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f67"
+      },
+      "expect": {
+        "payload": "ABEiM0RVZneImaq7.0Wh+Bj71H8+9YQ5xF1wWfys+NWaxjiJ9qgmb4E/PXtbVfPvfNIpWrrLdhCwuzhRiYaMa+PHJAqX9MuE=",
+        "plaintextHex": "74686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f67"
+      }
+    },
+    {
+      "id": "crypto/refuses-wrong-key",
+      "kind": "crypto-error",
+      "input": {
+        "passphrase": "wrong passphrase",
+        "chainId": "chain-1234",
+        "payload": "ABEiM0RVZneImaq7.0Wh+Bj71H8+9YQ5xF1wWfys+NWaxjiJ9qgmb4E/PXtbVfPvfNIpWrrLdhCwuzhRiYaMa+PHJAqX9MuE="
+      },
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "crypto/refuses-corrupt-tag",
+      "kind": "crypto-error",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "payload": "ABEiM0RVZneImaq7.0Wh+Bj71H8+9YQ5xF1wWfys+NWaxjiJ9qgmb4E/PXtbVfPvfNIpWrrLdhCwuzhRiYaMa+PHJAqX9AAAA"
+      },
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "crypto/refuses-malformed-base64",
+      "kind": "crypto-error",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "payload": "not-base64.also-not"
+      },
+      "expect": {
+        "error": true
+      }
+    },
+    {
+      "id": "crypto/refuses-truncated-payload",
+      "kind": "crypto-error",
+      "input": {
+        "passphrase": "correct horse battery staple",
+        "chainId": "chain-1234",
+        "payload": "ABEiM0RVZneImaq7"
+      },
+      "expect": {
+        "error": true
+      }
+    }
+  ]
+}
