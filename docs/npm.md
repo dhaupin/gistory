@@ -8,7 +8,7 @@ nav_order: 7
 
 # The gistory-sync npm package
 
-[gistory-sync](https://www.npmjs.com/package/gistory-sync) publishes the sync engine as one ESM bundle with declarations - the exact code the app and its service worker run. It also ships the `gistory-sync` CLI and the DOM-free one-time-secrets client. Not included: the React UI and the relay (they are parts of the product, not of the package).
+[gistory-sync](https://www.npmjs.com/package/gistory-sync) publishes the sync engine as one ESM bundle with declarations - the exact code the app and its service worker run. The same transport is also published for Python as [gistory-sync on PyPI](https://pypi.org/project/gistory-sync/). It also ships the `gistory-sync` CLI and the DOM-free one-time-secrets client. Not included: the React UI and the relay (they are parts of the product, not of the package).
 
 ```ts
 import { SyncAgent, mergePayload, SyncQos } from 'gistory-sync'

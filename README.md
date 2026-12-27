@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/gistory-sync)](https://www.npmjs.com/package/gistory-sync) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![security](https://img.shields.io/badge/security-trust%20center-blue)](https://gistory.creadev.org/security/) [![docs](https://img.shields.io/badge/docs-docs.creadev.org%2Fgistory-blue)](https://docs.creadev.org/gistory) [![app](https://img.shields.io/badge/app-gistory.creadev.org-blue)](https://gistory.creadev.org)
 
-**Website:** [gistory.creadev.org](https://gistory.creadev.org) · **Docs:** [docs.creadev.org/gistory](https://docs.creadev.org/gistory) · **npm:** [gistory-sync](https://www.npmjs.com/package/gistory-sync) · **Source:** [GitHub](https://github.com/dhaupin/gistory) · **Workshop:** [Creadev.org](https://creadev.org) · **Trust:** [Security, audits & status](https://gistory.creadev.org/security/)
+**Website:** [gistory.creadev.org](https://gistory.creadev.org) · **Docs:** [docs.creadev.org/gistory](https://docs.creadev.org/gistory) · **npm:** [gistory-sync](https://www.npmjs.com/package/gistory-sync) · **PyPI:** [gistory-sync](https://pypi.org/project/gistory-sync/) · **Creadev.org:** [creadev.org](https://creadev.org) · **Source:** [GitHub](https://github.com/dhaupin/gistory) · **Trust:** [Security, audits & status](https://gistory.creadev.org/security/)
 
 The sync engine behind [Gistory](https://gistory.creadev.org) — an open-source, privacy-first prompt keeper — packaged for reuse: **E2EE multi-device push/pull, pure merge rules, QoS scheduling, and a storage seam that runs anywhere**.
 

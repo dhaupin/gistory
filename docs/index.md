@@ -12,7 +12,7 @@ Gistory is a personal prompt manager that runs in your browser with no email or 
 
 Your prompt library lives on-device first (IndexedDB with a localStorage shadow), so the app works offline and your prompts are never locked in - a JSON export of the library is one click away in Settings → Snapshot.
 
-**Canonical surfaces:** [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
+**Canonical surfaces:** [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [PyPI](https://pypi.org/project/gistory-sync/) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
 
 ## Where to go next
 

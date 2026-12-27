@@ -42,7 +42,7 @@ The live probe is `GET /api/health`: one unauthenticated schema check against D1
 
 ## Open source, not a third-party audit
 
-The app, relay, sync engine, service worker, and test battery are open source under MIT at [dhaupin/gistory](https://github.com/dhaupin/gistory). The npm package is the engine half, not a hosted service. Canonical surfaces: [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
+The app, relay, sync engine, service worker, and test battery are open source under MIT at [dhaupin/gistory](https://github.com/dhaupin/gistory). The npm package is the engine half, not a hosted service. Canonical surfaces: [app](https://gistory.creadev.org) · [docs](https://docs.creadev.org/gistory) · [npm](https://www.npmjs.com/package/gistory-sync) · [PyPI](https://pypi.org/project/gistory-sync/) · [source](https://github.com/dhaupin/gistory) · [workshop](https://creadev.org).
 
 There is **no third-party security audit** badge for Gistory. The repository's own battery is the evidence, and the trust page names its limits. If a claim and a test disagree, the test is the authority.
 

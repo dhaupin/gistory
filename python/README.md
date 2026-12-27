@@ -10,6 +10,8 @@ separate service. The protocol is pinned at Gistory `1b6a454`; the browser,
 TypeScript, and Python implementations read the same shared vectors in
 [`tests/vectors`](../tests/vectors).
 
+**Website:** [gistory.creadev.org](https://gistory.creadev.org) · **Docs:** [docs.creadev.org/gistory](https://docs.creadev.org/gistory) · **npm:** [gistory-sync](https://www.npmjs.com/package/gistory-sync) · **PyPI:** [gistory-sync](https://pypi.org/project/gistory-sync/) · **Creadev.org:** [creadev.org](https://creadev.org)
+
 ## Install
 
 From PyPI:

@@ -104,7 +104,8 @@ one-time-secret creator registry syncs with the chain and is not in that archive
 Yes - the app, relay, and sync engine are on
 [GitHub](https://github.com/dhaupin/gistory), and the sync engine is also
 published separately as the
-[gistory-sync](https://www.npmjs.com/package/gistory-sync) package on npm.
+[gistory-sync](https://www.npmjs.com/package/gistory-sync) package on npm and
+the [gistory-sync](https://pypi.org/project/gistory-sync/) package on PyPI.
 </details>
 
 <details>
