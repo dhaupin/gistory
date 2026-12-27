@@ -47,3 +47,10 @@ python -m pytest -q python/tests
 The PyPI project is `gistory-sync`. The repository's `publish.yml` lane builds the wheel and sdist from `python/`, gates the tag against both `package.json` and `python/pyproject.toml`, uploads through OIDC, and compares every served sha256 to the local artifacts. Before the first cut, a maintainer registers a PyPI Trusted Publisher with owner `dhaupin`, repository `gistory`, workflow `publish.yml`, and environment `pypi`; no API token is stored. See [HUMANS.md](https://github.com/dhaupin/gistory/blob/main/HUMANS.md).
 
 The [npm package](https://www.npmjs.com/package/gistory-sync) remains the browser and Node surface. The Python dialect is the terminal and service surface, published as [gistory-sync on PyPI](https://pypi.org/project/gistory-sync/).
+
+## Downstream
+
+Mycelium uses the published `gistory-sync` Python package as its transport for
+pinned forays, colonies, and opt-in symbiont work. Mycelium owns the receipt and
+lane rules; this dialect does not verify receipts. See [the Mycelium symbiont
+ecosystem](/gistory/ecosystem) for the boundary.

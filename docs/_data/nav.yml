@@ -24,6 +24,8 @@
       url: /gistory/npm
     - title: The gistory-sync Python dialect
       url: /gistory/python
+    - title: The Mycelium symbiont ecosystem
+      url: /gistory/ecosystem
 
 - title: Reference
   items:
