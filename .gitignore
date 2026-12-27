@@ -41,3 +41,10 @@ docs/.jekyll-cache/
 docs/.jekyll-metadata
 docs/pagefind/
 docs/pagefind*
+
+# Python dialect (python/) — local package caches, never source
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+python/.venv/

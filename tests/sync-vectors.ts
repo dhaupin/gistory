@@ -2,7 +2,7 @@
  * Shared sync conformance vectors — `bun run sync:vectors`
  *
  * The JSON under tests/vectors/ is language-neutral: the browser client here
- * and the Python client in dhaupin/gistory-python must pass the same cases.
+ * and the Python dialect in python/ must pass the same cases.
  * No relay, Cloudflare, or D1 is involved; relay cases use a fake fetch.
  */
 

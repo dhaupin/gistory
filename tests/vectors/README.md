@@ -1,6 +1,6 @@
 # Shared sync conformance vectors
 
-These JSON files are the language-neutral contract for the Gistory sync transport. The browser client (`src/sync/agent.ts`) and the sibling Python client (`dhaupin/gistory-python`) must pass the same cases offline. No relay account, Cloudflare binding, D1 database, or network is required.
+These JSON files are the language-neutral contract for the Gistory sync transport. The browser client (`src/sync/agent.ts`) and the Python dialect (`python/`) must pass the same cases offline. No relay account, Cloudflare binding, D1 database, or network is required.
 
 Run the browser side with:
 
@@ -8,7 +8,7 @@ Run the browser side with:
 bun run sync:vectors
 ```
 
-Run the Python side with `pytest tests/test_vectors.py` from the sibling package. Both runners read these files directly; do not translate a case into test code, and do not let a runner silently skip one.
+Run the Python side with `python -m pytest -q python/tests` from the repository root. Both runners read these files directly; do not translate a case into test code, and do not let a runner silently skip one.
 
 ## File envelope
 

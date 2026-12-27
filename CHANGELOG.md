@@ -8,8 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added: shared sync conformance vectors
 
-- `tests/vectors/` is the language-neutral `gistory-vector@1` corpus for the relay transport: token parse/emit, PBKDF2/AES-GCM, payload tags and size refusal, relay request/response shapes, retryable 429/503, and unknown-field preservation. `bun run sync:vectors` runs it against the real browser client offline; the sibling `dhaupin/gistory-python` package must pass the same files.
+- `tests/vectors/` is the language-neutral `gistory-vector@1` corpus for the relay transport: token parse/emit, PBKDF2/AES-GCM, payload tags and size refusal, relay request/response shapes, retryable 429/503, and unknown-field preservation. `bun run sync:vectors` runs it against the real browser client offline; the Python dialect in `python/` must pass the same files.
 - The pull vectors pin the watermark rule: never past an unreceived `serverSeq`, and stop before a failed decrypt so it is retried.
+
+### Added: the Python dialect of the sync transport
+
+- `python/` now carries a transport-only Python client for the same relay contract: pairing-token parsing, PBKDF2-SHA256 key derivation, the `iv.ciphertext` AES-GCM payload codec, and `handshake`/`push`/`pull`/`status`. It has no merge, receipt, app, or relay code.
+- The Python tests read the shared `tests/vectors` files, so the TypeScript and Python dialects cannot drift on tokens, crypto, payload tags, retry metadata, or the pull watermark invariant.
+- CI installs the dialect from the repository and runs its pytest suite on Python 3.10 and 3.12. The distribution is not published to PyPI yet.
 
 ### Changed: coreforge 1.11.0 is the released shell
 

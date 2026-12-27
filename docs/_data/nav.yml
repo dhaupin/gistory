@@ -22,6 +22,8 @@
       url: /gistory/security
     - title: The gistory-sync npm package
       url: /gistory/npm
+    - title: The gistory-sync Python dialect
+      url: /gistory/python
 
 - title: Reference
   items:
