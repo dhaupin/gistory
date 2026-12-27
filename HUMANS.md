@@ -52,11 +52,9 @@ receipt if the step needs an audit trail.
 
 ## Release and package
 
-- [ ] Publish coreforge 1.11.0 to npm, then replace the temporary GitHub tarball
-      pin in `package.json` with `^1.11.0`, run `npm install`, regenerate the
-      release lane, and refresh the coreforge receipt. The staging branch is
-      prepared against the pre-release main/staging snapshot `bc90944` (merged
-      1.11.0 line plus T372/T373; package version still 1.10.5) until this lands.
+- [x] Published coreforge 1.11.0 to npm (2026-12-27). Gistory now pins
+      `coreforge@1.11.0`, carries the `notFound` config block, and records the
+      1.11.0 receipt in `.coreforge/stamp.json`.
 - [ ] Bootstrap the npm package once from a maintainer machine. Trusted
       Publishing cannot create a brand-new package.
 - [ ] Add the npm Trusted Publisher entry for this repository and the release

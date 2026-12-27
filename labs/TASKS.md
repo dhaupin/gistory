@@ -11,12 +11,18 @@ Conventions
 ---
 
 ## Now
-**coreforge 1.11.0 cutover (2026-12-26, pass 32)**: the app adopts the shell without moving its web half. No feature cuts.
-[~] **`site.config.js` declares the external root app.** `web: { mode: 'external', root: '.', dist: 'dist', build: 'build', identityView: false, tokens: false }`; coreforge owns identity, the publish lane, and the output audits. `docs.enabled: false` keeps Gistory's existing Jekyll/pagefind/freestruct docs rig app-owned; the shell docs lane is a separate migration.
-[~] **The release lane is rendered, not hand-edited.** `.github/workflows/publish.yml` comes from `coreforge publish declare --publishes npm --tag-trigger`; the Gistory tag/version/provenance ladder keeps its shape through the renderer.
-[~] **CI runs the contract.** `coreforge build` replaces the bare prestruct build step, `npm run check` adds the identity/output/lock/release-lane gates, and `npm test` runs so coreforge's test-reach gate sees every test file.
-[~] **Preview is the app cutover, not the secrets cutover.** A free-tier Pages preview has no D1 binding or runtime secrets; the static app and prerendered pages are what it proves. `npm run build`, `npm run check`, and `npm run doctor` pass locally against coreforge `bc90944`, the pre-release main/staging snapshot carrying the merged 1.11.0 line plus T372/T373 (package version still 1.10.5).
-[!] **npm pin.** 1.11.0 is not on npm yet, so the branch installs the public `bc90944` snapshot (`https://github.com/dhaupin/coreforge/archive/bc90944.tar.gz`), not the `core/1.11.0-integration` branch. At cutover change it to `"coreforge": "^1.11.0"`, run `npm install`, then `coreforge publish declare` and `coreforge update --adopt`.
+
+**coreforge 1.11.0 is the released shell (pass 34)**: replaced the temporary GitHub tarball with the npm release.
+[x] **Pin and receipt.** `package.json` pins `coreforge@1.11.0`, `npm install` refreshed the lockfile, and `coreforge update --adopt` records 1.11.0 in `.coreforge/stamp.json`.
+[x] **Config and lane.** `site.config.js` adopts the new `notFound` block with the app's actual 404 copy; `coreforge publish declare --check` still PASS.
+Proof: `npm run build` 8/8 pages, `npm run check` 14 gates PASS, `npm run doctor` 24 gates PASS, `npm run sync` PASS, `npm test` 92/92, `release:verify` 8/8, `typecheck`, `lint`.
+
+**coreforge cutover (2026-12-26, pass 32)**: the app adopts the shell without moving its web half. No feature cuts.
+[x] **`site.config.js` declares the external root app.** `web: { mode: 'external', root: '.', dist: 'dist', build: 'build', identityView: false, tokens: false }`; coreforge owns identity, the publish lane, and the output audits. `docs.enabled: false` keeps Gistory's existing Jekyll/pagefind/freestruct docs rig app-owned; the shell docs lane is a separate migration.
+[x] **The release lane is rendered, not hand-edited.** `.github/workflows/publish.yml` comes from `coreforge publish declare --publishes npm --tag-trigger`; the Gistory tag/version/provenance ladder keeps its shape through the renderer.
+[x] **CI runs the contract.** `coreforge build` replaces the bare prestruct build step, `npm run check` adds the identity/output/lock/release-lane gates, and `npm test` runs so coreforge's test-reach gate sees every test file.
+[x] **Preview is the app cutover, not the secrets cutover.** A free-tier Pages preview has no D1 binding or runtime secrets; the static app and prerendered pages are what it proves. `npm run build`, `npm run check`, and `npm run doctor` pass locally against released coreforge `1.11.0`.
+[x] **npm pin.** 1.11.0 is on npm; the temporary `bc90944` tarball is gone.
 
 **D1 secret normalization and the tarball deploy lane (pass 33)**: closed the two downstream-relay blockers without a feature cut.
 [x] **#137 — pasted Cloudflare ids.** `scripts/normalize-cloudflare-secrets.mjs` trims whitespace/quotes, extracts the 32-hex account id and D1 UUID from pasted URLs or labels, writes `GITHUB_ENV`, and verifies the account can see the database. Both `migrate.yml` and `maintenance.yml` run it before `Configure wrangler`; `test/cloudflare-secrets.test.cjs` pins the normalization, env export, refusal-before-network, and visible-database cases.

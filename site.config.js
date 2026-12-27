@@ -59,4 +59,10 @@ export default {
   footerExtras: [],
   apps: [],
   routes: [],
+  notFound: {
+    heading: 'Page not found',
+    body:
+      "That page doesn't exist - the link may be mistyped, or the page moved. Everything in Gistory starts at the home page; the app itself lives under hash routes.",
+    primaryCta: { label: 'Back to Gistory', href: '/' },
+  },
 }
