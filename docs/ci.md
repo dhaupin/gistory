@@ -34,7 +34,7 @@ The `verify` job is one ordered run, so a cheap failure stops the expensive work
 18. **Poststruct config guard** - `node --test test/poststruct-config.test.cjs`: dashes fail, docs source stays in scope, and the prose packs stay armed.
 19. **Framework gate** - `node scripts/framework-gate.mjs`: the repo's own stones and the committed `labs/.eyes/` ledger, with named skips and no fake passes.
 
-What the battery deliberately does **not** run: the `npm test` spine, `probe:dist`, and the browser suites (`test:ui`, `ui:audit`). The Node spine and `probe:dist` are local gates (the Node spine also runs in `prepublishOnly`); the browser suites need a Chromium download and a dev server - run them locally before pushing a UI change (see contributing).
+What the battery deliberately does **not** run: `probe:dist` and the browser suites (`test:ui`, `ui:audit`). `probe:dist` is a local gate; the browser suites need a Chromium download and a dev server - run them locally before pushing a UI change (see contributing). The Node spine (`npm test`) and the coreforge contract check run in CI.
 
 ## Family tool pins
 

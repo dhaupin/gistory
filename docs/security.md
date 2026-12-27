@@ -36,7 +36,7 @@ npm run lint:pins && npm run lint:packs
 npm run build && npm run probe:dist
 ```
 
-CI runs the relay, database, crashtest, and production-build legs on pushes to `main`/`staging` and on pull requests. `npm test`, `probe:dist`, and the browser suites (`test:ui`, `ui:audit`) are local gates; `npm test` also runs in `prepublishOnly`, and the browser suites need Chromium. `probe:dist` serves the built tree and checks the prerendered pages, hydration, `/security/`, and `/.well-known/security.txt`.
+CI runs the relay, database, crashtest, production-build, and coreforge contract legs on pushes to `main`/`staging` and on pull requests, including the `npm test` spine. `probe:dist` and the browser suites (`test:ui`, `ui:audit`) stay local; `npm test` also runs in `prepublishOnly`, and the browser suites need Chromium. `probe:dist` serves the built tree and checks the prerendered pages, hydration, `/security/`, and `/.well-known/security.txt`.
 
 The live probe is `GET /api/health`: one unauthenticated schema check against D1, configuration presence only, and a `503` with the failing check named when D1 or the schema is missing. It reads no prompts, chain ids, device rows, or secret values. A fork serves its own response from the same route, so the status card follows the deployment.
 

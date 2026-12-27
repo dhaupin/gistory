@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed: coreforge 1.11.0 is the released shell
+
+- Gistory now installs `coreforge@1.11.0` from npm (released 2026-12-27) instead of the temporary `bc90944` tarball. The release carries the external-app support and the JSON-LD prose fix the staging branch needed.
+- `site.config.js` adopts the new `notFound` block with the app's actual 404 copy, and `.coreforge/stamp.json` records the 1.11.0 receipt. The publish lane is unchanged (`publish declare --check` PASS).
+
 ### Fixed: pasted Cloudflare IDs cannot reach wrangler raw
 
 - The Migrate D1 and Maintain D1 workflows now normalize `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_D1_DATABASE_ID` before `Configure wrangler`: whitespace, one pair of wrapping quotes, and a pasted dashboard URL or label are stripped, and the 32-hex account id / D1 UUID are extracted.

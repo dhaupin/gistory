@@ -17,6 +17,58 @@ npx wrangler pages dev dist
 
 `bun run dev` alone runs the Vite frontend without the `/sync` API; point it at a deployed API instead with `VITE_SYNC_URL`.
 
+### coreforge cutover
+
+`site.config.js` is the identity source. The app is declared as an external
+root-level web surface:
+
+```js
+web: {
+  mode: 'external',
+  root: '.',
+  dist: 'dist',
+  build: 'build',
+  identityView: false,
+  tokens: false,
+}
+```
+
+The app keeps `src/`, `index.html`, `vite.config.ts`, `ssr.config.js`,
+`functions/`, `migrations/`, and the service-worker build. coreforge owns the
+identity, the release lane, and the output audits (`HEAD`, `SHIPPED`, `PERF`,
+`LOCK`, `RELEASE LANE`). It never writes or judges the app source in external
+mode.
+
+`docs.enabled` stays `false`: Gistory's docs tree, pagefind index, and
+freestruct workflow are mature and remain app-owned. Turning the shell docs lane
+on is a separate migration (frontmatter, nav, layout, theme, docs gems), not an
+app cutover.
+
+Commands:
+
+```bash
+npm run sync       # regenerate the derived coreforge surfaces
+npm run check      # identity, docs URL, output, lock and release-lane contract
+npm run doctor     # the wider receipt pass
+npm run update     # bring shell-owned files forward after a coreforge bump
+```
+
+The Pages build command can stay `npm run build`; it runs the same app pipeline
+coreforge invokes. Running `npx --no-install coreforge build` adds the HEAD and
+shipped-tree audits to a local build.
+
+**Dependency pin:** this branch installs `coreforge@1.11.0` from npm (released
+2026-12-27). That release carries the T372/T373 external-app support and the
+T375 JSON-LD prose fix. `site.config.js` includes the new `notFound` block, and
+`.coreforge/stamp.json` records the 1.11.0 receipt. Regenerate the lane with
+`npx --no-install coreforge publish declare --publishes npm --tag-trigger`
+whenever the release declaration changes.
+
+**Preview limits:** a Cloudflare Pages preview on the free tier has no D1
+binding or runtime secrets, so `/sync`, billing, and VAPID wake paths are
+expected to report as unavailable there. The static app, prerendered pages, and
+all output audits are still exercised.
+
 ## First-deploy checklist
 
 The whole product — static app **and** `/sync` API — ships as one Pages project. Pages serves assets from `dist/` and the API from `functions/` in the same deployment; there is no separate Worker.

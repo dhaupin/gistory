@@ -52,6 +52,9 @@ receipt if the step needs an audit trail.
 
 ## Release and package
 
+- [x] Published coreforge 1.11.0 to npm (2026-12-27). Gistory now pins
+      `coreforge@1.11.0`, carries the `notFound` config block, and records the
+      1.11.0 receipt in `.coreforge/stamp.json`.
 - [ ] Bootstrap the npm package once from a maintainer machine. Trusted
       Publishing cannot create a brand-new package.
 - [ ] Add the npm Trusted Publisher entry for this repository and the release

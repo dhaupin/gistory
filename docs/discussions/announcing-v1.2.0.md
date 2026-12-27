@@ -3,6 +3,7 @@ version: '1.2.0'
 permalink: /discussions/announcing-v1.2.0/
 layout: default
 title: Announcing gistory v1.2.0
+description: Gistory v1.2.0 adds one-time secrets, passkey sharing, paid plans, and hardens the encrypted relay.
 comments: false
 nav_order: 25
 ---

@@ -27,7 +27,7 @@ Gistory is developed in the open at [dhaupin/gistory](https://github.com/dhaupin
 | Docs | `npm run lint:docs` | Every page's frontmatter + nav↔permalink + internal links + one h1 + committed layout assets. |
 | Baked tree | `npm run audit:html` | Poststruct's audit of the prerendered pages and the docs source, after `npm run build`. |
 
-CI runs the non-browser relay and build legs on pushes to `main`/`staging` and on pull requests: birth and transport checks, typecheck, the full lint chain, the ship-lane and pin batteries, sync, secrets, and passkey smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the production prerender build, poststruct audit plus its config guard, and the framework gate. The Node battery (`npm test`), `probe:dist`, and the browser suites are local gates; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine) and a running dev server (`bun run dev` in another terminal).
+CI runs the non-browser relay and build legs on pushes to `main`/`staging` and on pull requests: birth and transport checks, typecheck, the Node battery (`npm test`), the full lint chain, the ship-lane and pin batteries, sync, secrets, and passkey smoke, the secrets CLI, both database self-checks, crashtest, pack lint, the coreforge app build, poststruct audit plus its config guard, the coreforge contract check, and the framework gate. `probe:dist` and the browser suites stay local; `prepublishOnly` runs the Node battery before a publish. The browser suites need Chromium (`bun run ui:browsers` once per machine) and a running dev server (`bun run dev` in another terminal).
 
 ## Writing docs
 

@@ -30,4 +30,4 @@ Prose on these pages flows - paragraphs keep their natural length, and nothing i
 | [Announcing gistory v1.1.1](/gistory/discussions/announcing-v1.1.1/) | 1.1.1 | 2026-11-13 on npm |
 | [Announcing gistory v1.1.0](/gistory/discussions/announcing-v1.1.0/) | 1.1.0 | 2026-11-06 on npm |
 | [Announcing gistory v1.0.0](/gistory/discussions/announcing-v1.0.0/) | 1.0.0 | 2026-11-03 on npm |
-| [Announcing gistory v0.9.0](/gistory/discussions/announcing-v0.9.0/) | 0.9.0 | 2026-11-03 on npm - the app line and the `gistory-sync` bootstrap release |
+| [Announcing gistory v0.9.0](/gistory/discussions/announcing-v0.9.0/) | 0.9.0 | 2026-11-03 on npm |
