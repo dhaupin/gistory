@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Security
+
+- The shared Pages response helpers (`json`, `errorResponse`, `preflight`) no longer send `Access-Control-Allow-Origin: *`. The app and its API share an origin and the npm client is Node, so nothing here needed a cross-origin read. A deployment that does want a browser client passes `corsOrigin(origin, allowlist)` into those helpers: exact match, `*` is the explicit opt-in, and a refused origin omits the header instead of naming one.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added: shared sync conformance vectors
