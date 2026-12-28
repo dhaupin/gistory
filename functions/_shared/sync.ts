@@ -37,8 +37,11 @@ export function affectedRows(
 
 // --- HTTP helpers ------------------------------------------------------------
 
+// The app and its API share one origin (Pages Functions beside the SPA), and the
+// npm client is Node, so nothing here needs a cross-origin read. The wildcard
+// that used to sit in this set let any page read a response it could provoke;
+// `corsOrigin` is how a deployment that does want a browser client allows one.
 export const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   // `X-Gistry-Write-Secret` is the status route's roster capability: the
   // device id is public (it rides pull rows), so the secret is the only proof
@@ -52,19 +55,51 @@ export const CORS_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
 }
 
-export function json(data: unknown, status = 200): Response {
+/**
+ * The origin headers for one request, given a deployment's allowlist.
+ *
+ * `allowlist` is a comma-separated list of exact origins; `*` is the explicit
+ * opt-in to the wildcard this module used to ship unconditionally. Nothing is
+ * returned for an origin that is not listed, so a browser blocks the read.
+ *
+ * Pure on purpose: Pages Functions get their bindings from `context.env`, so
+ * the caller passes the value rather than this module reaching for one.
+ */
+export function corsOrigin(
+  origin: string | null | undefined,
+  allowlist: string | undefined,
+): Record<string, string> {
+  if (!origin) return {}
+  const allowed = (allowlist ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  if (allowed.includes('*')) return { 'Access-Control-Allow-Origin': '*' }
+  if (!allowed.includes(origin)) return { Vary: 'Origin' }
+  return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
+}
+
+export function json(
+  data: unknown,
+  status = 200,
+  extra: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, ...extra },
   })
 }
 
-export function errorResponse(message: string, status = 400): Response {
-  return json({ error: message }, status)
+export function errorResponse(
+  message: string,
+  status = 400,
+  extra: Record<string, string> = {},
+): Response {
+  return json({ error: message }, status, extra)
 }
 
-export function preflight(): Response {
-  return new Response(null, { status: 204, headers: CORS_HEADERS })
+export function preflight(extra: Record<string, string> = {}): Response {
+  return new Response(null, { status: 204, headers: { ...CORS_HEADERS, ...extra } })
 }
 
 // --- Validation --------------------------------------------------------------
